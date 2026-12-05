@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-permissions: { contents: read, pages: write, id-token: write }
+permissions: { contents: read, actions: write, pages: write, id-token: write }
 concurrency: { group: ly10-pages, cancel-in-progress: true }
 jobs:
   deploy:
@@ -15,6 +15,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: Récupérer les installables bureau (release desktop)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: mkdir -p build/ly10-downloads && (gh release download desktop --dir build/ly10-downloads --repo ${{ github.repository }} || true)
       - run: node tools/build-ly10-site.mjs
       - run: touch dist-ly10/.nojekyll
       - uses: actions/configure-pages@v5

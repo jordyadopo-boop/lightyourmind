@@ -1,6 +1,7 @@
 # Installables ordinateur de LY10 (Windows .exe, macOS .dmg, Linux AppImage) — lancement manuel uniquement.
 name: ly10-desktop
 on: workflow_dispatch
+permissions: { contents: write, actions: write }
 jobs:
   build:
     strategy:
@@ -22,3 +23,18 @@ jobs:
             build/ly10-desktop/LY10.AppImage
             build/ly10-desktop/LY10-Setup.exe
             build/ly10-desktop/LY10.dmg
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: art, merge-multiple: true }
+      - name: Publier dans la release « desktop »
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          ls -la art
+          gh release view desktop >/dev/null 2>&1 || gh release create desktop --title "LY10 installables" --notes "Windows, macOS, Linux"
+          gh release upload desktop art/* --clobber
+      - name: Relancer la publication du site
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: gh workflow run ly10-pages.yml --ref main
