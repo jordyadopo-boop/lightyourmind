@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#120806">
+<title>LY10 — Manette</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#ffc86b;--gold2:#ff9a3c;--ink:#1a0f0a;--line:rgba(255,200,107,.35);--paper:#ffe6c4;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#3a1c10,#120806 75%);color:var(--paper);font:15px Jost,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#top{position:fixed;left:calc(var(--sl) + 12px);right:calc(var(--sr) + 12px);top:calc(var(--st) + 8px);display:flex;align-items:center;gap:10px;height:40px}
+#title{font-weight:700;letter-spacing:.2em;color:var(--gold)}
+#state{flex:1;min-width:0;font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bPause{flex:0 0 auto;width:44px;height:40px;border-radius:12px;border:1px solid var(--line);background:rgba(30,16,10,.6);color:var(--gold);font:700 16px Jost,sans-serif}
+#look{position:fixed;left:42%;right:0;top:calc(var(--st) + 56px);bottom:0}
+#joy{position:fixed;left:calc(var(--sl) + 28px);bottom:calc(var(--sb) + 24px);width:150px;height:150px;border-radius:50%;border:2px solid var(--line);background:rgba(30,16,10,.45)}
+#knob{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;background:linear-gradient(135deg,var(--gold),var(--gold2));box-shadow:0 0 18px rgba(255,140,40,.5)}
+#btns{position:fixed;right:calc(var(--sr) + 18px);bottom:calc(var(--sb) + 18px);display:grid;grid-template-columns:repeat(3,64px);grid-auto-rows:64px;gap:10px;direction:rtl}
+.b{direction:ltr;border-radius:50%;border:1px solid var(--line);background:rgba(30,16,10,.62);color:var(--gold);font:700 24px Jost,sans-serif;display:grid;place-items:center}
+.b.on{background:linear-gradient(135deg,var(--gold),var(--gold2));color:var(--ink)}
+.b.hide{display:none}
+#hint{position:fixed;left:50%;top:calc(var(--st) + 56px);transform:translateX(-50%);max-width:46%;text-align:center;font-size:12px;opacity:.65;pointer-events:none}
+#veil{position:fixed;inset:0;display:none;place-items:center;padding:16px;background:rgba(10,6,4,.78);z-index:5}
+#veil.on{display:grid}
+.card{max-width:440px;text-align:center;padding:20px;border-radius:18px;background:rgba(14,8,5,.8);border:1px solid var(--line)}
+.card h1{font-size:26px;color:var(--gold);margin-bottom:8px}
+.card p{line-height:1.45;margin-bottom:10px;font-size:14px}
+.btn{display:inline-block;margin:4px;padding:11px 22px;border-radius:999px;border:0;font:600 16px Jost,sans-serif;color:var(--ink);background:linear-gradient(90deg,var(--gold),var(--gold2))}
+.btn.ghost{background:transparent;color:var(--gold);border:1px solid var(--line)}
+input{font:600 20px Jost,sans-serif;letter-spacing:.2em;text-transform:uppercase;width:9em;text-align:center;padding:8px;border-radius:10px;border:1px solid var(--line);background:rgba(30,16,10,.6);color:var(--gold)}
+@media (orientation:portrait){#rot{display:grid!important}}
+#rot{display:none;position:fixed;inset:0;z-index:9;place-items:center;background:#120806;text-align:center;padding:24px;color:var(--gold)}
+@media (max-height:360px){#joy{width:128px;height:128px}#btns{grid-template-columns:repeat(3,56px);grid-auto-rows:56px;gap:8px}.b{font-size:21px}}
+</style>
+</head>
+<body>
+<div id="top"><span id="title">LY10</span><span id="state">Connexion…</span><button id="bPause" type="button" aria-label="Pause">❚❚</button></div>
+<div id="look"></div>
+<p id="hint"></p>
+<div id="joy"><div id="knob"></div></div>
+<div id="btns">
+  <button class="b" data-k="Space" data-g="pied route" type="button" aria-label="Sauter">⤒</button>
+  <button class="b" data-k="KeyE" data-g="pied route vol eau" type="button" aria-label="Interagir">✋</button>
+  <button class="b" data-k="ShiftLeft" data-g="route vol eau" type="button" aria-label="Boost">»</button>
+  <button class="b" data-k="KeyF" data-g="ly10" type="button" aria-label="Tirer">✺</button>
+  <button class="b" data-k="KeyQ" data-g="ly10" type="button" aria-label="Arme suivante">⟳</button>
+  <button class="b" data-k="ControlLeft" data-g="eau" type="button" aria-label="Plonger">⤓</button>
+  <button class="b" data-k="KeyR" data-g="pied route vol eau" type="button" aria-label="Radio">♪</button>
+  <button class="b" data-k="KeyH" data-g="route" type="button" aria-label="Klaxon">📯</button>
+</div>
+<div id="veil"><div class="card" id="vcard"></div></div>
+<div id="rot"><p>Tourne ton téléphone à l’horizontale.</p></div>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const q = new URLSearchParams(location.search);
+  const BASE = q.get('signal') || new URL('/api/manette/', location.href).href;
+  let code = (location.hash.slice(1) || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  let pc = null, dc = null, mode = 'pied', ly10 = false, active = true, paused = false;
+  const st = { x: 0, y: 0, lx: 0, ly: 0, b: new Set() };
+  window.PAD = { st, get state() { return dc ? dc.readyState : 'none'; }, vibs: [], get mode() { return mode; } };
+
+  function veil(html) { $('vcard').innerHTML = html; $('veil').classList.toggle('on', !!html); }
+  function askCode(msg) {
+    veil('<h1>Manette LY10</h1><p>' + (msg || 'Saisis le code affiché dans la pause du jeu.') + '</p><input id="code" maxlength="6" autocomplete="off"><br><button class="btn" id="go" type="button">Relier</button>');
+    $('go').onclick = () => { code = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length === 6) { location.hash = code; connect(); } };
+  }
+  async function sig(method, body, since) {
+    const u = BASE + code + '/pad' + (method === 'GET' ? '?since=' + since : '');
+    const r = await fetch(u, method === 'GET' ? { cache: 'no-store' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error('relais ' + r.status);
+    return r.json();
+  }
+  const iceDone = (p, ms) => new Promise((res) => {
+    if (p.iceGatheringState === 'complete') return res();
+    const t = setTimeout(res, ms);
+    p.addEventListener('icegatheringstatechange', () => { if (p.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
+  });
+  let tries = 0;
+  async function connect() {
+    veil(''); $('state').textContent = 'Connexion au jeu (code ' + code + ')…';
+    const id = Math.random().toString(36).slice(2, 10);
+    try {
+      let cur = (await sig('GET', null, -1)).next;
+      await sig('POST', { type: 'hello', id });
+      const t0 = Date.now();
+      while (Date.now() - t0 < 20000) {
+        const r = await sig('GET', null, cur); cur = r.next;
+        const m = r.msgs.find((x) => x.type === 'offer' && x.id === id);
+        if (m) { await answer(m.sdp, id); return; }
+        await new Promise((r) => setTimeout(r, 600));
+      }
+      throw new Error('délai');
+    } catch (e) {
+      $('state').textContent = 'Jeu introuvable';
+      askCode('Le jeu ne répond pas. Vérifie que la pause affiche bien ce code et que les deux appareils sont sur le même Wi-Fi.');
+    }
+  }
+  async function answer(sdp, id) {
+    if (pc) try { pc.close(); } catch (e) {}
+    pc = new RTCPeerConnection({ iceServers: [] });
+    pc.ondatachannel = (e) => { dc = e.channel; dc.onopen = opened; dc.onclose = closed; dc.onmessage = (ev) => onMsg(ev.data); };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') closed(); };
+    await pc.setRemoteDescription({ type: 'offer', sdp });
+    await pc.setLocalDescription(await pc.createAnswer());
+    await iceDone(pc, 2500);
+    await sig('POST', { type: 'answer', id, sdp: pc.localDescription.sdp });
+    $('state').textContent = 'Liaison…';
+    setTimeout(() => { if (!dc || dc.readyState !== 'open') { if (++tries < 3) connect(); else { $('state').textContent = 'Liaison impossible'; askCode('Liaison directe impossible : les deux appareils doivent être sur le même réseau Wi-Fi.'); } } }, 9000);
+  }
+  const buzz = (p) => { const u = navigator.userActivation; if (navigator.vibrate && (!u || u.hasBeenActive)) navigator.vibrate(p); };
+  function opened() { tries = 0; $('state').textContent = 'Relié au jeu'; try { buzz(40); } catch (e) {} refresh(); }
+  function closed() { if (!dc) return; dc = null; $('state').textContent = 'Déconnecté'; veil('<h1>Déconnecté</h1><p>La liaison avec le jeu est coupée.</p><button class="btn" id="re" type="button">Se reconnecter</button>'); $('re').onclick = connect; }
+  function onMsg(d) {
+    let m; try { m = JSON.parse(d); } catch (e) { return; }
+    if (m.t === 'vib') { PAD.vibs.push(m.p); try { buzz(m.p); } catch (e) {} }
+    else if (m.t === 'ctx') { mode = m.m; ly10 = !!m.ly10; paused = !!m.paused; active = m.active !== false; refresh(); }
+  }
+  function refresh() {
+    const show = (g) => g.split(' ').some((x) => x === mode || (x === 'ly10' && ly10 && mode === 'pied'));
+    for (const b of document.querySelectorAll('#btns .b')) {
+      const h = !show(b.dataset.g); b.classList.toggle('hide', h);
+      if (h && st.b.delete(b.dataset.k)) { b.classList.remove('on'); }
+    }
+    $('hint').textContent = mode === 'vol' ? 'Vol : joystick à fond pour décoller et monter · milieu pour planer · tire pour descendre et te poser' : '';
+    $('bPause').textContent = paused ? '▶' : '❚❚';
+    if (dc && dc.readyState === 'open') {
+      if (!active) veil('<h1>Manette en veille</h1><p>Le jeu utilise une autre commande.</p><button class="btn" id="take" type="button">Jouer avec ce téléphone</button>');
+      else if ($('veil').classList.contains('on') && $('take')) veil('');
+      if ($('take')) $('take').onclick = () => send({ t: 'take' });
+    }
+    push(true);
+  }
+  function send(m) { if (dc && dc.readyState === 'open') dc.send(JSON.stringify(m)); }
+  let lastK = '', lastT = 0;
+  function push(force) {
+    const k = st.x.toFixed(2) + st.y.toFixed(2) + [...st.b].join() + st.lx + st.ly;
+    const now = performance.now();
+    if (!force && k === lastK && now - lastT < 250) return;
+    lastK = k; lastT = now;
+    send({ t: 'in', x: +st.x.toFixed(3), y: +st.y.toFixed(3), lx: st.lx, ly: st.ly, b: [...st.b] });
+    st.lx = st.ly = 0;
+  }
+  setInterval(() => push(false), 33);
+
+  // joystick (même convention que le joystick tactile du jeu : y < 0 = pousser vers l'avant)
+  const joy = $('joy'), knob = $('knob'); let jid = null, cx = 0, cy = 0;
+  joy.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; jid = t.identifier; const r = joy.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; move(t); e.preventDefault(); }, { passive: false });
+  function move(t) {
+    const R = joy.offsetWidth * 0.42; let dx = t.clientX - cx, dy = t.clientY - cy; const l = Math.hypot(dx, dy);
+    if (l > R) { dx *= R / l; dy *= R / l; }
+    st.x = dx / R; st.y = dy / R; knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; push(false);
+  }
+  addEventListener('touchmove', (e) => { for (const t of e.changedTouches) { if (t.identifier === jid) move(t); else if (t.identifier === lid) { st.lx += Math.round(t.clientX - lx0); st.ly += Math.round(t.clientY - ly0); lx0 = t.clientX; ly0 = t.clientY; } } e.preventDefault(); }, { passive: false });
+  const end = (e) => { for (const t of e.changedTouches) { if (t.identifier === jid) { jid = null; st.x = st.y = 0; knob.style.transform = ''; push(true); } if (t.identifier === lid) lid = null; } };
+  addEventListener('touchend', end); addEventListener('touchcancel', end);
+  // zone caméra
+  let lid = null, lx0 = 0, ly0 = 0;
+  $('look').addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; if (lid === null) { lid = t.identifier; lx0 = t.clientX; ly0 = t.clientY; } }, { passive: true });
+  // boutons
+  for (const b of document.querySelectorAll('#btns .b')) {
+    const k = b.dataset.k;
+    const dn = (e) => { e.preventDefault(); e.stopPropagation(); st.b.add(k); b.classList.add('on'); try { buzz(12); } catch (x) {} push(true); };
+    const up = (e) => { e.preventDefault(); st.b.delete(k); b.classList.remove('on'); push(true); };
+    b.addEventListener('touchstart', dn, { passive: false }); b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
+    b.addEventListener('mousedown', dn); b.addEventListener('mouseup', up); b.addEventListener('mouseleave', (e) => { if (st.b.has(k)) up(e); });
+  }
+  $('bPause').addEventListener('click', () => send({ t: 'pause' }));
+  if (code.length === 6) connect(); else askCode();
+  refresh();
+})();
+</script>
+</body>
+</html>

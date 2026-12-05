@@ -1,0 +1,83 @@
+{
+  "name": "ly10",
+  "productName": "LY10",
+  "version": "1.0.0",
+  "description": "LY10 — monde ouvert 3D (version ordinateur)",
+  "main": "main.js",
+  "author": "LY10",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "build": {
+    "appId": "com.ly10.solene",
+    "productName": "LY10",
+    "directories": {
+      "output": "../../build/ly10-desktop"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "icon.png",
+      {
+        "from": "../",
+        "to": "game",
+        "filter": [
+          "**/*",
+          "!desktop/**",
+          "!tests/**",
+          "!server/**",
+          "!site/**",
+          "!captures/**",
+          "!promo/**",
+          "!DESIGN.md",
+          "!bande-annonce.mp4"
+        ]
+      }
+    ],
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://ly10-game.workers.dev/mises-a-jour/"
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Game",
+      "artifactName": "LY10.${ext}",
+      "icon": "icon.png"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "LY10-Setup.${ext}",
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.games",
+      "artifactName": "LY10.${ext}",
+      "icon": "icon.png"
+    }
+  },
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "25.1.8"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  }
+}

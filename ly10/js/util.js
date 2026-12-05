@@ -1,0 +1,151 @@
+/* LY10 — utilitaires : géométrie fusionnée, textures générées en code. */
+(function () {
+  'use strict';
+  const LY = (window.LY = window.LY || {});
+
+  // Palette (règle : jamais de bleu)
+  LY.C = {
+    asphalt: 0x241a14, road: 0x1f1712, walk: 0x8a6a52, curb: 0x6e5240,
+    sunset: 0xe8a25a, roof: 0xc94f2c, facade: 0xf4e2c8, amber: 0xffb347,
+    copper: 0xc8782a, rose: 0xff4fd8, green: 0xc8ff6a, gold: 0xffc86b
+  };
+  LY.FACADES = [0xf4e2c8, 0xe8c9a0, 0xd9a77a, 0xc98a5e, 0xefd5b0, 0xb86a48, 0xe3b48a, 0xd08c6a];
+
+  LY.rand = (function () {
+    let s = 1077;
+    return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  })();
+  LY.rr = (a, b) => a + LY.rand() * (b - a);
+  LY.pick = (arr) => arr[Math.floor(LY.rand() * arr.length)];
+
+  /* Accumulateur de géométrie : tout le décor statique finit en quelques draw calls. */
+  class Builder {
+    constructor() { this.p = []; this.n = []; this.c = []; this.uv = []; }
+    _tri(a, b, c, nx, ny, nz, col, uvs) {
+      this.p.push(...a, ...b, ...c);
+      for (let i = 0; i < 3; i++) { this.n.push(nx, ny, nz); this.c.push(col.r, col.g, col.b); }
+      this.uv.push(...(uvs || [0.01, 0.01, 0.01, 0.01, 0.01, 0.01]));
+    }
+    quad(a, b, c, d, col, uvq) { // a b c d dans le sens trigo vu de l'extérieur
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      const u = uvq || [0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01];
+      this._tri(a, b, c, nx, ny, nz, col, [u[0], u[1], u[2], u[3], u[4], u[5]]);
+      this._tri(a, c, d, nx, ny, nz, col, [u[0], u[1], u[4], u[5], u[6], u[7]]);
+    }
+    // Boîte alignée ; opts.facade = true → UV de fenêtres (1 cellule = 3 m)
+    box(x0, y0, z0, x1, y1, z1, color, opts) {
+      const col = color instanceof THREE.Color ? color : new THREE.Color(color);
+      const o = opts || {};
+      const S = o.cell || 24, ou = o.ou || 0, ov = o.ov || 0, top = o.top !== false, bottom = !!o.bottom;
+      const fu = (a0, a1, h0, h1) => o.facade
+        ? [ou + a0 / S, ov + h0 / S, ou + a1 / S, ov + h0 / S, ou + a1 / S, ov + h1 / S, ou + a0 / S, ov + h1 / S]
+        : null;
+      const w = x1 - x0, d = z1 - z0;
+      // +Z
+      this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], col, fu(0, w, y0, y1));
+      // -Z
+      this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], col, fu(0, w, y0, y1));
+      // +X
+      this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], col, fu(0, d, y0, y1));
+      // -X
+      this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], col, fu(0, d, y0, y1));
+      if (top) this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], o.topColor ? new THREE.Color(o.topColor) : col);
+      if (bottom) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], col);
+    }
+    // Ajoute une géométrie THREE quelconque transformée par une matrice
+    geom(g, m, color) {
+      const col = color instanceof THREE.Color ? color : new THREE.Color(color);
+      const ng = (g.index ? g.toNonIndexed() : g.clone());
+      ng.applyMatrix4(m);
+      ng.computeVertexNormals();
+      const P = ng.attributes.position.array, N = ng.attributes.normal.array;
+      for (let i = 0; i < P.length; i += 3) {
+        this.p.push(P[i], P[i + 1], P[i + 2]); this.n.push(N[i], N[i + 1], N[i + 2]);
+        this.c.push(col.r, col.g, col.b); this.uv.push(0.01, 0.01);
+      }
+    }
+    // Toit à deux pans le long de l'axe le plus long
+    gable(x0, z0, x1, z1, y, h, color) {
+      const col = new THREE.Color(color), dark = col.clone().multiplyScalar(0.82);
+      const ov = 0.4; x0 -= ov; z0 -= ov; x1 += ov; z1 += ov;
+      if (x1 - x0 >= z1 - z0) {
+        const zm = (z0 + z1) / 2;
+        this.quad([x0, y, z1], [x1, y, z1], [x1, y + h, zm], [x0, y + h, zm], col);
+        this.quad([x1, y, z0], [x0, y, z0], [x0, y + h, zm], [x1, y + h, zm], dark);
+        this._tri([x0, y, z0], [x0, y, z1], [x0, y + h, zm], -1, 0, 0, dark);
+        this._tri([x1, y, z1], [x1, y, z0], [x1, y + h, zm], 1, 0, 0, dark);
+      } else {
+        const xm = (x0 + x1) / 2;
+        this.quad([x1, y, z1], [x1, y, z0], [xm, y + h, z0], [xm, y + h, z1], col);
+        this.quad([x0, y, z0], [x0, y, z1], [xm, y + h, z1], [xm, y + h, z0], dark);
+        this._tri([x0, y, z1], [x1, y, z1], [xm, y + h, z1], 0, 0, 1, dark);
+        this._tri([x1, y, z0], [x0, y, z0], [xm, y + h, z0], 0, 0, -1, dark);
+      }
+    }
+    mesh(material) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+      g.computeBoundingSphere();
+      return new THREE.Mesh(g, material);
+    }
+  }
+  LY.Builder = Builder;
+
+  // Façades : 8×8 cellules de fenêtres (map + emissiveMap)
+  LY.facadeTextures = function () {
+    const N = 512, cell = N / 8;
+    const a = document.createElement('canvas'); a.width = a.height = N;
+    const b = document.createElement('canvas'); b.width = b.height = N;
+    const ca = a.getContext('2d'), cb = b.getContext('2d');
+    ca.fillStyle = '#ffffff'; ca.fillRect(0, 0, N, N);
+    cb.fillStyle = '#000000'; cb.fillRect(0, 0, N, N);
+    const r = (() => { let s = 99; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
+      const x = i * cell, y = j * cell;
+      // léger relief de bandeau d'étage
+      ca.fillStyle = '#e6ddd2'; ca.fillRect(x, y + cell - 5, cell, 5);
+      const wx = x + cell * 0.27, wy = y + cell * 0.2, ww = cell * 0.46, wh = cell * 0.56;
+      ca.fillStyle = '#cbbfb2'; ca.fillRect(wx - 3, wy - 3, ww + 6, wh + 8); // encadrement
+      const lit = r() < 0.32;
+      const warm = ['#ffc27a', '#ffb060', '#ffd9a0', '#ff9f6a'][Math.floor(r() * 4)];
+      ca.fillStyle = lit ? warm : (r() < 0.5 ? '#3a2620' : '#4a3028');
+      ca.fillRect(wx, wy, ww, wh);
+      ca.fillStyle = 'rgba(255,220,170,0.18)'; ca.fillRect(wx, wy, ww * 0.35, wh); // reflet
+      ca.fillStyle = '#cbbfb2'; ca.fillRect(wx + ww / 2 - 1, wy, 2, wh); // meneau
+      if (lit) { cb.fillStyle = warm; cb.fillRect(wx, wy, ww, wh); cb.fillStyle = '#000'; cb.fillRect(wx + ww / 2 - 1, wy, 2, wh); }
+    }
+    const t1 = new THREE.CanvasTexture(a), t2 = new THREE.CanvasTexture(b);
+    [t1, t2].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; });
+    return { map: t1, emissive: t2 };
+  };
+
+  LY.glowTexture = function (inner, outer) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, inner || 'rgba(255,230,180,1)');
+    gr.addColorStop(0.25, outer || 'rgba(255,170,80,0.55)');
+    gr.addColorStop(1, 'rgba(255,120,40,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  };
+
+  LY.textTexture = function (text, opts) {
+    const o = opts || {};
+    const c = document.createElement('canvas'); c.width = o.w || 512; c.height = o.h || 128;
+    const g = c.getContext('2d');
+    if (o.bg) { g.fillStyle = o.bg; g.fillRect(0, 0, c.width, c.height); }
+    g.font = `${o.weight || 700} ${o.size || 84}px ${o.font || 'Jost, sans-serif'}`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = o.glow || o.color || '#ff4fd8'; g.shadowBlur = o.blur == null ? 24 : o.blur;
+    g.fillStyle = o.color || '#ff4fd8';
+    g.fillText(text, c.width / 2, c.height / 2);
+    if (o.blur !== 0) g.fillText(text, c.width / 2, c.height / 2);
+    return new THREE.CanvasTexture(c);
+  };
+})();

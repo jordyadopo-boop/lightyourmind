@@ -1,0 +1,23 @@
+# Site LY10 sur GitHub Pages (gratuit) — lancement manuel uniquement.
+# Prérequis : Settings → Pages → Source « GitHub Actions » (dépôt public pour un compte gratuit).
+name: ly10-pages
+on:
+  push:
+    branches: [main] workflow_dispatch
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: ly10-pages, cancel-in-progress: true }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tools/build-ly10-site.mjs
+      - run: touch dist-ly10/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist-ly10 }
+      - id: d
+        uses: actions/deploy-pages@v4

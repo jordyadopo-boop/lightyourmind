@@ -1,0 +1,1151 @@
+/* LY10 — boucle principale : rendu, joueur, caméra, entrées, HUD. */
+(function () {
+  'use strict';
+  const LY = window.LY;
+  const $ = (id) => document.getElementById(id);
+  const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  if (isTouch) document.body.classList.add('touch');
+
+  /* ---------- Rendu ---------- */
+  const G = LY.gfx;
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(G.pr);
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = G.sm > 0;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  $('game').appendChild(renderer.domElement);
+  let post = LY.Post(renderer, isTouch, G);
+  post.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
+
+  const scene = new THREE.Scene();
+  scene.background = LY.FOG.clone();
+  scene.fog = new THREE.FogExp2(LY.FOG, G.fog);
+  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, G.far);
+
+  const hemi = new THREE.HemisphereLight(0xffb48a, 0x3a2018, 0.62), amb = new THREE.AmbientLight(0x4a2a24, 0.25);
+  scene.add(hemi, amb);
+  const sun = new THREE.DirectionalLight(0xffa868, 1.25);
+  sun.castShadow = G.sm > 0;
+  let SM = G.sm || 1024;
+  sun.shadow.mapSize.set(SM, SM);
+  Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 260 });
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+  scene.add(sun, sun.target);
+
+  const W = LY.buildWorld(scene);
+  const VS = LY.makeVehicles(scene, W);
+  ['citadine', 'sportive', 'moto'].forEach((id, i) => { const sp = W.garage.spots[i]; VS.add(id, sp.x, 0.16, sp.z, sp.yaw); });
+  let drive = null;
+  const garageCars = VS.list.slice();
+  // Prototype d'Exode (étape 7) : garé sur le quai, près d'Inès, utilisable une fois « Le prototype volé » terminé
+  const zeph = VS.add('volante', 98, 0.16, 52, -Math.PI / 2);
+  W.interactions.push({
+    get x() { return zeph.pos.x; }, get z() { return zeph.pos.z; }, get y() { return zeph.pos.y; }, r: 3.4,
+    get label() { return unlocked() ? 'Monter — ' + zeph.spec.name : 'Prototype d’Exode — réservé aux pilotes recrutés'; },
+    act: () => { if (unlocked()) enter(zeph); else toast('Rends service à Inès (Exode) pour essayer le prototype.'); }
+  });
+  { // pad d'atterrissage Exode : disque cuivre au sol, lisible depuis le ciel
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+    g.fillStyle = '#2a1a10'; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill();
+    g.strokeStyle = '#ffb347'; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.stroke();
+    g.fillStyle = '#ffc86b'; g.font = '700 120px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('E', 128, 134);
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(6, 40), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
+    pad.rotation.x = -Math.PI / 2; pad.position.set(98, 0.05, 52); scene.add(pad);
+  }
+  const unlocked = () => !!(mis && mis.done.includes('proto'));
+  for (const v of garageCars) W.interactions.push({
+    get x() { return v.pos.x; }, get z() { return v.pos.z; }, get y() { return v.pos.y; }, r: v.spec.kind === 'bike' ? 2 : 2.9,
+    label: 'Monter — ' + v.spec.name, act: () => enter(v)
+  });
+
+  /* ---------- Joueur ---------- */
+  const hero = LY.makeCharacter({ top: 0xf4e2c8, pants: 0x2a201c, hair: 0x1e120c, skin: 0xb07a50 });
+  scene.add(hero.root);
+  const P = {
+    pos: new THREE.Vector3(18, 0.16, 33.6), vy: 0, ground: true, yaw: 0, speed: 0,
+    vel: new THREE.Vector2(), dancing: false, room: null
+  };
+  const SPAWN = P.pos.clone();
+  if (W.roofAccess) { // monter / descendre du toit-terrasse
+    const RA = W.roofAccess;
+    const tp = (to, yaw, msg) => fade(() => { P.pos.set(to.x, to.y, to.z); P.vy = 0; P.vel.set(0, 0); cam.yaw = yaw; }, msg);
+    W.interactions.push({ x: RA.ground.x, z: RA.ground.z - 0.4, r: 1.8, y: RA.ground.y, label: 'Monter sur le toit', act: () => tp(RA.roof, Math.PI, 'Tout là-haut… la ville à tes pieds.') });
+    W.interactions.push({ x: RA.roof.x, z: RA.roof.z - 0.6, r: 1.6, y: RA.roof.y, label: 'Redescendre dans la rue', act: () => tp(RA.ground, 0) });
+  }
+  // carte d'environnement PMREM (reflets des carrosseries et des personnages) : ciel chaud + lumières de ville
+  const ENV = { gold: null, night: null, cur: null };
+  function buildEnv(night) {
+    const es = new THREE.Scene();
+    const sph = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide, uniforms: { n: { value: night ? 1 : 0 } }, vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `uniform float n; varying vec3 vP; void main(){ float y = normalize(vP).y;
+        vec3 top = mix(vec3(0.55,0.16,0.3), vec3(0.03,0.012,0.02), n), hor = mix(vec3(1.2,0.7,0.34), vec3(0.3,0.12,0.08), n), gnd = mix(vec3(0.25,0.15,0.1), vec3(0.04,0.02,0.015), n);
+        vec3 c = y > 0. ? mix(hor, top, pow(y, 0.6)) : mix(hor, gnd, pow(-y, 0.4)); gl_FragColor = linearToOutputTexel(vec4(c, 1.)); }` }));
+    es.add(sph);
+    const lm = new THREE.MeshBasicMaterial({ color: night ? 0xffb060 : 0xffe0b0 });
+    for (let i = 0; i < 14; i++) { // bandes lumineuses (lampadaires, vitrines)
+      const b = new THREE.Mesh(new THREE.BoxGeometry(night ? 6 : 3, 0.8, 0.5), lm); const a = i / 14 * Math.PI * 2;
+      b.position.set(Math.cos(a) * 30, night ? 6 + (i % 3) * 3 : 25, Math.sin(a) * 30); b.lookAt(0, b.position.y, 0); es.add(b);
+    }
+    const pm = new THREE.PMREMGenerator(renderer); const rt = pm.fromScene(es, 0.02); pm.dispose();
+    es.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    return rt.texture;
+  }
+  function useEnv(night) {
+    if (!(G.env > 0)) { if (scene.environment) { scene.environment = null; LY.setCarEnv && LY.setCarEnv(null); } return; }
+    const k = night ? 'night' : 'gold';
+    if (!ENV[k]) ENV[k] = buildEnv(night);
+    if (ENV.cur !== ENV[k]) { ENV.cur = ENV[k]; scene.environment = ENV[k]; LY.setCarEnv && LY.setCarEnv(ENV[k]); }
+  }
+  const life = LY.makeLife(scene, W, VS, { sun, hemi, amb, P, camera, isTouch, getDrive: () => drive });
+  let mis = null;
+  const arche = LY.makeArche({ scene, W, P, hero, camera, hemi, amb, sun, getCam: () => cam, getMis: () => mis });
+  const ly10 = LY.makeLY10({ scene, W, P, hero, camera, hemi, amb, sun, getCam: () => cam, getMis: () => mis, VS, enter: (v) => enter(v), radioWorld: (w) => { if (radio) radio.setWorld(w); } });
+  mis = LY.makeMissions({ scene, W, VS, P, getDrive: () => drive });
+  const failles = LY.makeFailles({ scene, W, P, hero, camera, getMis: () => mis });
+  const zones = LY.makeZones({ scene, W, P, hemi, amb, sun, getDrive: () => drive });
+  const actes = LY.makeActes({ scene, W, P, getMis: () => mis, failles, zones, getDrive: () => drive });
+  const sec = LY.makeSecondaires({ scene, W, P, getMis: () => mis, failles, zones, getDrive: () => drive, enter: (v) => enter(v), VS });
+  const act = LY.makeActivites({ scene, W, P, getMis: () => mis, failles, zones, getDrive: () => drive, enter: (v) => enter(v), VS });
+  const rue = LY.makeRue({ scene, W, P, life, hero, camera, getMis: () => mis, getDrive: () => drive, getHour: () => (minutes / 60) % 24, getCam: () => cam, enter: (v) => enter(v), fade: (f, m) => fade(f, m) });
+  const ar = LY.makeAR({ camera, P, W, getMis: () => mis, getLife: () => life, toast: (t, d) => toast(t, d), isTouch });
+  const prog = LY.makeProg({ scene, W, P, VS, ly10, failles, getMis: () => mis, owned: () => garageCars.concat([zeph], sec.cars()), canUse: (v) => v !== zeph || unlocked() });
+  const eau = LY.makeEau({ scene, W, P, VS, hero, ly10, camera, getMis: () => mis, getDrive: () => drive, enter: (v) => enter(v), toast: (m, t) => toast(m, t), fade: (f, m) => fade(f, m), isTouch });
+  const avia = LY.makeAviation({ board: (v) => boardAnim(v), scene, W, P, VS, getMis: () => mis, getDrive: () => drive, enter: (v) => enter(v), toast: (m, t) => toast(m, t), fade: (f, m) => fade(f, m), isTouch });
+  const banc = LY.makeBanc({ scene, W, P, hero, camera, getMis: () => mis, getDrive: () => drive, toast: (m, t) => toast(m, t), isTouch, eau });
+  const lois = LY.makeLoisirs({ scene, W, P, avia, eau, ly10, zones, hero, camera, getCam: () => cam, getMis: () => mis, getDrive: () => drive, getHour: () => (minutes / 60) % 24, toast: (m, t) => toast(m, t), isTouch, bail: (v) => bail(v) });
+  const motos = LY.makeMotos({ scene, W, P, VS, ly10, hero, getMis: () => mis, getDrive: () => drive, getHour: () => (minutes / 60) % 24, toast: (m, t) => toast(m, t), isTouch, enter: (v) => enter(v), exitVehicle: () => exitVehicle() });
+  const ciel = LY.makeCiel({ scene, W, P, camera, life, avia, isTouch });
+  const kart = LY.makeKarting({ scene, W, P, ly10, hero, camera, getCam: () => cam, getMis: () => mis, getDrive: () => drive, toast: (m, t) => toast(m, t), isTouch });
+  const vie = LY.makeVie({ scene, W, P, ly10, zones, life, eau, hero, camera, getCam: () => cam, getHour: () => (minutes / 60) % 24, getDrive: () => drive, toast: (m, t) => toast(m, t), isTouch });
+  const amours = LY.makeAmours({ scene, W, P, life, vie, hero, camera, renderer, getCam: () => cam, getHour: () => (minutes / 60) % 24, getDrive: () => drive, toast: (m, t) => toast(m, t), fade: (f, m) => fade(f, m), isTouch });
+  const meteo = LY.makeMeteo({ scene, camera, W, life });
+  LY.makeRues({ scene, W });
+  let voyage = null;
+  const R = 0.35, STEP = 0.45, HEIGHT = 1.75;
+
+  /* ---------- Entrées ---------- */
+  const keys = {};
+  const cam = { yaw: Math.PI, pitch: 0.28, dist: 5, curDist: 5, idle: 0 };
+  let playing = false, paused = false;
+  const joy = { x: 0, y: 0, id: null, cx: 0, cy: 0 };
+  let jumpReq = false, actReq = false, runTouch = false, radioReq = false, cycleReq = false, slotReq = -1;
+
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && playing) { if (LY.compte.isOpen()) LY.compte.close(); else if ($('musCredits').classList.contains('on')) creditsClose(); else if (prog.isOpen()) prog.close(); else if (LY.outfit.isOpen()) LY.outfit.close(); else if (kart.arcadeOpen) kart.closeArcade(); else setPause(!paused); return; }
+    keys[e.code] = true;
+    if (!playing || paused) return;
+    if (e.code === 'Space') { jumpReq = true; e.preventDefault(); }
+    if (e.code === 'KeyE' || e.code === 'Enter') actReq = true;
+    if (e.code === 'KeyR' && !e.repeat) rHold = 0.0001; // appui court : station suivante ; maintenu : roue des stations
+    if (e.code === 'KeyQ' && !e.repeat && P.ly10) cycleReq = true;
+    if (/^Digit[1-5]$/.test(e.code) && !e.repeat && P.ly10 && !document.body.classList.contains('choosing')) slotReq = +e.code.slice(5) - 1;
+    if (e.code === 'KeyG' && !e.repeat && playing) ar.toggle();
+    if (e.code === 'KeyH' && !e.repeat) LY.sfx('horn');
+    if (e.code === 'KeyT' && !e.repeat && playing) avia.toggleChrono();
+    if (e.code === 'KeyV' && !e.repeat && !P.ly10 && !P.ship) ciel.toggleDrone();
+    if (e.code === 'KeyB' && !e.repeat && drive && drive.spec.air) ciel.toggleCine();
+  });
+  addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+    if (e.code === 'KeyR' && rHold > 0) { if (wheel.open) wheelPick(wheel.sel); else radioReq = true; rHold = 0; }
+  });
+  addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+  const cv = renderer.domElement;
+  let drag = null;
+  cv.addEventListener('mousedown', (e) => {
+    if (!playing || paused || isTouch) return;
+    if (document.pointerLockElement !== cv && cv.requestPointerLock) { try { cv.requestPointerLock(); } catch (_) { /* ignore */ } }
+    drag = { x: e.clientX, y: e.clientY };
+  });
+  addEventListener('mouseup', () => { drag = null; });
+  addEventListener('mousemove', (e) => {
+    if (!playing || paused) return;
+    let dx = 0, dy = 0;
+    if (document.pointerLockElement === cv) { dx = e.movementX; dy = e.movementY; }
+    else if (drag) { dx = e.clientX - drag.x; dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; }
+    else return;
+    (ciel.drone ? ciel.look(dx * 0.0024, dy * 0.0024) : turnCam(dx * 0.0024, dy * 0.0024));
+  });
+  addEventListener('wheel', (e) => { // roue ouverte : la molette choisit la station, sinon elle règle le zoom
+    if (wheel.open) { e.preventDefault(); wheelMove(Math.sign(e.deltaY)); return; }
+    if (e.target === cv) cam.dist = Math.min(8, Math.max(2.2, cam.dist + Math.sign(e.deltaY) * 0.5));
+  }, { passive: false });
+  function turnCam(dx, dy) { cam.yaw -= dx; cam.pitch = Math.min(1.15, Math.max(-0.35, cam.pitch + dy)); cam.idle = 0; }
+
+  // Tactile : joystick à gauche, glisser à droite pour la caméra
+  const joyEl = $('joy'), knob = $('joyKnob');
+  const looks = {};
+  addEventListener('touchstart', (e) => {
+    if (!playing || paused) return;
+    for (const t of e.changedTouches) {
+      if (t.target.closest && t.target.closest('.tbtn, .uibtn, #choice')) continue;
+      if (t.clientX < innerWidth * 0.42 && joy.id === null) {
+        joy.id = t.identifier; joy.cx = t.clientX; joy.cy = t.clientY;
+        joyEl.style.left = (t.clientX - 60) + 'px'; joyEl.style.top = (t.clientY - 60) + 'px'; joyEl.classList.add('on');
+      } else looks[t.identifier] = { x: t.clientX, y: t.clientY };
+    }
+  }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === joy.id) {
+        let dx = (t.clientX - joy.cx) / 55, dy = (t.clientY - joy.cy) / 55;
+        const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+        joy.x = dx; joy.y = dy; runTouch = l > 0.85;
+        knob.style.transform = `translate(${dx * 42}px, ${dy * 42}px)`;
+      } else if (looks[t.identifier]) {
+        const L = looks[t.identifier];
+        (ciel.drone ? ciel.look((t.clientX - L.x) * 0.006, (t.clientY - L.y) * 0.005) : turnCam((t.clientX - L.x) * 0.006, (t.clientY - L.y) * 0.005)); L.x = t.clientX; L.y = t.clientY;
+      }
+    }
+    if (playing) e.preventDefault();
+  }, { passive: false });
+  const endTouch = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === joy.id) { joy.id = null; joy.x = joy.y = 0; runTouch = false; knob.style.transform = ''; joyEl.classList.remove('on'); }
+      delete looks[t.identifier];
+    }
+  };
+  addEventListener('touchend', endTouch); addEventListener('touchcancel', endTouch);
+  const tb = (id, fn) => { const el = $(id); el.addEventListener('touchstart', (e) => { e.preventDefault(); fn(); }, { passive: false }); el.addEventListener('click', fn); };
+  tb('bJump', () => { jumpReq = true; }); tb('bAct', () => { actReq = true; }); tb('bRadio', () => { if (wheel.open) wheelClose(); else wheelOpen(); }); tb('bGlove', () => { cycleReq = true; }); tb('bChrono', () => avia.toggleChrono()); tb('bAR', () => { if (playing) ar.toggle(); }); tb('bDrone', () => { if (!P.ly10 && !P.ship) ciel.toggleDrone(); });
+  const held = {};
+  for (const id of ['bJump', 'bBoost', 'bDown', 'bFire', 'bGaz', 'bFrein']) {
+    const el = $(id), on = (v) => (e) => { e.preventDefault(); held[id] = v; el.classList.toggle('held', v); };
+    el.addEventListener('touchstart', on(true), { passive: false });
+    el.addEventListener('touchend', on(false)); el.addEventListener('touchcancel', on(false));
+  }
+
+  voyage = LY.makeVoyage({ scene, P, hero, camera, hemi, amb, sun, getCam: () => cam, getJoy: () => joy, held, keys, arche, ly10, isTouch });
+
+  /* ---------- Sons (WebAudio, tout en code) ---------- */
+  // bus : mainG (pause) ← master (effets) + musicBus (radio, film, musiques du monde)
+  let AC = null, master = null, mainG = null, musicBus = null, score = null, beatT = 0;
+  const AUD_KEY = 'ly10.audio.v1', aud = { music: 0.8, sfx: 0.8 };
+  try { const a = JSON.parse(localStorage.getItem(AUD_KEY)); if (a) { if (a.music >= 0 && a.music <= 1) aud.music = a.music; if (a.sfx >= 0 && a.sfx <= 1) aud.sfx = a.sfx; } } catch (_) { /* stockage indisponible */ }
+  function applyAudio() {
+    if (!AC) return;
+    master.gain.setTargetAtTime(0.5 * aud.sfx / 0.8, AC.currentTime, 0.05);
+    musicBus.gain.setTargetAtTime(aud.music / 0.8, AC.currentTime, 0.05);
+  }
+  function initAudio() {
+    if (AC) return;
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      mainG = AC.createGain(); mainG.connect(AC.destination);
+      master = AC.createGain(); master.gain.value = 0.5; master.connect(mainG);
+      musicBus = AC.createGain(); musicBus.gain.value = 0.5; musicBus.connect(mainG);
+    } catch (_) { AC = null; }
+    if (AC) { radio = LY.makeRadio(AC, musicBus); radio.onChange = radioHud; score = LY.makeScore(AC, musicBus); applyAudio(); }
+  }
+  /* ---------- Roue des stations (R maintenu + molette, ou bouton ♪) ---------- */
+  let rHold = 0;
+  const wheel = { open: false, sel: 0, items: [] };
+  function wheelOpen() {
+    initAudio(); if (!radio) return;
+    const list = radio.list();
+    wheel.items = list.map((s, i) => ({ i, s })).concat([{ i: -1, s: null }]);
+    const cur = radio.station();
+    wheel.sel = cur ? wheel.items.findIndex((it) => it.s === cur) : wheel.items.length - 1;
+    const ring = $('rwRing'); ring.innerHTML = '';
+    const n = wheel.items.length, R = Math.max(127, Math.min(165, innerHeight / 2 - 42), n * 100 / (2 * Math.PI));
+    // téléphone en paysage : roue en ellipse (plus large que haute) pour rester dans l'écran
+    const ry = Math.min(R, innerHeight / 2 - 42), rx = ry < R ? Math.min(innerWidth / 2 - 46, R * 1.45) : R;
+    wheel.items.forEach((it, k) => {
+      const a = -Math.PI / 2 + (k / n) * Math.PI * 2, b = document.createElement('button');
+      b.type = 'button'; b.dataset.k = k;
+      b.style.left = (Math.cos(a) * rx).toFixed(1) + 'px'; b.style.top = (Math.sin(a) * ry).toFixed(1) + 'px';
+      b.innerHTML = it.s ? `${it.s.name}<small>${it.s.tag}</small>` : 'Coupée<small>off</small>';
+      const pick = (e) => { e.preventDefault(); e.stopPropagation(); wheelPick(k); };
+      b.addEventListener('touchstart', pick, { passive: false }); b.addEventListener('click', pick);
+      ring.appendChild(b);
+    });
+    wheel.open = true; $('radioWheel').classList.add('on'); wheelShow();
+  }
+  function wheelShow() {
+    [...$('rwRing').children].forEach((b, k) => b.classList.toggle('sel', k === wheel.sel));
+    const it = wheel.items[wheel.sel];
+    $('rwInfo').innerHTML = it && it.s ? `<b>${it.s.name}</b>${it.s.tag}` : '<b>Radio coupée</b>';
+  }
+  function wheelMove(d) { if (!wheel.open) return; const n = wheel.items.length; wheel.sel = (wheel.sel + d + n) % n; wheelShow(); LY.sfx('ui'); }
+  function wheelClose() { wheel.open = false; $('radioWheel').classList.remove('on'); }
+  function wheelPick(k) {
+    const it = wheel.items[k]; wheelClose();
+    if (!it || !radio) return;
+    radioTouched = true; radio.select(it.i); LY.sfx('ui');
+  }
+  { const bg = $('radioWheel'), close = (e) => { if (e.target === bg) { e.preventDefault(); wheelClose(); } };
+    bg.addEventListener('touchstart', close, { passive: false }); bg.addEventListener('click', close); }
+  /* ---------- Radio (touche R / bouton ♪) ---------- */
+  let radio = null, radioTouched = false, radioHudT = 0;
+  function radioHud(st, track) {
+    const el = $('radio');
+    document.body.classList.toggle('radio-on', !!st);
+    if (!st) { el.classList.remove('on'); toast('Radio coupée', 1.6); return; }
+    const R = radio;
+    el.innerHTML = R && R.kind === 'antenne' ? `<b>♪ ${st.name}</b><span>${R.say.startsWith('Pub') || R.say.startsWith('Ad') ? '' : '🎙 '}${R.say}</span>`
+      : `<b>♪ ${st.name}</b><span>${st.tag} · « ${track} »</span>`;
+    el.classList.add('on', 'fresh'); radioHudT = 4;
+  }
+  function radioToggle() {
+    initAudio(); if (!radio) return;
+    radioTouched = true; radio.cycle(); LY.sfx('ui');
+  }
+  function tone(f0, f1, dur, vol, type, when, dest) {
+    if (!AC) return;
+    const t = when || AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest || master); o.start(t); o.stop(t + dur + 0.02);
+  }
+  LY.sfx = function (n) {
+    if (n === 'door') { tone(180, 90, 0.18, 0.25, 'triangle'); tone(900, 600, 0.05, 0.05, 'square'); }
+    if (n === 'ui') tone(660, 880, 0.08, 0.08, 'sine');
+    if (n === 'check') { tone(880, 880, 0.07, 0.09, 'triangle'); tone(1320, 1320, 0.1, 0.07, 'triangle', AC && AC.currentTime + 0.07); }
+    if (n === 'win') [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.32, 0.1, 'triangle', AC && AC.currentTime + i * 0.12));
+    if (n === 'fail') { tone(392, 196, 0.5, 0.12, 'sawtooth'); tone(311, 155, 0.6, 0.08, 'triangle'); }
+    if (n === 'crash') { tone(140, 40, 0.3, 0.35, 'square'); tone(2400, 300, 0.12, 0.08, 'sawtooth'); }
+    if (n === 'start') { tone(60, 140, 0.5, 0.18, 'sawtooth'); }
+    if (n === 'alarm') for (let i = 0; i < 6; i++) tone(i % 2 ? 1180 : 880, i % 2 ? 1180 : 880, 0.22, 0.09, 'square', AC && AC.currentTime + i * 0.25);
+    if (n === 'siren') [0, 0.45].forEach((d) => { tone(620, 980, 0.4, 0.06, 'sawtooth', AC && AC.currentTime + d); });
+    if (n === 'ora') { tone(880, 1320, 0.25, 0.05, 'sine'); tone(1320, 1760, 0.3, 0.04, 'sine', AC && AC.currentTime + 0.12); }
+    if (n === 'ignite') { tone(40, 220, 3.5, 0.3, 'sawtooth'); tone(90, 30, 2.5, 0.2, 'square'); burst(AC ? AC.currentTime : 0, 4, 0.3, 'lowpass', 600, 0.7); }
+    if (n === 'horn' && drive) { const b = drive.spec.kind === 'bike' ? 520 : 330; tone(b, b, 0.45, 0.12, 'square'); tone(b * 1.26, b * 1.26, 0.45, 0.09, 'square'); }
+  };
+  let noiseBuf = null;
+  function noiseSrc(loop) {
+    if (!noiseBuf) {
+      noiseBuf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate); const ch = noiseBuf.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+    }
+    const s = AC.createBufferSource(); s.buffer = noiseBuf; s.loop = !!loop; return s;
+  }
+  function burst(t, dur, vol, type, f, q) { // bruit filtré court (pas, tonnerre…)
+    const s = noiseSrc(false), fl = AC.createBiquadFilter(), g = AC.createGain();
+    fl.type = type; fl.frequency.value = f; fl.Q.value = q || 1;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.08, dur * 0.1)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(fl); fl.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  }
+  // crissement des pneus : bruit passe-bande dont le volume suit la glisse
+  let skid = null;
+  function tires(v) {
+    if (!AC) return;
+    if (!skid) {
+      const s = noiseSrc(true), f = AC.createBiquadFilter(), g = AC.createGain();
+      f.type = 'bandpass'; f.frequency.value = 2100; f.Q.value = 6; g.gain.value = 0;
+      s.connect(f); f.connect(g); g.connect(master); s.start(); skid = { f, g };
+    }
+    const t = AC.currentTime, sp = v ? Math.abs(v.speed) : 0;
+    const k = v && v.ground ? Math.min(1, Math.max(0, (v.slip - 2.2) / 6)) * Math.min(1, sp / 8) : 0;
+    skid.g.gain.setTargetAtTime(k * (life.wet ? 0.07 : 0.16), t, 0.05);
+    skid.f.frequency.setTargetAtTime((life.wet ? 1300 : 1900) + k * 700, t, 0.1);
+  }
+  // pas : petit bruit sourd à chaque foulée (plus « mouillé » sous la pluie)
+  let stepPh = 0;
+  function footsteps(dt) {
+    if (!AC || drive || !P.ground || P.dancing || P.speed < 0.5) { stepPh = 0.6; return; }
+    stepPh += dt * (1.4 + P.speed * 0.32);
+    if (stepPh >= 1) {
+      stepPh -= 1;
+      const wet = life.wet && !P.room;
+      burst(AC.currentTime, wet ? 0.12 : 0.07, wet ? 0.05 : 0.07, wet ? 'bandpass' : 'lowpass', wet ? 2400 : 700 + Math.random() * 300, wet ? 1.5 : 1);
+    }
+  }
+  // tonnerre : éclair à l'écran puis grondement retardé selon la distance
+  let thunderT = 12;
+  function thunder(dt) {
+    if (life.rain < 0.55) { thunderT = Math.max(thunderT, 6); return; }
+    if ((thunderT -= dt) > 0) return;
+    thunderT = 9 + Math.random() * 22;
+    const dist = Math.random(), lag = 0.4 + dist * 3.2, inside = !!P.room;
+    if (!inside) { const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); }
+    if (!AC) return;
+    const t = AC.currentTime + lag, k = (1 - dist * 0.6) * (inside ? 0.35 : 1);
+    if (dist < 0.35) burst(t, 0.5, 0.25 * k, 'lowpass', 2400);
+    burst(t, 3.5 + dist * 2, 0.5 * k, 'lowpass', 160 + (1 - dist) * 160, 0.7);
+    burst(t + 0.6, 2.5, 0.3 * k, 'lowpass', 90, 0.7);
+  }
+  // voitures IA proches : ronronnement dont le volume suit la distance
+  let traf = null;
+  function traffic() {
+    if (!AC) return;
+    if (!traf) {
+      const o = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain();
+      o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 380; g.gain.value = 0;
+      o.connect(f); f.connect(g); g.connect(master); o.start(); traf = { o, g };
+    }
+    let best = 1e9, bv = null;
+    for (const c of life.cars) { const d = Math.hypot(c.v.pos.x - P.pos.x, c.v.pos.z - P.pos.z); if (d < best) { best = d; bv = c.v; } }
+    const t = AC.currentTime, k = bv && !P.room ? Math.max(0, 1 - best / 26) : 0;
+    traf.g.gain.setTargetAtTime(k * k * 0.06, t, 0.15);
+    if (bv) traf.o.frequency.setTargetAtTime(34 + Math.abs(bv.speed) * 2.4, t, 0.2);
+  }
+  // moteur : deux oscillateurs filtrés dont la hauteur suit le régime
+  let eng = null;
+  function engine(v, dt) {
+    if (!AC) return;
+    if (!eng && v) {
+      const o1 = AC.createOscillator(), o2 = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain();
+      o1.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 600; g.gain.value = 0;
+      o1.connect(f); o2.connect(f); f.connect(g); g.connect(master); o1.start(); o2.start();
+      eng = { o1, o2, f, g, rpm: 0 };
+    }
+    if (!eng) return;
+    const t = AC.currentTime;
+    if (!v) { eng.g.gain.setTargetAtTime(0, t, 0.08); return; }
+    const s = v.spec, air = v.mode === 'air', r = Math.min(1, Math.abs(v.speed) / (air ? s.flight.maxSpeed : s.maxSpeed)), gears = air ? 1 : 5, gr = Math.min(gears - 1, Math.floor(r * gears));
+    const want = 0.25 + (r * gears - gr) * 0.75 + (v.boosting ? 0.25 : 0);
+    eng.rpm += (want - eng.rpm) * (1 - Math.exp(-dt * 8));
+    const base = s.kind === 'bike' ? 70 : s.id === 'sportive' ? 48 : s.flight ? 62 : 38;
+    eng.o1.frequency.setTargetAtTime(base * (1 + eng.rpm * 2.2), t, 0.03);
+    eng.o2.frequency.setTargetAtTime(base * 0.5 * (1 + eng.rpm * 2.2), t, 0.03);
+    eng.f.frequency.setTargetAtTime(400 + eng.rpm * 1400, t, 0.05);
+    eng.g.gain.setTargetAtTime(0.05 + eng.rpm * 0.05, t, 0.05);
+  }
+  let hum = null;
+  function shipHum() { // ronronnement du vaisseau : deux sinus graves + souffle filtré
+    if (!AC) return;
+    if (!hum) {
+      const o1 = AC.createOscillator(), o2 = AC.createOscillator(), g = AC.createGain();
+      o1.type = 'sine'; o1.frequency.value = 52; o2.type = 'triangle'; o2.frequency.value = 78.5; g.gain.value = 0;
+      o1.connect(g); o2.connect(g); g.connect(master); o1.start(); o2.start(); hum = g;
+    }
+    hum.gain.setTargetAtTime(P.ship ? 0.06 : ly10.active ? 0.05 : arche.cine ? 0.1 : 0, AC.currentTime, 0.4);
+  }
+  let rainG = null;
+  /* ---------- Musiques du monde : spatialisées, étouffées derrière les murs ---------- */
+  const EMIT = [
+    { id: 'club', st: 'braise', r: 60, pos: () => ({ x: 79, z: 20 }), on: () => life.club > 0.05 },
+    { id: 'terrasse', st: 'jazz', r: 32, pos: () => ({ x: W.bar.doorX + 3, z: W.bar.z1 + 5 }), on: () => true },
+    { id: 'foire', st: 'ardent', r: 70, pos: () => ({ x: -270, z: 24 }), on: () => true },
+    { id: 'bateaux', st: 'kompa', r: 75, pos: () => ({ x: -118, z: 150 }), on: () => true }, // bateaux de fête sur le banc de sable
+    { id: 'voiture', st: 'rap', r: 18, pos: () => carEmit, on: () => !!carEmit }
+  ];
+  let carEmit = null, emitT = 0;
+  const emitDbg = [];
+  function occluded(ax, az, bx, bz) { // un bâtiment (collider haut) coupe-t-il le segment écouteur → source ?
+    const x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), z0 = Math.min(az, bz), z1 = Math.max(az, bz);
+    for (const c of W.colliders) {
+      if (c.on === false || c.y1 < 2 || c.x1 < x0 || c.x0 > x1 || c.z1 < z0 || c.z0 > z1) continue;
+      // test segment / rectangle (méthode des pentes)
+      let t0 = 0, t1 = 1; const dx = bx - ax, dz = bz - az;
+      const clip = (p, q) => { if (Math.abs(p) < 1e-9) return q >= 0; const r = q / p; if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } return true; };
+      if (clip(-dx, ax - c.x0) && clip(dx, c.x1 - ax) && clip(-dz, az - c.z0) && clip(dz, c.z1 - az) && t1 - t0 > 0.02 && t0 > 0.01 && t1 < 0.99) return true;
+    }
+    return false;
+  }
+  function emitters(dt) {
+    const L = AC.listener, cp = camera.position, fw = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    if (L.positionX) { L.positionX.value = cp.x; L.positionY.value = cp.y; L.positionZ.value = cp.z; L.forwardX.value = fw.x; L.forwardY.value = fw.y; L.forwardZ.value = fw.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
+    else if (L.setPosition) { L.setPosition(cp.x, cp.y, cp.z); L.setOrientation(fw.x, fw.y, fw.z, 0, 1, 0); }
+    emitT -= dt;
+    const check = emitT <= 0; if (check) emitT = 0.25;
+    if (check) { // autoradio de la voiture IA la plus proche
+      carEmit = null; let best = 18;
+      if (!P.room && !P.ship && !P.ly10) for (const c of life.cars) { const d = Math.hypot(c.v.pos.x - P.pos.x, c.v.pos.z - P.pos.z); if (d < best && c.v !== drive) { best = d; carEmit = c.v.pos; } }
+    }
+    const away = P.ship || P.ly10 || arche.cine;
+    // au plus 3 sources actives : les plus proches
+    const cand = EMIT.map((e) => { const p = e.on() && !away ? e.pos() : null; return { e, p, d: p ? Math.hypot(p.x - P.pos.x, p.z - P.pos.z) : 1e9 }; })
+      .sort((a, b) => a.d - b.d);
+    emitDbg.length = 0;
+    cand.forEach((c, i) => {
+      const e = c.e, act = c.p && c.d < e.r && i < 3;
+      if (act && !e.pl) {
+        e.lp = AC.createBiquadFilter(); e.lp.type = 'lowpass'; e.lp.frequency.value = 12000;
+        e.pan = AC.createPanner(); e.pan.panningModel = 'equalpower'; e.pan.distanceModel = 'inverse'; e.pan.refDistance = 5; e.pan.rolloffFactor = 1.1; e.pan.maxDistance = 200;
+        e.lp.connect(e.pan); e.pan.connect(musicBus);
+        e.pl = LY.makeRadio(AC, e.lp, { fixed: e.st, lite: true }); e.cut = 12000;
+      }
+      if (!e.pl) { emitDbg.push({ id: e.id, active: false, occluded: false, cut: 0 }); return; }
+      if (act) {
+        if (e.pan.positionX) { e.pan.positionX.value = c.p.x; e.pan.positionY.value = 2; e.pan.positionZ.value = c.p.z; } else e.pan.setPosition(c.p.x, 2, c.p.z);
+        if (check) e.occ = (!!P.room && e.id !== 'voiture') || occluded(cp.x, cp.z, c.p.x, c.p.z);
+        e.cut = e.occ ? 480 : 12000; e.lp.frequency.setTargetAtTime(e.cut, AC.currentTime, 0.15);
+      }
+      const fade = act ? Math.min(1, (e.r - c.d) / (e.r * 0.3)) : 0;
+      e.pl.update(fade * (e.occ ? 0.75 : 0.5) * (1 - (score ? score.level : 0) * 0.6));
+      emitDbg.push({ id: e.id, active: !!act, occluded: !!e.occ, cut: e.cut, dist: Math.round(c.d) });
+    });
+  }
+  function music(dt) { // basse + kick du Lumen (plus fort dedans) + Club Braise la nuit sur la place
+    if (!AC) return;
+    const b = W.bar, d = Math.hypot(P.pos.x - b.doorX, P.pos.z - (b.z1 + 0.3));
+    const inside = P.room === b, door = W.doors.find((x) => x.room === b);
+    let vol = inside ? 0.5 : Math.max(0, 1 - d / 28) * (door.open ? 0.35 : 0.15);
+    if (!P.room && life.club > 0) vol = Math.max(vol, life.club * Math.max(0, 1 - life.clubDist(P.pos) / 55) * 0.45);
+    // pluie : bruit filtré en boucle
+    if (!rainG) {
+      const buf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), ch = buf.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+      const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+      const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
+      rainG = AC.createGain(); rainG.gain.value = 0;
+      src.connect(f); f.connect(rainG); rainG.connect(master); src.start();
+    }
+    rainG.gain.setTargetAtTime(life.rain * (P.room ? 0.03 : drive && drive.spec.kind !== 'bike' ? 0.07 : 0.12), AC.currentTime, 0.3);
+    // radio : plus forte au volant, s'efface sous la musique du Lumen ou du Braise
+    // musique de film : monte avec la mission, la poursuite et les étoiles de recherche
+    if (score) {
+      const a = mis.active, k = a && a.m.steps[a.i] ? a.m.steps[a.i].kind : '', wl = LY.wanted.level;
+      let tg = a ? (/chase|tail|ring|defend/.test(k) ? 0.6 : 0.35) : 0;
+      if (wl) tg = Math.max(tg, 0.3) + 0.15 * wl;
+      if (arche.cine) tg = Math.max(tg, 0.5);
+      score.target = P.ship ? 0 : Math.min(1, tg); score.update(dt);
+    }
+    emitters(dt);
+    // radio : plus forte au volant, s'efface sous la musique du Lumen ou du Braise et sous la musique de film
+    if (radio) radio.update(P.ship || arche.cine ? 0 : (drive ? 0.55 : 0.3) * Math.max(0, 1 - vol * 2.4) * (1 - (score ? score.level : 0) * 0.85));
+    shipHum();
+    beatT -= dt;
+    if (beatT <= 0) {
+      beatT += 60 / 124;
+      if (vol > 0.01) {
+        tone(120, 40, 0.22, vol, 'sine', 0, musicBus);
+        const notes = [55, 55, 65.4, 49];
+        tone(notes[Math.floor(performance.now() / 1935) % 4], notes[Math.floor(performance.now() / 1935) % 4] * 0.98, 0.4, vol * 0.25, 'sawtooth', AC.currentTime + 0.24, musicBus);
+        tone(6000, 4000, 0.04, vol * 0.08, 'square', AC.currentTime + 0.24, musicBus);
+      }
+    }
+  }
+
+  /* ---------- Horloge, HUD ---------- */
+  let minutes = 19 * 60 + 12, day = 1;
+  const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+  function clockText() {
+    const m = Math.floor(minutes) % 1440;
+    return `${DAYS[(day + 3) % 7]} · ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  }
+  let toastT = 0;
+  function toast(txt, dur) { const el = $('toast'); el.textContent = txt; el.classList.add('on'); toastT = dur || 3.2; }
+  let sayT = 0;
+  function say(who, txt) { $('sayWho').textContent = who; $('sayTxt').textContent = txt; $('say').classList.add('on'); document.body.classList.add('saying'); sayT = 5; }
+  function fade(fn, msg) {
+    const f = $('fade'); f.classList.add('on'); toastT = 0; $('toast').classList.remove('on');
+    setTimeout(() => { fn(); setTimeout(() => { f.classList.remove('on'); if (msg) toast(msg, 4); }, 350); }, 600);
+  }
+  LY.game = {
+    toast, say,
+    sleep() {
+      fade(() => { day++; minutes = 19 * 60; P.dancing = false; }, 'Tu as dormi d’une traite. 19:00 — le soleil se couche encore sur Solène.');
+    },
+    wardrobe() { LY.outfit.open('wardrobe'); },
+    hour: () => (minutes / 60) % 24,
+    pay: (d) => mis.pay(d),
+    fade,
+    news() {
+      say('Solène Info', LY.pick([
+        'Les premiers taxis volants survoleront le port dès l’an prochain, promet la mairie.',
+        'Exode annonce le recrutement de pilotes pour sa mission « LY10 ». Les candidatures affluent.',
+        'Météo : coucher de soleil spectaculaire attendu ce soir sur la baie de Solène.',
+        'Un signal inexpliqué capté par l’observatoire des Hauts relance les rumeurs.']));
+    },
+    dance() {
+      P.dancing = !P.dancing;
+      if (P.dancing) { hero.style = Math.floor(Math.random() * 4); toast('Tu te lâches sur la piste !'); }
+    }
+  };
+
+  // Mini-carte pré-rendue (2 px / m)
+  const MAP = (() => {
+    const b = W.bounds, S = 2, c = document.createElement('canvas');
+    c.width = (b.x1 - b.x0) * S; c.height = (b.z1 - b.z0) * S;
+    const g = c.getContext('2d'), X = (x) => (x - b.x0) * S, Z = (z) => (z - b.z0) * S;
+    g.fillStyle = '#2a1d16'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#4a2a20'; g.fillRect(0, Z(W.quayZ), c.width, c.height);
+    g.fillStyle = '#8a6a52';
+    for (let i = 0; i < W.XS.length - 1; i++) for (let j = 0; j < W.ZS.length - 1; j++)
+      g.fillRect(X(W.XS[i] + W.RW), Z(W.ZS[j] + W.RW), (W.XS[i + 1] - W.XS[i] - 2 * W.RW) * S, (W.ZS[j + 1] - W.ZS[j] - 2 * W.RW) * S);
+    g.fillStyle = '#9a7a5e'; g.fillRect(0, Z(45), c.width, (W.quayZ - 45) * S);
+    g.fillRect(X(20), Z(W.quayZ), 6 * S, 48 * S); g.fillRect(X(-62), Z(W.quayZ), 5 * S, 28 * S);
+    avia.paintMap(g, X, Z, S);
+    for (const [x0, z0, x1, z1, h] of W.footprints) {
+      const k = Math.min(1, h / 40); g.fillStyle = `rgb(${200 - k * 60},${150 - k * 50},${110 - k * 40})`;
+      g.fillRect(X(x0), Z(z0), (x1 - x0) * S, (z1 - z0) * S);
+    }
+    return { c, X, Z };
+  })();
+  const mm = $('minimap'), mg = mm.getContext('2d');
+  // zoom de la carte : pincer (2 doigts), double toucher (cycle), molette
+  let MZ = 0.9; const MZS = [0.45, 0.9, 1.7];
+  const clampZ = (v) => Math.max(0.35, Math.min(2.6, v));
+  mm.style.pointerEvents = 'auto'; mm.style.touchAction = 'none';
+  {
+    const pts = new Map(); let d0 = 0, z0 = 1, lastTap = 0;
+    const dist = () => { const a = [...pts.values()]; return a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0; };
+    mm.addEventListener('pointerdown', (e) => { e.stopPropagation(); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { mm.setPointerCapture(e.pointerId); } catch (_) {}
+      if (pts.size === 2) { d0 = dist() || 1; z0 = MZ; }
+      else if (pts.size === 1) { const t = performance.now(); if (t - lastTap < 320) { const i = MZS.findIndex((v) => v > MZ + 0.05); MZ = i < 0 ? MZS[0] : MZS[i]; lastTap = 0; } else lastTap = t; } });
+    mm.addEventListener('pointermove', (e) => { if (!pts.has(e.pointerId)) return; e.stopPropagation(); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) MZ = clampZ(z0 * dist() / d0); });
+    const up = (e) => { e.stopPropagation(); pts.delete(e.pointerId); };
+    mm.addEventListener('pointerup', up); mm.addEventListener('pointercancel', up);
+    mm.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    mm.addEventListener('wheel', (e) => { e.preventDefault(); MZ = clampZ(MZ * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); }, { passive: false });
+    LY.mapZoom = { get: () => MZ, set: (v) => { MZ = clampZ(v); } };
+  }
+  function drawMinimap() {
+    const MP = P.ly10 ? ly10.map : P.ship ? arche.map : (avia.map() || MAP);
+    const s = mm.width, h = s / 2;
+    mg.save(); mg.clearRect(0, 0, s, s);
+    mg.beginPath(); mg.arc(h, h, h - 2, 0, Math.PI * 2); mg.clip();
+    mg.fillStyle = '#2a1d16'; mg.fillRect(0, 0, s, s);
+    mg.translate(h, h); mg.rotate(cam.yaw - Math.PI); mg.scale(MZ, MZ);
+    mg.drawImage(MP.c, -MP.X(P.pos.x), -MP.Z(P.pos.z));
+    const mark = (x, z, col, lbl) => {
+      const mx = MP.X(x) - MP.X(P.pos.x), mz = MP.Z(z) - MP.Z(P.pos.z);
+      mg.fillStyle = col; mg.beginPath(); mg.arc(mx, mz, 5, 0, Math.PI * 2); mg.fill();
+      mg.save(); mg.translate(mx, mz); mg.rotate(-(cam.yaw - Math.PI)); mg.fillStyle = '#1a0f0a'; mg.font = 'bold 8px Jost, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText(lbl, 0, 0.5); mg.restore();
+    };
+    const R0 = h / MZ - 9;
+    for (const k of (P.ly10 ? [] : mis.marks().concat(avia.marks())).concat(actes.marks(), sec.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks())) { // objectifs : collés au bord si hors de la carte
+      let mx = MP.X(k.x) - MP.X(P.pos.x), mz = MP.Z(k.z) - MP.Z(P.pos.z); const d = Math.hypot(mx, mz);
+      if (k.edge && d > R0) { mx *= R0 / d; mz *= R0 / d; }
+      mg.fillStyle = k.col; mg.strokeStyle = '#1a0f0a'; mg.lineWidth = 2; mg.beginPath(); mg.arc(mx, mz, k.lbl ? 7 : 4.5, 0, Math.PI * 2); mg.fill(); mg.stroke();
+      if (k.lbl) { mg.save(); mg.translate(mx, mz); mg.rotate(-(cam.yaw - Math.PI)); mg.fillStyle = '#1a0f0a'; mg.font = 'bold 10px Jost, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText(k.lbl, 0, 0.5); mg.restore(); }
+    }
+    // livraison en cours (rue) : repère sur la carte
+    const wp = !P.ship && !P.ly10 && rue.waypoint; if (wp) { const k = { x: wp.x, z: wp.z }; let mx = MP.X(k.x) - MP.X(P.pos.x), mz = MP.Z(k.z) - MP.Z(P.pos.z); const d = Math.hypot(mx, mz); if (d > R0) { mx *= R0 / d; mz *= R0 / d; } mg.fillStyle = '#ffc86b'; mg.strokeStyle = '#1a0f0a'; mg.lineWidth = 2; mg.beginPath(); mg.arc(mx, mz, 7, 0, Math.PI * 2); mg.fill(); mg.stroke(); mg.save(); mg.translate(mx, mz); mg.rotate(-(cam.yaw - Math.PI)); mg.fillStyle = '#1a0f0a'; mg.font = 'bold 10px Jost, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText('▣', 0, 0.5); mg.restore(); }
+    if (!P.ship && !P.ly10) mark(W.apt.doorX, W.apt.z1 + 0.3, '#ffc86b', 'M'); mark((W.garage.x0 + W.garage.x1) / 2, W.garage.z1, '#ff9a3c', 'G'); mark(W.bar.doorX, W.bar.z1 + 0.3, '#ff4fd8', '♪');
+    if (!P.ship && !P.ly10) for (const R of W.rooms) { if (R.id === 'shop') mark(R.doorX, R.z1 + 0.3, '#ff9a3c', 'A'); if (R.id === 'hotel') mark(R.doorX, R.z1 + 0.3, '#e8a25a', 'H'); }
+    for (const k of prog.marks()) mark(k.x, k.z, k.col, k.lbl);
+    const Z = P.ship || P.ly10 ? null : LY.wanted.zone;
+    if (Z) { mg.strokeStyle = 'rgba(255,58,26,.8)'; mg.fillStyle = 'rgba(255,58,26,.16)'; mg.lineWidth = 2; mg.beginPath(); mg.arc(MP.X(Z.x) - MP.X(P.pos.x), MP.Z(Z.z) - MP.Z(P.pos.z), Z.r * (MP.X(1) - MP.X(0)), 0, Math.PI * 2); mg.fill(); mg.stroke(); }
+    if (!P.ship && !P.ly10) for (const a of LY.wanted.agents) { mg.fillStyle = (T * 4 | 0) % 2 ? '#ff3a1a' : '#ffb000'; mg.beginPath(); mg.arc(MP.X(a.c.root.position.x) - MP.X(P.pos.x), MP.Z(a.c.root.position.z) - MP.Z(P.pos.z), 3.2, 0, Math.PI * 2); mg.fill(); }
+    mg.restore();
+    // flèche d'itinéraire : pointe vers l'objectif en cours (mission, sinon livraison), sur l'anneau de la carte
+    { const a = mis.active, st = a && a.m.steps[a.i]; const T0 = !P.ship && !P.ly10 && ((a && a.target) || (st && st.pts && st.pts[a.ring + 1]) || rue.waypoint);
+      if (T0) { const ddx = MP.X(T0.x) - MP.X(P.pos.x), ddz = MP.Z(T0.z) - MP.Z(P.pos.z), rr = cam.yaw - Math.PI, c = Math.cos(rr), sn = Math.sin(rr);
+        const sx = ddx * c - ddz * sn, sy = ddx * sn + ddz * c;
+        if (Math.hypot(sx, sy) * MZ > h - 16) { mg.save(); mg.translate(h, h); mg.rotate(Math.atan2(sy, sx) + Math.PI / 2); mg.fillStyle = '#ffc86b'; mg.strokeStyle = '#1a0f0a'; mg.lineWidth = 1.5; mg.beginPath(); mg.moveTo(0, -(h - 3)); mg.lineTo(8, -(h - 17)); mg.lineTo(-8, -(h - 17)); mg.closePath(); mg.fill(); mg.stroke(); mg.restore(); } } }
+    // joueur (toujours au centre, flèche orientée)
+    mg.save(); mg.translate(h, h); mg.rotate(-((drive ? drive.yaw : hero.root.rotation.y) - cam.yaw) + Math.PI);
+    mg.fillStyle = '#fff3dd'; mg.strokeStyle = '#1a0f0a'; mg.lineWidth = 1.5;
+    mg.beginPath(); mg.moveTo(0, -7); mg.lineTo(5, 5); mg.lineTo(0, 2.5); mg.lineTo(-5, 5); mg.closePath(); mg.fill(); mg.stroke();
+    mg.restore();
+    mg.strokeStyle = 'rgba(255,200,107,.55)'; mg.lineWidth = 2; mg.beginPath(); mg.arc(h, h, h - 2, 0, Math.PI * 2); mg.stroke();
+  }
+
+  /* ---------- Physique du joueur ---------- */
+  function physics(dt, near) {
+    // entrée
+    let ix = 0, iz = 0;
+    if (keys.KeyW || keys.ArrowUp) iz += 1;
+    if (keys.KeyS || keys.ArrowDown) iz -= 1;
+    if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+    if (keys.KeyD || keys.ArrowRight) ix += 1;
+    if (joy.id !== null) { ix += joy.x; iz -= joy.y; }
+    let l = Math.hypot(ix, iz); if (l > 1) { ix /= l; iz /= l; l = 1; }
+    const run = keys.ShiftLeft || keys.ShiftRight || runTouch || (typeof joy.id === 'string' && Math.hypot(joy.x, joy.y) > 0.85);
+    const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
+    let dx = fx * iz + rx * ix, dz = fz * iz + rz * ix;
+    if (l > 0.05 && P.dancing) P.dancing = false;
+    const target = l > 0.05 ? (run ? 6.5 : 3.2) * Math.min(1, l * 1.2) * (P.swim ? 0.5 : P.wade ? 0.62 : 1) : 0;
+    const acc = P.ground ? 12 : P.swim ? 5 : 3;
+    if (l > 0.05) { const n = Math.hypot(dx, dz); dx /= n; dz /= n; }
+    if (P.ground || P.swim) {
+      // au sol : le héros pivote d'abord vers l'entrée puis avance toujours face à sa marche (jamais à reculons)
+      let y = hero.root.rotation.y; const along0 = Math.hypot(P.vel.x, P.vel.y);
+      if (l > 0.05) { let d = Math.atan2(dx, dz) - y; d = Math.atan2(Math.sin(d), Math.cos(d)); y += d * (1 - Math.exp(-(along0 < 1 ? 32 : 14) * dt)); hero.root.rotation.y = y; } // à l'arrêt : pivot quasi immédiat
+      const fx2 = Math.sin(y), fz2 = Math.cos(y), along = Math.max(0, P.vel.x * fx2 + P.vel.y * fz2);
+      const cosd = l > 0.05 ? Math.max(0, dx * fx2 + dz * fz2) : 0;
+      const v = along + (target * cosd - along) * (1 - Math.exp(-acc * dt));
+      P.vel.x = fx2 * v; P.vel.y = fz2 * v;
+    } else {
+      P.vel.x += (dx * target - P.vel.x) * (1 - Math.exp(-acc * dt));
+      P.vel.y += (dz * target - P.vel.y) * (1 - Math.exp(-acc * dt));
+    }
+    P.speed = P.vel.length();
+    if (P.speed > 0.3 && !(P.ground || P.swim)) {
+      const want = Math.atan2(P.vel.x, P.vel.y);
+      let d = want - hero.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+      hero.root.rotation.y += d * (1 - Math.exp(-12 * dt));
+    }
+    // saut + gravité
+    if (jumpReq && P.ground && !P.dancing) { P.vy = P.ly10 ? 8 : 7.5; P.ground = false; }
+    jumpReq = false;
+    P.vy -= (P.ly10 ? 17 : 22) * dt;
+    // déplacement horizontal + collisions (cercle vs AABB)
+    P.pos.x += P.vel.x * dt; P.pos.z += P.vel.y * dt;
+    for (let it = 0; it < 2; it++) for (const b of near) {
+      if (!b.on || b.y1 <= P.pos.y + STEP || b.y0 >= P.pos.y + HEIGHT) continue;
+      const cx = Math.max(b.x0, Math.min(P.pos.x, b.x1)), cz = Math.max(b.z0, Math.min(P.pos.z, b.z1));
+      let ox = P.pos.x - cx, oz = P.pos.z - cz; const d2 = ox * ox + oz * oz;
+      if (d2 >= R * R) continue;
+      if (d2 > 1e-8) { const d = Math.sqrt(d2); P.pos.x += ox / d * (R - d); P.pos.z += oz / d * (R - d); }
+      else {
+        const pen = [P.pos.x - b.x0 + R, b.x1 - P.pos.x + R, P.pos.z - b.z0 + R, b.z1 - P.pos.z + R], m = Math.min(...pen);
+        if (m === pen[0]) P.pos.x = b.x0 - R; else if (m === pen[1]) P.pos.x = b.x1 + R; else if (m === pen[2]) P.pos.z = b.z0 - R; else P.pos.z = b.z1 + R;
+      }
+      // tête contre plafond
+      if (P.vy > 0 && b.y0 > P.pos.y + 1) P.vy = 0;
+    }
+    eau.collide(R);
+    const B = P.room && P.room.pocket ? P.room.pocket : P.ly10 ? ly10.bounds : P.ship ? arche.bounds : avia.bounds();
+    P.pos.x = Math.max(B.x0 + 1, Math.min(B.x1 - 1, P.pos.x));
+    P.pos.z = Math.max(B.z0 + 1, Math.min(P.ship || P.ly10 || B.trip || (P.room && P.room.pocket) ? B.z1 - 1 : eau.zMax(), P.pos.z));
+    // sol
+    let g = P.pos.z < W.quayZ + 0.6 ? 0.01 : -50;
+    for (const b of near) {
+      if (!b.on || b.y1 > P.pos.y + STEP) continue;
+      if (P.pos.x > b.x0 - 0.12 && P.pos.x < b.x1 + 0.12 && P.pos.z > b.z0 - 0.12 && P.pos.z < b.z1 + 0.12) g = Math.max(g, b.y1);
+    }
+    g = eau.ground(P.pos.x, P.pos.z, P.pos.y + STEP, g);
+    g = kart.ground(P.pos.x, P.pos.z, P.pos.y + STEP, g);
+    P.pos.y += P.vy * dt;
+    if (P.pos.y <= g) { P.pos.y = g; P.vy = 0; P.ground = true; }
+    else if (P.pos.y - g < 0.06 && P.vy <= 0 && P.ground) { P.pos.y = g; P.vy = 0; } // descendre une marche
+    else P.ground = P.pos.y - g < 0.02;
+    // nage, plongée, souffle (eau du port, plage de Solène, lac thermal)
+    eau.water(dt, g, !!(keys.ControlLeft || keys.KeyC || held.bDown));
+    P.room = W.roomAt(P.pos.x, P.pos.z);
+  }
+
+  /* ---------- Conduite ---------- */
+  const SEAT = { thighs: -1.35, knees: 1.55 };
+  // Joystick → altitude : au sol, pousser à fond en vitesse fait décoller ;
+  // en vol, pousser fort fait monter, le milieu tient l'altitude, tirer fait descendre (et poser à basse vitesse).
+  function touchLift(v, thr) {
+    if (v.mode !== 'air') return thr > 0.8 && (Math.abs(v.speed) > 9 || (v.spec || {}).kind === 'heli') ? 1 : 0;
+    if (thr > 0.55) return Math.min(1, (thr - 0.55) / 0.35);
+    if (thr < -0.2) return -1;
+    return 0;
+  }
+  function driveInput() {
+    let thr = 0, st = 0;
+    if (keys.KeyW || keys.ArrowUp) thr += 1;
+    if (keys.KeyS || keys.ArrowDown) thr -= 1;
+    if (keys.KeyD || keys.ArrowRight) st += 1;
+    if (keys.KeyA || keys.ArrowLeft) st -= 1;
+    if (joy.id !== null) { st += joy.x; thr -= joy.y * 1.15; }
+    thr = Math.max(-1, Math.min(1, thr));
+    let lift = (keys.Space || held.bJump ? 1 : 0) - (keys.ControlLeft || keys.KeyC || held.bDown ? 1 : 0);
+    // Mobile et téléphone-manette : le vol se pilote au joystick seul (pas de boutons ⤒/⤓).
+    const stickFly = man.stickFly();
+    if (stickFly && drive && drive.spec.flight) lift = joy.id === null ? 0 : touchLift(drive, thr);
+    return {
+      throttle: thr, steer: Math.max(-1, Math.min(1, st)),
+      hand: !!(keys.Space || (held.bJump && !(stickFly && drive && drive.spec.flight))), boost: !!(keys.ShiftLeft || keys.ShiftRight || held.bBoost),
+      lift, wheelie: !!keys.KeyX
+    };
+  }
+  /* Hydravions (18 bis) : embarquement et sortie animés — marche vers le flotteur, pied posé dessus, entrée en cabine, hélice qui démarre */
+  let seq = null;
+  const isFloat = (v) => !!(v.spec.flight && v.spec.flight.float);
+  function seqRun(v, from, segs, done) { seq = { v, from: from.slice(), segs, i: 0, t: 0, done, yaw: hero.root.rotation.y }; if (segs[0].on) segs[0].on(); }
+  function seqStep(dt) {
+    const q = seq, g = q.segs[q.i], v = q.v; q.t += dt;
+    const k = Math.min(1, q.t / g.d), e = k * k * (3 - 2 * k), to = g.to();
+    const x = q.from[0] + (to[0] - q.from[0]) * e, z = q.from[2] + (to[2] - q.from[2]) * e;
+    const y = q.from[1] + (to[1] - q.from[1]) * e + (g.hop || 0) * Math.sin(Math.PI * k);
+    const dx = to[0] - q.from[0], dz = to[2] - q.from[2];
+    if (Math.hypot(dx, dz) > 0.05) { let d = Math.atan2(dx, dz) - q.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); q.yaw += d * (1 - Math.exp(-14 * dt)); }
+    hero.root.rotation.y = q.yaw; P.pos.set(x, y, z); P.vel.set(0, 0); P.vy = 0; P.ground = true; P.swim = false;
+    P.speed = g.walk ? 2.4 : 0; q.anim = g.walk ? 'move' : 'idle';
+    if (g.rpm !== undefined) v.rpm = g.rpm * e; else if (g.rpmK !== undefined) v.rpm = g.rpmK;
+    if (k >= 1) {
+      q.from = to; q.i++; q.t = 0;
+      if (q.i >= q.segs.length) { const f = q.done; seq = null; P.speed = 0; if (f) f(); } else if (q.segs[q.i].on) q.segs[q.i].on();
+    }
+  }
+  function sidePt(v, lat, lon, y) { const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw); return [v.pos.x + cy * lat + sy * lon, v.pos.y + y, v.pos.z - sy * lat + cy * lon]; }
+  function boardAnim(v) {
+    if (drive || seq) return;
+    if (!isFloat(v)) return enter(v);
+    const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), side = ((P.pos.x - v.pos.x) * cy - (P.pos.z - v.pos.z) * sy) >= 0 ? 1 : -1, W2 = v.spec.wid / 2;
+    const y0 = P.pos.y, A = () => sidePt(v, side * (W2 + 0.9), 0.5, y0 - v.pos.y), B = () => sidePt(v, side * W2 * 0.62, 0.5, 0.5), C = () => sidePt(v, side * 0.4, 0.3, 0.95);
+    const d0 = Math.min(3.5, Math.max(0.5, Math.hypot(A()[0] - P.pos.x, A()[2] - P.pos.z) / 2.4));
+    P.dancing = false; LY.sfx('ui');
+    seqRun(v, [P.pos.x, P.pos.y, P.pos.z], [
+      { d: d0, to: A, walk: true, rpmK: 0 },
+      { d: 0.65, to: B, hop: 0.22, on: () => LY.sfx('door'), rpmK: 0 },
+      { d: 0.7, to: C, walk: true, hop: 0.12, rpm: 0.3, on: () => toast(isTouch ? 'Moteur — démarrage…' : 'Moteur — démarrage…', 1.2) },
+      { d: 0.45, to: C, rpm: 0.55 }
+    ], () => { enter(v); });
+    cam.yaw = v.yaw + Math.PI + 0.8 * side; cam.pitch = 0.22; cam.idle = 0;
+  }
+  function exitAnim(v, spot) {
+    const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), side = (spot[0] * cy - spot[1] * sy) >= 0 ? 1 : -1, W2 = v.spec.wid / 2;
+    const B = () => sidePt(v, side * W2 * 0.62, 0.5, 0.5), C = () => sidePt(v, side * 0.4, 0.3, 0.95), Z = [v.pos.x + spot[0], v.pos.y + 0.05, v.pos.z + spot[1]];
+    if (Z[0] > -60 && Z[0] < -50 && Z[2] > 70 && Z[2] < 84) { Z[0] = -56.6; Z[1] = W.waterY + 0.2; } // amarré : on pose le héros sur le ponton
+    seqRun(v, C(), [
+      { d: 0.35, to: C, rpmK: v.rpm * 0.6 },
+      { d: 0.55, to: B, hop: 0.2, walk: true },
+      { d: 0.9, to: () => Z, hop: 0.35, walk: true }
+    ], null);
+    P.pos.set(...C()); cam.yaw = v.yaw + Math.PI + 0.8 * side; cam.pitch = 0.22; cam.idle = 0;
+  }
+  function enter(v) {
+    if (drive) return;
+    drive = v; v.driver = hero; P.dancing = false; P.vel.set(0, 0);
+    if (v.spec.kind === 'bike' || v.spec.ride) { v.m.seat.add(hero.root); hero.root.position.set(0, 0, 0); hero.root.rotation.set(0, 0, 0); }
+    else hero.root.visible = false;
+    cam.yaw = v.yaw + Math.PI; cam.pitch = 0.2; cam.idle = 9;
+    document.body.classList.add('driving'); $('spdN').textContent = v.spec.name;
+    if (radio && !radioTouched && !radio.on) { radioTouched = true; setTimeout(() => radio.setOn(true), 700); } // la radio s'allume au premier démarrage
+    LY.sfx('start'); LY.sfx('door');
+    if (v.boat) toast(v.spec.name + (isTouch ? ' — joystick pour naviguer, ✋ pour ' : ' — Z/W gaz · S marche arrière · Q/D barre' + (v.spec.sail ? ' (le vent compte !)' : ' · Maj boost') + ' · E pour ') + (v.spec.yacht ? 'jeter l’ancre.' : 'descendre.'), 4);
+    else toast(v.spec.name + (isTouch ? ' — joystick pour conduire, ✋ pour descendre.' : ' — Z/W gaz · S frein · Espace frein à main · Maj boost · E descendre.'));
+    if (v.spec.kind === 'plane') toast(isTouch ? v.spec.name + ' — prends de la vitesse sur la piste puis pousse le joystick à fond pour décoller · tire pour descendre' : v.spec.name + ' — Z pour rouler, Espace décoller / monter · Ctrl ou C descendre · pose-toi sur la piste.', 6);
+    else if (v.spec.kind === 'heli') toast(isTouch ? v.spec.name + ' — pousse le joystick à fond pour décoller · oriente-le pour avancer · tire pour descendre' : v.spec.name + ' — Espace monter · Ctrl ou C descendre · Z avancer, Q/D tourner.', 6);
+    else if (v.spec.flight) toast(isTouch ? 'Zéphyr — pousse le joystick à fond pour décoller et monter · tire pour descendre et te poser' : 'Zéphyr — Espace décoller / monter · Ctrl ou C descendre · lâche Z pour planer.', 6);
+  }
+  function freeSpot(x, z, y, near) {
+    for (const b of near) if (b.on && b.y1 > y + STEP && b.y0 < y + HEIGHT && x > b.x0 - R && x < b.x1 + R && z > b.z0 - R && z < b.z1 + R) return false;
+    return !(z > W.quayZ + 0.4);
+  }
+  function exitVehicle() {
+    const v = drive; if (!v) return;
+    if (v.boat) {
+      const p = eau.exitSpot(v);
+      if (v.spec.ride) scene.add(hero.root);
+      hero.root.visible = true; hero.root.rotation.set(0, v.yaw, 0);
+      P.pos.set(p.x, p.y, p.z); P.vy = 0; P.vel.set(0, 0);
+      v.driver = null; drive = null; engine(null, 0);
+      document.body.classList.remove('driving', 'flying'); $('altV').textContent = ''; LY.sfx('door');
+      camera.fov = 62; camera.updateProjectionMatrix();
+      return;
+    }
+    const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), w = v.spec.wid / 2 + 0.55, l = v.spec.len / 2 + 0.6;
+    const near = VS.near(v);
+    const cands = [[cy * w, -sy * w], [-cy * w, sy * w], [-sy * l, -cy * l], [sy * l, cy * l]];
+    let spot = cands.find(([ox, oz]) => freeSpot(v.pos.x + ox, v.pos.z + oz, v.pos.y, near));
+    if (!spot && isFloat(v)) { // hydravion : on descend vers le ponton le plus proche (sinon à l'eau)
+      const dk = (c) => Math.hypot(v.pos.x + c[0] + 56.6, v.pos.z + c[1] - 77); spot = cands.slice(0, 2).sort((a, b) => dk(a) - dk(b))[0];
+    }
+    if (!spot) { toast('Pas la place de descendre ici.'); return; }
+    if (isFloat(v)) {
+      hero.root.visible = true; v.driver = null; drive = null; engine(null, 0);
+      document.body.classList.remove('driving', 'flying'); $('altV').textContent = ''; LY.sfx('door');
+      camera.fov = 62; camera.updateProjectionMatrix(); P.vy = 0; P.vel.set(0, 0); exitAnim(v, spot); return;
+    }
+    if (v.spec.kind === 'bike') scene.add(hero.root);
+    hero.root.visible = true; hero.root.rotation.set(0, v.yaw, 0);
+    P.pos.set(v.pos.x + spot[0], v.pos.y + 0.05, v.pos.z + spot[1]); P.vy = 0; P.vel.set(0, 0);
+    v.driver = null; drive = null; engine(null, 0);
+    document.body.classList.remove('driving', 'flying'); $('altV').textContent = ''; LY.sfx('door');
+    camera.fov = 62; camera.updateProjectionMatrix();
+  }
+  VS.onSplash = (v) => {
+    if (v.splashing) return; v.splashing = true;
+    const go = () => { const e = W.garage.exit; v.teleport(e.x, 0.16, e.z, e.yaw); v.splashing = false; if (v === drive) cam.yaw = Math.PI; };
+    if (v === drive) fade(go, 'Le port n’est pas une route ! La dépanneuse te ramène au garage.'); else go();
+  };
+  let shake = 0;
+  function driving(dt) {
+    const v = drive;
+    const inp = driveInput();
+    VS.step(dt, inp, v); jumpReq = false;
+    if (v.boat) v.step(dt, inp);
+    P.pos.copy(v.pos); P.speed = Math.abs(v.speed); P.room = null;
+    if (v.impact > 4 + 2 * (v.armor || 0)) { LY.sfx('crash'); shake = Math.min(1, v.impact / 18) * (1 - 0.2 * (v.armor || 0)); }
+    const seated = v.spec.kind === 'bike' || v.spec.ride;
+    if (seated && hero.gltf) LY.animate(hero, dt, 'drive', 0, T, 0);
+    else if (seated) { // pose assise
+      LY.animate(hero, dt, 'idle', 0, T, 0);
+      for (const L of [hero.legL, hero.legR]) { L.t.rotation.x = SEAT.thighs; L.k.rotation.x = SEAT.knees; }
+      hero.legL.t.rotation.z = -0.12; hero.legR.t.rotation.z = 0.12;
+      hero.torso.rotation.x = 0.55 + (v.boosting ? 0.15 : 0);
+      for (const A of [hero.armL, hero.armR]) { A.s.rotation.x = -1.0; A.e.rotation.x = -0.35; }
+      hero.armL.s.rotation.z = -0.25; hero.armR.s.rotation.z = 0.25;
+      hero.head.rotation.x = -0.45; hero.hips.position.y = 0.95;
+    }
+    if (seated && LY.Postures) LY.Postures.ride(hero, v, 6);
+    engine(v, dt);
+  }
+
+  /* ---------- Caméra orbitale avec collisions ---------- */
+  const tgt = new THREE.Vector3(), camPos = new THREE.Vector3(), tmp = new THREE.Vector3();
+  function pointBlocked(p, near) {
+    if (p.y < 0.25 && p.z < W.quayZ) return true;
+    for (const b of near) if (b.on && b.tag !== 'npc' && p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1 && p.y > b.y0 && p.y < b.y1) return true;
+    return false;
+  }
+  function updateCamera(dt, near) {
+    if (drive) return chaseCamera(dt, near);
+    if (playing && P.speed > 1 && !drag && document.pointerLockElement !== cv && Object.keys(looks).length === 0) {
+      cam.idle += dt;
+      if (cam.idle > 1.2) { // suivi doux derrière le joueur
+        let d = (hero.root.rotation.y + Math.PI) - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+        cam.yaw += d * (1 - Math.exp(-dt * 1.2));
+      }
+    }
+    const want = P.room ? Math.min(cam.dist, 3.1) : cam.dist;
+    tgt.set(P.pos.x, P.pos.y + 1.55, P.pos.z);
+    const dir = tmp.set(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
+    let hit = want;
+    for (let s = 0.3; s <= want; s += 0.15) {
+      camPos.copy(tgt).addScaledVector(dir, s);
+      if (pointBlocked(camPos, near)) { hit = Math.max(0.4, s - 0.25); break; }
+    }
+    cam.curDist = hit < cam.curDist ? hit : cam.curDist + (hit - cam.curDist) * (1 - Math.exp(-dt * 4));
+    camPos.copy(tgt).addScaledVector(dir, cam.curDist);
+    if (P.diving) camPos.y = Math.min(camPos.y, W.waterY - 0.55); // plongée : la caméra passe sous la surface
+    camera.position.copy(camPos);
+    camera.lookAt(tgt);
+  }
+
+  function castCam(want, dir, near, dt) {
+    let hit = want;
+    for (let s = 0.3; s <= want; s += 0.15) {
+      camPos.copy(tgt).addScaledVector(dir, s);
+      if (pointBlocked(camPos, near)) { hit = Math.max(0.4, s - 0.25); break; }
+    }
+    cam.curDist = hit < cam.curDist ? hit : cam.curDist + (hit - cam.curDist) * (1 - Math.exp(-dt * 4));
+  }
+  // caméra de poursuite : se recale derrière le véhicule, recule et élargit le champ avec la vitesse
+  function chaseCamera(dt, near) {
+    const v = drive, s = v.spec, sp = Math.abs(v.speed);
+    const looking = drag || document.pointerLockElement === cv && cam.idle < 0.9 || Object.keys(looks).length > 0;
+    cam.idle += dt;
+    if (!looking && cam.idle > 0.9) {
+      const back = v.speed < -2 ? v.yaw : v.yaw + Math.PI;
+      let d = back - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      cam.yaw += d * (1 - Math.exp(-dt * (2.5 + sp * 0.08)));
+      cam.pitch += (0.13 - cam.pitch) * (1 - Math.exp(-dt * 2));
+    }
+    const air = v.mode === 'air';
+    const want = s.camDist * 0.86 + sp * 0.05 * (s.camDist / 6.5) + (air ? 2.5 : 0);
+    tgt.set(v.m.root.position.x, v.m.root.position.y + s.camH * 0.78, v.m.root.position.z);
+    if (air) cam.pitch += ((0.2 + Math.max(-0.12, Math.min(0.12, -v.vel.y * 0.012))) - cam.pitch) * (1 - Math.exp(-dt * 1.5)) * (cam.idle > 0.9 ? 1 : 0);
+    const dir = tmp.set(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
+    const set = VS.near(v); for (const b of near) set.add(b); set.delete(v.col);
+    castCam(want, dir, set, dt);
+    camPos.copy(tgt).addScaledVector(dir, cam.curDist);
+    shake *= Math.exp(-dt * 6);
+    if (shake > 0.01) camPos.add(tmp.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(shake * 0.5));
+    camera.position.copy(camPos);
+    camera.lookAt(tgt.x, tgt.y + 0.3, tgt.z);
+    const fov = 62 + Math.min(1, sp / (air ? s.flight.maxSpeed : s.maxSpeed)) * 10 + (v.boosting ? 6 : 0);
+    if (Math.abs(fov - camera.fov) > 0.05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 4)); camera.updateProjectionMatrix(); }
+  }
+
+  /* ---------- Interactions ---------- */
+  function bail(v) { // sauter d'un aéronef en vol
+    if (!v || drive !== v) return;
+    hero.root.visible = true; hero.root.rotation.set(0, v.yaw, 0);
+    P.pos.set(v.pos.x, v.pos.y - 2.5, v.pos.z); P.vy = 0; P.vel.set(0, 0);
+    v.driver = null; drive = null; engine(null, 0);
+    document.body.classList.remove('driving', 'flying'); $('altV').textContent = ''; LY.sfx('door');
+    camera.fov = 62; camera.updateProjectionMatrix();
+    lois.startFall(Math.max(4, Math.min(14, Math.abs(v.speed) * 0.25)), v.yaw);
+  }
+  let current = null;
+  function interactions() {
+    current = null; let best = 1e9;
+    if (amours.busy || seq) current = null;
+    else if (lois.busy && !drive) current = lois.prompt();
+    else if (kart.busy && !drive) current = kart.prompt();
+    else if (drive) {
+      if (drive.mode === 'air') current = lois.bailPrompt(drive);
+      else if (Math.abs(drive.speed) < 6) current = { label: drive.boat ? eau.driveLabel(drive) : 'Descendre', act: exitVehicle };
+    } else if (!LY.outfit.isOpen() && !prog.isOpen() && !kart.arcadeOpen) for (const it of W.interactions) {
+      if (!!it.inside !== !!P.room) continue;
+      if (it.when && !it.when()) continue;
+      if (Math.abs(P.pos.y - it.y) > 1.2) continue;
+      const d = Math.hypot(P.pos.x - it.x, P.pos.z - it.z);
+      if (d < it.r && d < best) { best = d; current = it; }
+    }
+    if (!drive && !seq && !amours.busy && !lois.busy && !kart.busy && !kart.arcadeOpen && !LY.outfit.isOpen() && !prog.isOpen()) { const ep = eau.prompt(); if (ep) current = ep; const bp = banc.prompt(); if (bp) current = bp; }
+    if (current && current.label === 'Danser' && P.dancing) current = { label: 'Arrêter de danser', act: current.act };
+    const pr = $('prompt');
+    if (current) { pr.innerHTML = `<b>${isTouch ? '✋' : 'E'}</b>${current.label}`; pr.classList.add('on'); }
+    else pr.classList.remove('on');
+    $('bAct').classList.toggle('ready', !!current);
+    if (actReq && current) current.act();
+    actReq = false;
+  }
+
+  /* ---------- Menu / pause ---------- */
+  function setPause(v) {
+    paused = v; $('pause').classList.toggle('on', v);
+    if (mainG) mainG.gain.setTargetAtTime(v ? 0.24 : 1, AC.currentTime, 0.1);
+    if (v) wheelClose();
+    if (v && document.exitPointerLock) document.exitPointerLock();
+  }
+  $('btnPlay').addEventListener('click', () => {
+    initAudio(); if (AC && AC.state === 'suspended') AC.resume();
+    LY.sfx('ui');
+    if (isTouch) { // paysage uniquement sur téléphone
+      try {
+        const de = document.documentElement, rq = de.requestFullscreen || de.webkitRequestFullscreen;
+        const lock = () => { try { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (e) {} };
+        const pr = rq && !document.fullscreenElement ? rq.call(de, { navigationUI: 'hide' }) : null;
+        if (pr && pr.then) pr.then(lock, lock); else lock();
+      } catch (e) {}
+    }
+    fade(() => {
+      $('menu').classList.remove('on'); $('hud').classList.add('on');
+      playing = true; cam.yaw = 0; cam.pitch = 0.22; cam.curDist = cam.dist;
+      if (prog.spawn()) toast('De retour chez toi.', 2);
+    }, isTouch ? 'Joystick à gauche, glisse à droite pour regarder.' : 'Clique pour capturer la souris · ZQSD/WASD pour marcher · Maj pour courir.');
+  });
+  $('btnResume').addEventListener('click', () => setPause(false));
+  // volumes séparés musique / effets + crédits musicaux
+  const volUI = () => { $('volMusic').value = Math.round(aud.music * 100); $('volSfx').value = Math.round(aud.sfx * 100); $('volMusicV').textContent = Math.round(aud.music * 100) + ' %'; $('volSfxV').textContent = Math.round(aud.sfx * 100) + ' %'; };
+  const setVol = (k, v) => { aud[k] = Math.max(0, Math.min(1, v)); applyAudio(); volUI(); try { localStorage.setItem(AUD_KEY, JSON.stringify(aud)); } catch (_) { /* stockage indisponible */ } };
+  volUI();
+  $('volMusic').addEventListener('input', (e) => setVol('music', e.target.value / 100));
+  $('volSfx').addEventListener('input', (e) => setVol('sfx', e.target.value / 100));
+  const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  function creditsOpen() {
+    $('credList').innerHTML = LY.radioData.CREDITS.map((c) => '<li><b>' + esc(c.title) + '</b> — ' + esc(c.by) + '<i>' + esc(c.lic) + '</i></li>').join('');
+    $('musCredits').classList.add('on'); LY.sfx('ui');
+  }
+  const creditsClose = () => $('musCredits').classList.remove('on');
+  $('btnCredits').addEventListener('click', creditsOpen);
+  $('btnCredClose').addEventListener('click', creditsClose);
+  $('btnCarnet').addEventListener('click', () => { LY.sfx('ui'); prog.open('carnet'); });
+  LY.compte.init({ getMis: () => mis, kart, VS });
+  for (const id of ['btnCompte', 'btnCompte2']) $(id).addEventListener('click', (e) => { e.stopPropagation(); LY.sfx('ui'); LY.compte.open(); });
+  // manettes : API Gamepad + téléphone-manette (QR / WebRTC), bascule depuis la pause, vibrations
+  const man = LY.makeManette({ joy, keys, isTouch, turnCam, toast, isPaused: () => paused, isPlaying: () => playing,
+    getCtx: () => ({ drive: !!drive, boat: !!(drive && drive.boat), fly: !!(drive && drive.spec.flight), ly10: !!ly10.active }) });
+  man.hookSfx();
+  if (isTouch) matchMedia('(orientation: portrait)').addEventListener('change', (e) => { if (e.matches && playing && !paused) setPause(true); });
+  // bande-annonce de 30 s depuis le menu
+  const trailer = LY.makeTrailer({ camera, life, arche, ly10, audio: () => radio, setTime: (h) => { minutes = h * 60; }, getMinutes: () => minutes });
+  $('btnTrailer').addEventListener('click', () => {
+    initAudio(); if (AC && AC.state === 'suspended') AC.resume();
+    LY.sfx('ui'); fade(() => trailer.start());
+  });
+  $('btnHelp').addEventListener('click', () => $('help').classList.toggle('on'));
+  document.addEventListener('pointerlockchange', () => { cam.idle = 0; });
+
+  // réglage graphismes en direct (résolution, ombres, post, distance) ; densités au prochain lancement
+  G.onChange(() => {
+    renderer.setPixelRatio(G.pr);
+    renderer.shadowMap.enabled = G.sm > 0; sun.castShadow = G.sm > 0;
+    if (G.sm > 0 && G.sm !== SM) { SM = G.sm; sun.shadow.mapSize.set(SM, SM); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
+    scene.fog.density = G.fog; camera.far = G.far; camera.updateProjectionMatrix();
+    post.dispose(); post = LY.Post(renderer, isTouch, G);
+    renderer.setSize(innerWidth, innerHeight);
+    post.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
+    if (life.setGfx) life.setGfx(G);
+  });
+  addEventListener('resize', () => {
+    renderer.setSize(innerWidth, innerHeight);
+    post.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  });
+
+  /* ---------- Boucle ---------- */
+  let last = performance.now(), T = 0, hudT = 0, frames = 0, fpsT = 0, fps = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    let dt = Math.min(0.05, (now - last) / 1000); last = now;
+    man.update(dt);
+    if (paused) dt = 0;
+    if (playing) LY.compte.tick(dt);
+    T += dt;
+    if (ciel.drone) ciel.feed(keys, joy);
+    ciel.setDrive(drive); if (ciel.cine && !(drive && drive.spec.air)) ciel.toggleCine(false);
+    const near = W.near(P.pos.x, P.pos.z, drive ? 12 : 7);
+    if (playing) {
+      if (drive) driving(dt);
+      else {
+        VS.step(dt, null, null);
+        for (const v of VS.list) if (Math.abs(v.pos.x - P.pos.x) < 8 && Math.abs(v.pos.z - P.pos.z) < 8) near.add(v.col);
+        if (seq) { seqStep(dt); jumpReq = false;
+        } else if (lois.busy) { // activité de loisirs : elle pilote le héros
+          let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), iz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+          if (joy.id !== null) { ix += joy.x; iz -= joy.y; }
+          lois.step(dt, { ix: Math.max(-1, Math.min(1, ix)), iz: Math.max(-1, Math.min(1, iz)), jump: jumpReq, up: !!(keys.Space || held.bJump), down: !!(keys.KeyC || keys.ControlLeft || held.bDown), act: false });
+          jumpReq = false;
+        } else if (kart.busy) { // course de karts : le kart pilote le héros
+          let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), iz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+          if (joy.id !== null) { ix += joy.x; iz -= joy.y; }
+          kart.step(dt, { ix: Math.max(-1, Math.min(1, ix)), iz: Math.max(-1, Math.min(1, iz)) });
+          jumpReq = false;
+        } else if (vie.riding) { // à dos de grazelle : la monture porte le héros
+          let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), iz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+          if (joy.id !== null) { ix += joy.x; iz -= joy.y; }
+          const run = !!(keys.ShiftLeft || keys.ShiftRight || runTouch || (typeof joy.id === 'string' && Math.hypot(joy.x, joy.y) > 0.85));
+          vie.ride(dt, { ix: Math.max(-1, Math.min(1, ix)), iz: Math.max(-1, Math.min(1, iz)), run });
+          jumpReq = false;
+        } else if (amours.busy) { P.speed = 0; P.vel.set(0, 0); jumpReq = false;
+        } else if (kart.arcadeOpen) { P.speed = 0; P.vel.set(0, 0); jumpReq = false;
+        } else if (!LY.outfit.isOpen() && !prog.isOpen() && !arche.cine && !voyage.active && !mis.helming) physics(dt, near);
+        else { P.speed = 0; P.vel.set(0, 0); }
+      }
+      W.focus = P.pos; LY.outfit.update(dt); LY.wanted.update(dt, T);
+      if (voyage.active) { current = null; jumpReq = actReq = false; $('prompt').classList.remove('on'); } else interactions();
+      minutes += dt * 1.0; // 1 minute de jeu par seconde
+      if (minutes >= 1440) { minutes -= 1440; day++; }
+      if (radioReq) radioToggle(); radioReq = false;
+      if (rHold > 0 && keys.KeyR) { rHold += dt; if (rHold > 0.3 && !wheel.open) wheelOpen(); }
+      music(dt); tires(drive); footsteps(dt); thunder(dt); traffic();
+    }
+    // animation du héros
+    if (!drive) {
+      const st = (seq && seq.anim) || amours.anim() || vie.anim() || lois.anim() || kart.anim() || (P.lounge ? 'idle' : P.dancing ? 'dance' : P.swim ? (P.speed > 0.35 ? 'move' : 'idle') : !P.ground ? 'air' : P.speed > 0.35 ? 'move' : 'idle');
+      LY.animate(hero, dt, st, P.speed, T, hero.style);
+      hero.root.position.copy(P.pos);
+      eau.pose(hero, dt, T);
+      vie.pose(hero);
+      if (vie.riding && LY.Postures) LY.Postures.apply(hero, 'grazelle', { keepHip: true, iters: 6 });
+      amours.pose(hero);
+      lois.pose(hero, dt);
+    }
+    W.update(T, dt);
+    if (playing) mis.update(dt, T);
+    life.update(T, dt, minutes / 60); rue.update(dt); meteo.update(T, dt);
+    arche.update(dt, T); ly10.update(dt, T); zones.update(dt, T); voyage.update(dt, T, playing && !paused);
+    failles.tick(T);
+    if (playing && !paused) {
+      failles.update(dt, T, { fire: !!(keys.KeyF || held.bFire), cycle: cycleReq, slot: slotReq, drive: !!drive || !!P.ship, blocked: voyage.active || LY.outfit.isOpen() || prog.isOpen() || document.body.classList.contains('choosing') });
+      cycleReq = false; slotReq = -1;
+      actes.update(dt, T);
+      sec.update(dt, T);
+      act.update(dt, T); eau.update(dt, T); banc.update(dt, T); avia.update(dt, T); lois.update(dt, T); ciel.update(dt, T); motos.update(dt, T); kart.update(dt, T); vie.update(dt, T); amours.update(dt, T);
+    }
+    prog.update(dt); if (playing) ar.update(dt);
+    useEnv((life.night || 0) > 0.5); LY.carNight && LY.carNight(life.night || 0);
+
+    if (playing) { if (!ciel.camera(dt) && !voyage.camera() && !arche.camera() && !LY.outfit.camera(dt) && !lois.camera(dt) && !kart.camera(dt) && !amours.camera(dt)) updateCamera(dt, near); }
+    else if (!trailer.camera()) { // caméra d'accueil : survol lent du port
+      const a = T * 0.05 + 2.2;
+      camera.position.set(Math.sin(a) * 60 + 5, 22 + Math.sin(T * 0.13) * 4, 30 + Math.cos(a) * 45);
+      camera.lookAt(10, 4, 55);
+    }
+    // l'ombre suit la caméra (alignée sur les texels pour éviter le scintillement)
+    if (dbgView) { camera.position.set(dbgView[0], dbgView[1], dbgView[2]); camera.lookAt(dbgView[3], dbgView[4], dbgView[5]); }
+    const fc = playing ? P.pos : tmp.set(10, 0, 50);
+    const snap = 76 / SM;
+    const sx = Math.round(fc.x / snap) * snap, sz = Math.round(fc.z / snap) * snap;
+    sun.target.position.set(sx, 0, sz);
+    sun.position.set(sx + LY.SUN_DIR.x * 120, LY.SUN_DIR.y * 120 + 40, sz + LY.SUN_DIR.z * 120);
+    // en intérieur : le soleil s'efface (pas d'ombres extérieures qui traversent les murs)
+    const sunK = 1 - Math.exp(-dt * 6);
+    sun.intensity += ((ly10.active || ly10.prev ? 1.5 : arche.cine || arche.prev ? 1.7 : playing && P.room ? 0.08 : life.sunI) - sun.intensity) * sunK;
+    if (!arche.aboard && !arche.cine && !voyage.active && !trailer.on && camera.fov !== 62 && !drive) { camera.fov = 62; camera.updateProjectionMatrix(); }
+    W.sky.position.copy(camera.position); W.sky.scale.setScalar(Math.min(1, camera.far * 0.92 / 450));
+
+    // HUD (≈10 Hz)
+    hudT -= dt;
+    if (playing && hudT <= 0) {
+      hudT = 0.1;
+      $('clock').textContent = clockText();
+      $('place').textContent = P.room ? P.room.name : (P.ly10 ? ly10.zoneName : W.zoneName)(P.pos.x, P.pos.z);
+      drawMinimap();
+      if (drive) { $('spdV').textContent = drive.kmh; $('altV').textContent = drive.spec.flight && drive.mode === 'air' ? 'alt. ' + Math.round(drive.alt) + ' m' : ''; document.body.classList.toggle('flying', !!drive.spec.flight); $('boostFill').style.width = Math.round(drive.boostE * 100) + '%'; }
+    }
+    if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
+    if (radioHudT > 0 && (radioHudT -= dt) <= 0) $('radio').classList.remove('fresh');
+    if (sayT > 0 && (sayT -= dt) <= 0) { $('say').classList.remove('on'); document.body.classList.remove('saying'); }
+    meteo.shake(T, camera);
+    post.render(scene, camera, { night: life.night || 0, wet: life.wet || 0 });
+    if (LY.capture) LY.capture.afterRender();
+    const rawMs = now - last0; frames++; fpsT += rawMs / 1000; last0 = now;
+    if (G.adapt && G.adapt(rawMs)) { renderer.setPixelRatio(G.pr); post.setSize(innerWidth, innerHeight, renderer.getPixelRatio()); }
+    if (fpsT >= 1) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }
+  }
+  let last0 = performance.now();
+  requestAnimationFrame(frame);
+  let dbgView = null;
+  LY.outfit.init({ renderer, scene, W, hero, P, mis, camera, cam });
+  LY.wanted.init({ scene, W, P, mis, game: LY.game, getDrive: () => drive });
+  LY.debug = { ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
+    audio: { get musicVol() { return aud.music; }, get sfxVol() { return aud.sfx; }, setMusicVol: (v) => setVol('music', v), setSfxVol: (v) => setVol('sfx', v), get musicGain() { return musicBus ? musicBus.gain.value : null; }, get sfxGain() { return master ? master.gain.value : null; }, emitters: emitDbg, get score() { return score; }, wheel, wheelOpen, wheelPick, wheelClose, initAudio, occluded, creditsOpen, creditsClose, data: LY.radioData }, trailer };
+})();

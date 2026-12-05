@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a0604">
+<title>LY10 — Solène</title>
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="css/ly10.css">
+</head>
+<body>
+<div id="game"></div>
+<div id="rotate"><div class="phone"></div><b>Tourne ton téléphone</b><span>LY10 se joue en paysage.</span></div>
+
+<div id="hud">
+  <div class="top">
+    <div class="chip"><b id="clock">Lun 19:12</b><span id="place">Solène</span></div>
+    <div id="radio" class="chip"></div>
+  </div>
+  <div id="glove"><div class="gb"><i id="gHp"></i></div><div class="gb en"><i id="gEn"></i></div><span id="gWpn"></span><em id="gMis"></em></div>
+  <canvas id="minimap" width="300" height="300"></canvas>
+  <div id="side">
+    <div id="credits">40 ₡</div>
+    <div id="wanted"></div>
+    <div id="mis"><i id="misType"></i><b id="misTitle"></b><p id="misObj"></p><div class="row"><span id="misInfo"></span><em id="misTime"></em></div><div class="bar"><div id="misBar"></div></div></div>
+  </div>
+  <div id="misBanner"><i></i><b></b></div>
+  <div id="prompt"></div>
+  <div id="speedo"><b id="spdV">0</b><i>km/h</i><span id="spdN"></span><span id="altV"></span><div id="boostBar"><div id="boostFill"></div></div></div>
+  <div id="toast"></div>
+  <div id="chrono"></div>
+  <div id="choice"><p id="choiceT"></p><div id="choiceO"></div></div>
+  <div id="say"><span id="sayWho"></span><p id="sayTxt"></p></div>
+</div>
+
+<div id="joy"><i id="joyKnob"></i></div>
+<button id="bJump" class="tbtn" aria-label="Sauter">⤒</button>
+<button id="bAct" class="tbtn" aria-label="Interagir">✋</button>
+<button id="bBoost" class="tbtn" aria-label="Boost">»</button>
+<button id="bChrono" class="tbtn" aria-label="Chrono libre">⏱</button>
+<button id="bAR" class="tbtn" aria-label="Réalité augmentée / Augmented reality">◎</button>
+<button id="bDrone" class="tbtn" aria-label="Drone / Drone view">🛸</button>
+<button id="bDown" class="tbtn" aria-label="Descendre">⤓</button>
+<button id="bRadio" class="tbtn" aria-label="Radio">♪</button>
+<button id="bFire" class="tbtn" aria-label="Tirer">✺</button>
+<button id="bGlove" class="tbtn" aria-label="Changer d’arme">⟳</button>
+<button id="bGaz" class="tbtn" aria-label="Gaz">▲</button>
+<button id="bFrein" class="tbtn" aria-label="Frein">▼</button>
+<div id="flash"></div>
+<div id="voy">
+  <div class="vtop"><b id="vPhase">Orbite terrestre</b><span id="vObj">Balise 1/10</span><span class="vsub">LY10 <em id="vLy">10 al</em> · balises <em id="vRings">0/10</em></span></div>
+  <div id="vMark"></div><div id="vArrow"></div>
+  <div class="vspd"><b id="vSpd">0 km/h</b><i><s id="vThr"></s></i><small class="kb">Z/W gaz · S frein · Q/A D cap · ↑↓ tangage · Maj boost · V vue · P passer</small></div>
+  <div class="vbtns"><button id="vView" class="uibtn" aria-label="Changer de vue">1re</button><button id="vSkip" class="uibtn">Passer ›</button></div>
+</div>
+<div id="cine"><div class="bar t"></div><div class="bar b"></div><div id="cineTitle"></div><div id="cineTxt"></div><button id="cineSkip" class="uibtn">Passer ›</button></div>
+<div id="epi" class="overlay"><div class="card"><p class="kicker">Acte II · Le Saut</p><h2>Un an à bord</h2>
+<p class="tag">Pour toi, une année a passé. Sur Terre, plus de dix.<br>ORA a un secret, les Failles s’ouvrent, et LY10 approche…</p>
+<p class="kicker">À suivre · Acte III</p><button id="epiX" class="btn uibtn">Continuer</button></div></div>
+
+<div id="menu" class="overlay on">
+  <div id="ageGate"><b>Contenu adulte</b><p>Scènes romantiques suggérées (fondu au noir, jamais de nudité). As-tu 18 ans ou plus ?</p><div class="padRow"><button id="ageYes" class="btn sm" type="button">Oui, j’ai 18 ans ou plus — activer</button><button id="ageNo" class="btn ghost sm" type="button">Non, garder désactivé</button></div></div>
+  <div class="card">
+    <p class="kicker">Solène · 2026</p>
+    <h1>LY10</h1>
+    <p class="tag">Une ville portuaire au coucher du soleil.<br>Ton appart, le bar Lumen, les quais… et une vie à construire.</p>
+    <button id="btnPlay" class="btn">Jouer</button>
+    <button id="btnTrailer" class="btn ghost">Bande-annonce <small>· Trailer</small></button>
+    <button id="btnHelp" class="btn ghost">Commandes</button>
+    <button id="btnCompte" class="btn ghost">Compte</button>
+    <div class="gfxPick"></div>
+    <div id="help">
+      <div class="ctl keys"><b>ZQSD / WASD</b> marcher · <b>Maj</b> courir · <b>Espace</b> sauter<br><b>E</b> interagir · <b>R</b> station suivante (maintenir : roue + molette) · <b>Souris</b> caméra · <b>Molette</b> zoom · <b>Échap</b> pause<br>Au volant : <b>Z/W</b> accélérer · <b>S</b> freiner/reculer · <b>Q/A D</b> tourner · <b>Espace</b> frein à main · <b>Maj</b> boost · <b>H</b> klaxon · <b>E</b> descendre<br>LY10 (gantelet) : <b>F</b> tirer · <b>Q</b> ou <b>1-5</b> changer d’arme<br>Pause → <b>Carnet</b> : niveau, réputation, missions · Atelier de Rico et Forge de Kaïra : améliorations · appartements à acheter<br>Voiture volante (Zéphyr) : <b>Espace</b> décoller/monter · <b>Ctrl</b> ou <b>C</b> descendre · lâcher <b>Z</b> = vol stationnaire</div>
+      <div class="ctl phone"><b>Joystick</b> (gauche) se déplacer — pousse fort pour courir<br><b>Glisser</b> (droite) caméra · <b>⤒</b> sauter · <b>✋</b> interagir · <b>♪</b> roue des stations · LY10 : <b>✺</b> tirer · <b>⟳</b> arme<br>Au volant : joystick = gaz + direction · <b>⤒</b> frein à main · <b>»</b> boost · <b>✋</b> descendre<br>Zéphyr : joystick seul — pousse à fond pour décoller et monter, milieu pour planer, tire pour descendre</div>
+      <div class="ctl"><b>Manette</b> : stick gauche se déplacer · stick droit caméra · <b>A</b> sauter · <b>B</b> descendre · <b>X</b> interagir · <b>Y</b> radio · <b>RB</b> courir/boost · <b>RT/LT</b> gaz/frein (tirer à pied) · <b>Start</b> pause<br><b>Téléphone-manette</b> : Pause → Téléphone-manette (QR), même Wi-Fi</div>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="overlay">
+  <div class="card">
+    <p class="kicker">Pause</p>
+    <h2>Solène attend</h2>
+    <button id="btnResume" class="btn">Reprendre</button>
+    <button id="btnCarnet" class="btn ghost">Carnet</button>
+    <button id="btnCompte2" class="btn ghost">Compte</button>
+    <div class="padBox">
+      <p class="padLbl">Contrôles</p>
+      <div id="padSrc" class="padSrc"></div>
+      <div class="padRow"><button id="btnPhone" class="btn ghost sm" type="button">Téléphone-manette (QR)</button><button id="btnVib" class="btn ghost sm" type="button">Vibrations : oui</button><button id="btnAdult" class="btn ghost sm" type="button">Contenu adulte : non</button></div>
+      <p id="padState" class="gfxNote"></p>
+    </div>
+    <div class="sndBox">
+      <label class="sndRow"><span>Musique</span><input id="volMusic" type="range" min="0" max="100" step="5" aria-label="Volume de la musique"><b id="volMusicV"></b></label>
+      <label class="sndRow"><span>Effets</span><input id="volSfx" type="range" min="0" max="100" step="5" aria-label="Volume des effets"><b id="volSfxV"></b></label>
+      <button id="btnCredits" class="btn ghost sm" type="button">Crédits musique</button>
+    </div>
+    <div class="gfxPick"></div>
+    <p class="gfxNote">Densité et détail des modèles : appliqués au prochain lancement.</p>
+  </div>
+</div>
+
+<div id="musCredits" class="overlay">
+  <div class="card credCard">
+    <p class="kicker">Crédits musique</p>
+    <ul id="credList"></ul>
+    <button id="btnCredClose" class="btn">Fermer</button>
+  </div>
+</div>
+
+<div id="radioWheel" aria-label="Choix de la station"><div id="rwRing"></div><p id="rwInfo"></p></div>
+
+<div id="padPair" class="overlay">
+  <div class="card pairCard">
+    <p class="kicker">Téléphone-manette</p>
+    <div class="pairBody">
+      <canvas id="pairQR" width="180" height="180" aria-label="QR code de la manette"></canvas>
+      <div class="pairTxt">
+        <p>Scanne ce code avec ton téléphone, connecté au <b>même Wi-Fi</b> que cet écran.</p>
+        <p class="pairCodeL">Code : <b id="pairCode"></b></p>
+        <p id="pairUrl" class="pairUrl"></p>
+        <p id="pairState" class="pairState"></p>
+      </div>
+    </div>
+    <button id="btnPairClose" class="btn ghost sm" type="button">Fermer</button>
+  </div>
+</div>
+
+<div id="fade"></div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
+<script src="vendor/SkeletonUtils.js"></script>
+<script src="js/util.js"></script>
+<script src="js/gfx.js"></script>
+<script src="js/batiments.js"></script>
+<script src="js/character.js"></script>
+<script src="js/models.js"></script>
+<script src="js/world.js"></script>
+<script src="js/rues.js"></script>
+<script src="js/vehicles.js"></script>
+<script src="js/life.js"></script>
+<script src="js/meteo.js"></script>
+<script src="js/arche.js"></script>
+<script src="js/ly10.js"></script>
+<script src="js/missions.js"></script>
+<script src="js/radio.js"></script>
+<script src="js/musique.js"></script>
+<script src="js/post.js"></script>
+<script src="js/outfit.js"></script>
+<script src="js/wanted.js"></script>
+<script src="js/failles.js"></script>
+<script src="js/zones.js"></script>
+<script src="js/actes.js"></script>
+<script src="js/secondaires.js"></script>
+<script src="js/activites.js"></script>
+<script src="js/eau.js"></script>
+<script src="js/aviation.js"></script>
+<script src="js/loisirs.js"></script>
+<script src="js/ciel.js"></script>
+<script src="js/motos.js"></script>
+<script src="js/karting.js"></script>
+<script src="js/vie.js"></script>
+<script src="js/postures.js"></script>
+<script src="js/amours.js"></script>
+<script src="js/banc.js"></script>
+<script src="js/progression.js"></script>
+<script src="js/voyage.js"></script>
+<script src="js/manette.js"></script>
+<script src="js/trailer.js"></script>
+<script src="js/compte.js"></script>
+<script src="js/capture.js"></script>
+<script src="js/rue.js"></script>
+<script src="js/ar.js"></script>
+<script src="js/main.js"></script>
+<script>if("serviceWorker"in navigator&&/^https?:$/.test(location.protocol)&&!window.LY10_DESKTOP){addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}</script>
+<div id="amoursBox"></div><div id="amoursTalk"></div><div id="amoursFade"></div>
+</body>
+</html>

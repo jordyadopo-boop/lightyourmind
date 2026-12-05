@@ -1,0 +1,82 @@
+/* LY10 — réglages graphiques : Bas / Moyen / Haut / Ultra, détection auto, sauvegarde localStorage 'ly10.gfx'. */
+(function () {
+  'use strict';
+  const LY = window.LY = window.LY || {};
+  const KEY = 'ly10.gfx';
+  const LEVELS = ['bas', 'moyen', 'haut', 'ultra', 'cine'];
+  const NAMES = { bas: 'Bas', moyen: 'Moyen', haut: 'Haut', ultra: 'Ultra', cine: 'Cinéma' };
+  const dpr = window.devicePixelRatio || 1;
+  // pr : résolution de rendu · sm : carte d'ombre (0 = pas d'ombres) · msaa · bloom : niveaux de flou
+  // peds/cars/crowd/rain : densité · far/fog : distance d'affichage · lod : détail des modèles
+  const PRESETS = {
+    bas:   { pr: Math.min(dpr, 1) * 0.9, sm: 0,    msaa: false, bloom: 1, peds: 8,  cars: 6,  crowd: 6,  rain: 350,  far: 420,  fog: 0.0080, pedDist: 45,  lod: 0, gltfPeds: true, env: 0,   grain: false },
+    moyen: { pr: Math.min(dpr, 1.25),       sm: 1024, msaa: false, bloom: 2, peds: 14, cars: 10, crowd: 9,  rain: 700,  far: 650,  fog: 0.0064, pedDist: 65,  lod: 1, gltfPeds: true,  env: 64,  grain: true },
+    haut:  { pr: Math.min(dpr, 1.5),      sm: 2048, msaa: true,  bloom: 2, peds: 24, cars: 16, crowd: 13, rain: 1100, far: 950,  fog: 0.0052, pedDist: 90,  lod: 2, gltfPeds: true,  env: 128, grain: true },
+    ultra: { pr: Math.min(dpr, 2),        sm: 4096, msaa: true,  bloom: 3, peds: 36, cars: 24, crowd: 18, rain: 1700, far: 1500, fog: 0.0048, pedDist: 130, lod: 3, gltfPeds: true,  env: 256, grain: true },
+    // Cinéma : résolution native (PC) ou 2× max (mobile), ajustée en continu pour viser 60 i/s ; détails au maximum
+    cine:  { pr: Math.min(dpr, (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) ? 2 : 3), sm: 4096, msaa: true, bloom: 3, peds: 36, cars: 24, crowd: 18, rain: 1700, far: 2400, fog: 0.0036, pedDist: 140, lod: 3, gltfPeds: true, env: 256, grain: true }
+  };
+
+  function detect() {
+    const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+    let r = '';
+    try {
+      const c = document.createElement('canvas');
+      const gl = c.getContext('webgl2') || c.getContext('webgl');
+      const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      r = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)).toLowerCase() : '';
+      const lose = gl && gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+    } catch (e) { /* pas de WebGL : le jeu affichera son erreur */ }
+    const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
+    if (/swiftshader|llvmpipe|softpipe|software|basic render/.test(r)) return 'bas';
+    if (touch) {
+      if (cores <= 4 || mem <= 3 || /mali-4|mali-t|adreno \(tm\) [1-5]\d\d|powervr/.test(r)) return 'bas';
+      if (/adreno \(tm\) 7[3-9]\d|adreno \(tm\) 8|apple gpu|immortalis|mali-g7[1-9]|mali-g[89]/.test(r) && mem >= 6) return 'haut';
+      return 'moyen';
+    }
+    if (/intel|uhd|iris|hd graphics|radeon\(tm\) graphics|vega [3-8]\b/.test(r)) return cores >= 8 ? 'haut' : 'moyen';
+    if (/nvidia|geforce|rtx|gtx|radeon|rx \d|apple m|apple gpu/.test(r)) return 'ultra';
+    return cores >= 8 ? 'haut' : 'moyen';
+  }
+
+  function read() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function write(v) { try { localStorage.setItem(KEY, v); } catch (e) { /* stockage indisponible */ } }
+
+  let level = read(), auto = false;
+  if (!LEVELS.includes(level)) { level = detect(); auto = true; write(level); }
+
+  const listeners = [];
+  const G = LY.gfx = Object.assign({ level, auto, LEVELS, NAMES, detect }, PRESETS[level]);
+  G.set = function (lv) {
+    if (lv === 'auto') lv = detect();
+    if (!LEVELS.includes(lv) || lv === G.level) return;
+    write(lv); G.auto = false; G.level = lv; Object.assign(G, PRESETS[lv]);
+    listeners.forEach(f => f(G));
+  };
+  G.onChange = (f) => listeners.push(f);
+  // Cinéma : résolution dynamique (objectif 60 i/s). Reçoit la durée d'image en ms ; renvoie true si G.pr a changé.
+  let ema = 16.7, nF = 0, hold = 3, pen = 3;
+  G.adapt = function (ms) {
+    if (G.level !== 'cine' || !(ms > 0) || ms > 500) return false;
+    ema += (ms - ema) * 0.08; nF++; hold -= ms / 1000;
+    const max = PRESETS.cine.pr, min = Math.max(0.6, max * 0.45);
+    if (nF % 20 === 0 && ema > 19.5 && G.pr > min + 0.01) { G.pr = Math.max(min, G.pr * 0.9); hold = pen; pen = Math.min(30, pen * 1.6); return true; }
+    if (hold <= 0 && ema < 17.4 && G.pr < max - 0.01) { G.pr = Math.min(max, G.pr * 1.08); hold = pen; pen = Math.max(3, pen * 0.9); return true; }
+    return false;
+  };
+
+  // Sélecteur : un bouton par niveau dans chaque .gfxPick du DOM
+  function ui() {
+    document.querySelectorAll('.gfxPick').forEach(box => {
+      box.innerHTML = '<span class="gfxLbl">Graphismes</span>' + LEVELS.map(l => `<button data-l="${l}">${NAMES[l]}</button>`).join('') +
+        '<button data-l="auto" class="auto" title="Détection automatique">Auto</button>';
+      box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { G.set(b.dataset.l); mark(); } });
+    });
+    mark();
+  }
+  function mark() {
+    document.querySelectorAll('.gfxPick button').forEach(b => b.classList.toggle('on', b.dataset.l === G.level));
+  }
+  G.refreshUI = mark;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ui); else ui();
+})();

@@ -1,0 +1,24 @@
+# Installables ordinateur de LY10 (Windows .exe, macOS .dmg, Linux AppImage) — lancement manuel uniquement.
+name: ly10-desktop
+on: workflow_dispatch
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+        working-directory: ly10/desktop
+      - run: npx electron-builder --publish never
+        working-directory: ly10/desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ly10-${{ matrix.os }}
+          path: |
+            build/ly10-desktop/LY10.AppImage
+            build/ly10-desktop/LY10-Setup.exe
+            build/ly10-desktop/LY10.dmg

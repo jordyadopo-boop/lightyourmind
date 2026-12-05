@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LY10</title>
+<meta name="description" content="LY10 : un monde ouvert 3D, de la Terre à une planète à 10 années-lumière.">
+<meta name="theme-color" content="#1a0c05">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website"><meta property="og:title" content="LY10"><meta property="og:image" content="img/logo-512.png">
+<link rel="icon" href="img/favicon.png" type="image/png"><link rel="apple-touch-icon" href="img/logo-512.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="#haut"><img src="img/favicon.png" alt="" width="36" height="36">LY10</a>
+  <nav><a href="#trailer" data-t="nav.trailer">Bande-annonce</a><a href="#captures" data-t="nav.shots">Captures</a><a href="#telecharger" data-t="nav.dl">Télécharger</a></nav>
+  <div class="langs" role="group" aria-label="Langue · Language">
+    <button type="button" data-lang="fr" aria-pressed="true">FR</button><button type="button" data-lang="en" aria-pressed="false">EN</button>
+  </div>
+</header>
+<main id="haut">
+  <section class="hero">
+    <img class="hero-bg" src="captures/port.jpg" alt="" width="960" height="540">
+    <div class="hero-in">
+      <p class="kicker" data-t="hero.kicker">Monde ouvert 3D</p>
+      <img class="hero-logo" src="img/logo-512.png" alt="LY10 — Light Your Mind 10" width="360" height="360"><h1 class="sr">LY10</h1>
+      <p class="lead" data-t="hero.lead">De la Terre d'aujourd'hui à une planète à dix années-lumière. Une ville, deux époques, des Failles dans le temps.</p>
+      <div class="cta">
+        <a class="btn" id="dlMain" href="#telecharger" data-t="dl.main">Télécharger</a>
+        <a class="btn ghost" id="playWeb" href="jouer/" data-t="dl.web">Jouer dans le navigateur</a>
+      </div>
+      <p class="hint" id="dlHint"></p>
+    </div>
+  </section>
+  <section class="wrap points">
+    <div><b data-t="p1.t">Une ville vivante</b><span data-t="p1.d">À pied, en moto, en voiture ou en vaisseau : port, rues, fête foraine, jour et nuit, soleil et pluie.</span></div>
+    <div><b data-t="p2.t">Deux époques</b><span data-t="p2.d">Embarque sur l'Arche Lumen et rejoins Néo-Ardent. Les Failles relient le présent et le futur.</span></div>
+    <div><b data-t="p3.t">Partout</b><span data-t="p3.d">Navigateur, Android, Windows, macOS et Linux. Ta progression te suit avec ton compte.</span></div>
+  </section>
+  <section id="trailer" class="wrap">
+    <h2 data-t="nav.trailer">Bande-annonce</h2>
+    <div class="video"><video controls playsinline preload="metadata" poster="captures/port.jpg"><source src="bande-annonce.mp4" type="video/mp4"></video></div>
+  </section>
+  <section id="captures" class="wrap">
+    <h2 data-t="nav.shots">Captures</h2>
+    <div class="gallery" id="gal"></div>
+  </section>
+  <section id="telecharger" class="wrap">
+    <h2 data-t="nav.dl">Télécharger</h2>
+    <ul class="links" id="links"></ul>
+    <p class="note" data-t="dl.note">Une seule progression : tes sauvegardes et ton compte sont partagés entre le navigateur, le téléphone et l'ordinateur.</p>
+  </section>
+</main>
+<footer class="wrap foot"><a href="https://odysseegames.com/" data-t="foot.back">odysseegames.com</a></footer>
+<script src="site.js"></script>
+</body>
+</html>

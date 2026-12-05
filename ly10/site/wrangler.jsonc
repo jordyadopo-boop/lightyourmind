@@ -1,0 +1,8 @@
+// Site dédié LY10 (Cloudflare Workers, ressources statiques). Construction : node tools/build-ly10-site.mjs
+// Déploiement (UNIQUEMENT sur accord de l'utilisateur) : npx wrangler deploy -c ly10/site/wrangler.jsonc
+{
+  "name": "ly10-game",
+  "compatibility_date": "2025-09-01",
+  "assets": { "directory": "../../dist-ly10", "not_found_handling": "404-page" },
+  "workers_dev": true
+}

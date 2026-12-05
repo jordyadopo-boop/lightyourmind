@@ -1,0 +1,15 @@
+{
+  "name": "LY10 — Solène",
+  "short_name": "LY10",
+  "description": "LY10 — monde ouvert 3D, jouable hors ligne.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1a0c05",
+  "theme_color": "#1a0c05",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

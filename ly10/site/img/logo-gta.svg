@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a0c05"/><stop offset=".45" stop-color="#c94f2c"/><stop offset="1" stop-color="#ffc86b"/></linearGradient>
+<linearGradient id="xf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#27120a"/><stop offset=".5" stop-color="#e8a25a"/><stop offset="1" stop-color="#ffc86b"/></linearGradient>
+<linearGradient id="tn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe94a"/><stop offset=".5" stop-color="#ffb21e"/><stop offset="1" stop-color="#ff6a1a"/></linearGradient>
+<filter id="b60"><feGaussianBlur stdDeviation="60"/></filter>
+<filter id="b3"><feGaussianBlur stdDeviation="3"/></filter>
+<filter id="glow"><feGaussianBlur stdDeviation="14"/></filter>
+<path id="xp" d="M20,20H250L500,270L750,20H980L620,450L980,880H750L500,630L250,880H20L380,450Z"/>
+<clipPath id="xc"><use href="#xp" transform="translate(50 100)"/></clipPath>
+</defs>
+<rect width="1080" height="1080" fill="url(#bg)"/>
+<g filter="url(#b60)" opacity=".7"><circle cx="180" cy="160" r="170" fill="#c94f2c"/><circle cx="930" cy="330" r="190" fill="#ff9a3c"/><circle cx="260" cy="900" r="200" fill="#ffc86b"/><circle cx="880" cy="960" r="150" fill="#e8a25a"/></g>
+<g transform="translate(50 100)">
+<use href="#xp" fill="none" stroke="#ff9a3c" stroke-width="40" filter="url(#glow)" opacity=".8"/>
+<use href="#xp" fill="#1a0c05" stroke="#1a0c05" stroke-width="34" stroke-linejoin="miter"/>
+<use href="#xp" fill="none" stroke="#ffc86b" stroke-width="6" transform="translate(0 0)"/>
+<use href="#xp" fill="url(#xf)" stroke="#1a0c05" stroke-width="12"/>
+</g>
+<g clip-path="url(#xc)" opacity=".18" fill="#1a0c05">
+<circle cx="560" cy="760" r="150" fill="#ffc86b" opacity=".7"/>
+<path d="M500,300h60l22,420h-104z"/><path d="M480,300h100l-14,-40h-72z"/>
+<path d="M0,820 q90,-40 180,0 t180,0 t180,0 t180,0 t180,0 t180,0 V1080H0z"/>
+<path d="M120,360 q40,-30 80,0 q40,-30 80,0 q-40,10 -80,10 q-40,0 -80,-10z"/>
+</g>
+<g transform="translate(50 100)" font-family="Inter, 'Inter Black', 'DejaVu Sans'" font-weight="900" text-anchor="middle" stroke-linejoin="round">
+<g font-size="190"><text x="500" y="336" textLength="640" lengthAdjust="spacingAndGlyphs" fill="#1a0c05" stroke="#1a0c05" stroke-width="20">LIGHT</text></g>
+<g font-size="190"><text x="500" y="330" textLength="640" lengthAdjust="spacingAndGlyphs" fill="none" stroke="#ffc86b" stroke-width="30" opacity=".9">LIGHT</text><text x="500" y="330" textLength="640" lengthAdjust="spacingAndGlyphs" fill="#1a0c05" stroke="#1a0c05" stroke-width="22">LIGHT</text><text x="500" y="330" textLength="640" lengthAdjust="spacingAndGlyphs" fill="#fff3dd" stroke="#fff3dd" stroke-width="1">LIGHT</text></g>
+<g font-size="130"><text x="500" y="500" textLength="400" lengthAdjust="spacingAndGlyphs" fill="none" stroke="#ffc86b" stroke-width="28">YOUR</text><text x="500" y="500" textLength="400" lengthAdjust="spacingAndGlyphs" fill="#1a0c05" stroke="#1a0c05" stroke-width="20">YOUR</text><text x="500" y="500" textLength="400" lengthAdjust="spacingAndGlyphs" fill="#fff3dd">YOUR</text></g>
+<g font-size="190"><text x="500" y="680" textLength="660" lengthAdjust="spacingAndGlyphs" fill="none" stroke="#ffc86b" stroke-width="30">MIND</text><text x="500" y="680" textLength="660" lengthAdjust="spacingAndGlyphs" fill="#1a0c05" stroke="#1a0c05" stroke-width="22">MIND</text><text x="500" y="680" textLength="660" lengthAdjust="spacingAndGlyphs" fill="#fff3dd">MIND</text></g>
+<g transform="translate(560 880) rotate(-6) skewX(-14)" font-size="300"><text x="0" y="0" textLength="420" lengthAdjust="spacingAndGlyphs" fill="none" stroke="#ffc86b" stroke-width="40">10</text><text x="0" y="0" textLength="420" lengthAdjust="spacingAndGlyphs" fill="#1a0c05" stroke="#1a0c05" stroke-width="30">10</text><text x="0" y="0" textLength="420" lengthAdjust="spacingAndGlyphs" fill="url(#tn)">10</text></g>
+</g>
+</svg>

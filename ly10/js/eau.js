@@ -1,0 +1,605 @@
+/* LY10 — étape 12 septies : la plage de Solène, la nage (brasse, plongée, souffle), les engins nautiques
+   (jet ski, vedette, voilier, yacht visitable avec ancre), achetables ou volés, et le lac thermal ambré de Néo-Ardent. */
+(function () {
+  const V3 = THREE.Vector3;
+  const SPECS = {
+    jetski: { name: 'Jet ski Ambre', len: 2.8, wid: 1.1, hgt: 1.0, maxSpeed: 26, accel: 1.6, steer: 2.3, grip: 2.6, boost: 1.3, camDist: 5.6, camH: 1.4, ride: true, price: 1200, stars: 1, bx: 80, col: 0xff8a3d },
+    vedette: { name: 'Vedette Corail', len: 5.6, wid: 2.1, hgt: 1.6, maxSpeed: 20, accel: 1.0, steer: 1.5, grip: 2.2, boost: 1.25, camDist: 8.5, camH: 2.0, price: 3500, stars: 1, bx: 90, col: 0xe8604c },
+    voilier: { name: 'Voilier Sirocco', len: 7.0, wid: 2.4, hgt: 2.0, maxSpeed: 12, accel: 0.6, steer: 1.1, grip: 3.4, boost: 1, camDist: 11, camH: 3.4, sail: true, price: 6000, stars: 1, bx: 101, col: 0xf3e3c3 },
+    yacht: { name: 'Yacht Soleil d’Or', len: 14, wid: 4.4, hgt: 4.8, maxSpeed: 14, accel: 0.45, steer: 0.7, grip: 2.4, boost: 1.15, camDist: 18, camH: 5.5, yacht: true, price: 25000, stars: 2, bx: 117, col: 0xfff4e0 }
+  };
+  const WIND = Math.PI * 0.85; // le vent vient du large (direction d'où il souffle)
+  const LAKE = { x: -270, z: -2600, r: 34, y: 0.02 };
+  const BEACH = { x0: -150, x1: -96 };
+
+  LY.makeEau = function (ctx) {
+    const { scene, W, P, hero, ly10, getMis, getDrive, enter, toast, fade, isTouch } = ctx;
+    const G = LY.gfx, QZ = W.quayZ, WY = W.waterY;
+    const mat = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.7, metalness: 0.05 }, o || {}));
+    const box = (w, h, d, m, x, y, z, p) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; (p || scene).add(o); return o; };
+    const owned = () => { const m = getMis(); return (m && m.flags.boats) || {}; };
+    const sfx = (n) => LY.sfx && LY.sfx(n);
+
+    /* ---------- Plage de Solène ---------- */
+    const beachH = (z) => Math.max(-6, 0.01 - (z - (QZ + 0.6)) * 0.11);
+    {
+      const g = new THREE.PlaneGeometry(BEACH.x1 - BEACH.x0, 60, 8, 24); g.rotateX(-Math.PI / 2);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const z = p.getZ(i) + QZ + 0.6 + 30; p.setZ(i, z); p.setX(i, p.getX(i) + (BEACH.x0 + BEACH.x1) / 2); p.setY(i, beachH(z) - 0.02); }
+      g.computeVertexNormals();
+      const sand = new THREE.Mesh(g, mat(0xe6c08a, { roughness: 0.95 })); sand.receiveShadow = true; scene.add(sand);
+      const cols = [0xff7a45, 0xffc247, 0xe8604c, 0x6fbf8e, 0xffa36b];
+      for (let i = 0; i < 6; i++) {
+        const x = BEACH.x0 + 8 + i * 8, z = QZ + 4 + (i % 2) * 5, y = beachH(z);
+        box(0.08, 2.4, 0.08, mat(0xf4ead5), x, y + 1.2, z);
+        const top = new THREE.Mesh(new THREE.ConeGeometry(1.5, 0.6, 10, 1, true), mat(cols[i % 5], { side: THREE.DoubleSide })); top.position.set(x, y + 2.45, z); top.castShadow = true; scene.add(top);
+        box(0.9, 0.03, 1.9, mat(cols[(i + 2) % 5]), x + 1.2, y + 0.03, z + 0.6);
+      }
+      const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
+      x.fillStyle = '#3b2418'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#ffc56b'; x.font = 'bold 30px sans-serif'; x.textAlign = 'center'; x.fillText('Plage de Solène', 128, 43);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
+      sign.position.set(BEACH.x1 - 3, 2.6, QZ - 1); sign.rotation.y = Math.PI; scene.add(sign);
+      box(0.1, 2.2, 0.1, mat(0x5a3a26), BEACH.x1 - 4.4, 1.1, QZ - 1); box(0.1, 2.2, 0.1, mat(0x5a3a26), BEACH.x1 - 1.6, 1.1, QZ - 1);
+    }
+
+    /* ---------- Particules : écume, sillages, éclaboussures (nombre selon gfx) ---------- */
+    const FOAM_G = new THREE.CircleGeometry(1, 8); FOAM_G.rotateX(-Math.PI / 2);
+    const parts = [];
+    for (let i = 0; i < 110; i++) {
+      const m = new THREE.Mesh(FOAM_G, new THREE.MeshBasicMaterial({ color: 0xfff1d6, transparent: true, opacity: 0, depthWrite: false }));
+      m.visible = false; m.renderOrder = 3; scene.add(m); parts.push({ m, life: 0, max: 1, vx: 0, vy: 0, vz: 0, s: 1, flat: true });
+    }
+    const cap = () => [16, 45, 80, 110][Math.max(0, Math.min(3, G.lod | 0))];
+    let pi = 0;
+    function emit(x, y, z, vx, vy, vz, s, life, flat) {
+      const n = cap(); let p = null;
+      for (let k = 0; k < n; k++) { const q = parts[(pi + k) % n]; if (q.life <= 0) { p = q; pi = (pi + k + 1) % n; break; } }
+      if (!p) return;
+      p.m.position.set(x, y, z); p.vx = vx; p.vy = vy; p.vz = vz; p.s = s; p.life = p.max = life; p.flat = flat; p.m.visible = true;
+    }
+    function splash(x, y, z, k) {
+      const n = Math.round((4 + 6 * (G.lod | 0)) * k);
+      for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, r = 1 + Math.random() * 2; emit(x, y + 0.05, z, Math.cos(a) * r, 2 + Math.random() * 3 * k, Math.sin(a) * r, 0.12 + Math.random() * 0.1, 0.9, false); }
+      emit(x, y + 0.02, z, 0, 0, 0, 0.6 * k, 1.4, true);
+    }
+    function stepParts(dt) {
+      for (const p of parts) {
+        if (p.life <= 0) continue;
+        p.life -= dt; if (p.life <= 0) { p.m.visible = false; continue; }
+        const t = 1 - p.life / p.max;
+        if (p.flat) { p.m.position.x += p.vx * dt; p.m.position.z += p.vz * dt; p.vx *= Math.exp(-dt); p.vz *= Math.exp(-dt); p.m.scale.setScalar(p.s * (1 + t * 2.5)); p.m.material.opacity = 0.55 * (1 - t); }
+        else { p.vy -= 9 * dt; p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt; p.m.scale.setScalar(p.s); p.m.material.opacity = 0.8 * (1 - t); }
+      }
+    }
+
+    /* ---------- Modèles des bateaux ---------- */
+    const wood = mat(0x9a6238), chrome = mat(0xd9c7a8, { metalness: 0.6, roughness: 0.3 }), dark = mat(0x3a2a20);
+    const lamp = new THREE.MeshBasicMaterial({ color: 0xffc56b });
+    /* coque sculptée (étape 12 septies bis) : section en V, étrave effilée, relevé de quille à la proue.
+     * z0 = poupe, z1 = étrave ; y0..y1 = bas..pont ; segmentation selon LY.gfx.lod */
+    const hullW = (t) => t < 0.55 ? 1 - 0.12 * Math.pow(1 - t / 0.55, 3) : Math.max(0.03, Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.55) / 0.45, 1.6))));
+    function hullGeo(W, y0, y1, z0, z1, rise) {
+      const lod = Math.max(0, Math.min(3, G.lod | 0)), nz = [6, 10, 16, 20][lod], nx = [3, 4, 6, 8][lod];
+      const g = new THREE.BoxGeometry(W, y1 - y0, z1 - z0, nx, 2, nz), p = g.attributes.position, hw = W / 2, H = y1 - y0;
+      for (let i = 0; i < p.count; i++) {
+        const t = Math.min(1, Math.max(0, (p.getZ(i) + (z1 - z0) / 2) / (z1 - z0))), v = Math.min(1, Math.max(0, (p.getY(i) + H / 2) / H)); let x = p.getX(i), y = y0 + v * H;
+        const wt = hullW(t) * (0.72 + 0.28 * Math.pow(v, 0.6)); x *= wt;
+        const ax = Math.abs(x) / hw, kr = Math.pow(Math.max(0, t - 0.45) / 0.55, 2) * H * (rise == null ? 0.55 : rise);
+        if (v < 0.5) y += (1 - v * 2) * (H * 0.28 * ax + kr * (1 - v * 2)); // fond en V + relevé de quille
+        y += v * H * 0.12 * Math.pow(Math.max(0, t - 0.6) / 0.4, 2); // tonture vers l'étrave
+        p.setXYZ(i, x, y, z0 + t * (z1 - z0));
+      }
+      g.computeVertexNormals(); return g;
+    }
+    function hull(W, y0, y1, z0, z1, m, p, rise) {
+      const o = new THREE.Mesh(hullGeo(W, y0, y1, z0, z1, rise), m); o.castShadow = true; o.receiveShadow = true; p.add(o); return o;
+    }
+    // pont à la forme de la coque
+    function deck(W, y, th, z0, z1, m, p) {
+      const n = 14, sh = new THREE.Shape(); sh.moveTo(-W / 2 * hullW(0), z0);
+      for (let i = 0; i <= n; i++) { const t = i / n; sh.lineTo(W / 2 * hullW(t), z0 + t * (z1 - z0)); }
+      for (let i = n; i >= 0; i--) { const t = i / n; sh.lineTo(-W / 2 * hullW(t), z0 + t * (z1 - z0)); }
+      const g = new THREE.ExtrudeGeometry(sh, { depth: th, bevelEnabled: false }); g.rotateX(Math.PI / 2); g.translate(0, y + th / 2, 0);
+      g.computeVertexNormals();
+      const o = new THREE.Mesh(g, m); o.receiveShadow = true; p.add(o); return o;
+    }
+    function build(s) {
+      const root = new THREE.Group(), hullM = mat(s.col, { roughness: 0.4, metalness: 0.1 });
+      const seat = new THREE.Group(); root.add(seat);
+      const L = s.len, Wd = s.wid, out = { root, seat };
+      if (s.id === 'jetski') {
+        hull(Wd, 0, 0.5, -L * 0.48, L * 0.52, hullM, root, 0.7);
+        hull(Wd + 0.05, 0.02, 0.12, -L * 0.49, L * 0.4, dark, root, 0.2);
+        deck(Wd * 0.9, 0.5, 0.04, -L * 0.46, L * 0.4, mat(0x2a1e18), root);
+        box(0.4, 0.25, 1.1, dark, 0, 0.62, -0.3, root); box(0.9, 0.06, 0.06, chrome, 0, 0.95, 0.45, root); box(0.08, 0.35, 0.08, chrome, 0, 0.78, 0.45, root);
+        seat.position.set(0, 0.05, -0.45);
+      } else if (s.id === 'vedette' || s.id === 'voilier') {
+        hull(Wd, 0, 0.9, -L * 0.5, L * 0.32 + 1.05, hullM, root);
+        hull(Wd + 0.05, 0.1, 0.22, -L * 0.505, L * 0.32 + 0.95, mat(0x3b2418), root, 0.3);
+        deck(Wd * 0.92, 0.92, 0.05, -L * 0.47, L * 0.32 + 0.9, wood, root);
+        if (s.id === 'vedette') {
+          const ws = box(Wd * 0.8, 0.5, 0.06, new THREE.MeshStandardMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.45 }), 0, 1.2, 0.6, root); ws.rotation.x = -0.4;
+          box(0.9, 0.5, 0.7, dark, 0, 1.15, -0.4, root); box(1.4, 0.4, 0.8, mat(0xf1dcb7), 0, 1.1, -1.8, root);
+        } else {
+          box(0.12, 7, 0.12, chrome, 0, 4.4, 0.6, root);
+          const boom = new THREE.Group(); boom.position.set(0, 1.4, 0.6); root.add(boom);
+          box(0.08, 0.08, 3.2, chrome, 0, 0, -1.6, boom);
+          const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.1, 0, 0, 6.2, 0, 0, 0.1, -3.1], 3)); sg.computeVertexNormals();
+          const sail = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: 0xfff1d6, side: THREE.DoubleSide, roughness: 0.9 })); sail.castShadow = true; boom.add(sail);
+          box(1.2, 0.5, 1.6, mat(0xf1dcb7), 0, 1.15, -1.6, root);
+          out.boom = boom;
+        }
+      } else {
+        // yacht : coque, pont, cabine visitable, pont-soleil, ancre
+        hull(Wd, -0.05, 1.55, -7.0, 6.85, hullM, root, 0.5);
+        hull(Wd + 0.07, 0.19, 0.41, -7.03, 6.6, mat(0xc9822f), root, 0.2);
+        deck(Wd * 0.94, 1.47, 0.06, -6.9, 6.6, wood, root);
+        const rail = mat(0xe8dcc4, { metalness: 0.4, roughness: 0.3 });
+        for (const sx of [-1, 1]) box(0.06, 0.06, 12.6, rail, sx * 2.05, 2.35, -0.4, root);
+        box(4.1, 0.06, 0.06, rail, 0, 2.35, 6.15, root);
+        // cabine : murs (porte à l'arrière), toit = pont-soleil
+        const cw = mat(0xfff4e0), glass = new THREE.MeshStandardMaterial({ color: 0xffcf8a, transparent: true, opacity: 0.35, roughness: 0.1 });
+        box(3.4, 2.2, 0.1, cw, 0, 2.6, 3.5, root);
+        for (const sx of [-1, 1]) { box(0.1, 0.9, 5, cw, sx * 1.7, 1.95, 1.0, root); box(0.1, 0.9, 5, glass, sx * 1.7, 2.85, 1.0, root); box(0.1, 0.4, 5, cw, sx * 1.7, 3.5, 1.0, root); }
+        box(0.8, 2.2, 0.1, cw, -1.3, 2.6, -1.5, root); box(1.4, 2.2, 0.1, cw, 1.0, 2.6, -1.5, root); box(1.2, 0.5, 0.1, cw, -0.3, 3.45, -1.5, root);
+        box(3.5, 0.1, 5.1, wood, 0, 3.75, 1.0, root);
+        box(3.5, 0.5, 0.05, rail, 0, 4.05, 3.52, root);
+        for (const sx of [-1, 1]) box(0.05, 0.5, 5.1, rail, sx * 1.74, 4.05, 1.0, root);
+        // intérieur : canapé, table, lampes chaudes, barre
+        box(0.7, 0.45, 2.6, mat(0xe8604c), -1.25, 1.72, 0.8, root); box(0.2, 0.5, 2.6, mat(0xe8604c), -1.55, 2.1, 0.8, root);
+        box(0.9, 0.06, 1.2, wood, -0.3, 2.2, 0.8, root); box(0.1, 0.7, 0.1, wood, -0.3, 1.85, 0.8, root);
+        for (const z of [-0.5, 1.5]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), lamp); l.position.set(0, 3.5, z); root.add(l); }
+        box(0.8, 0.9, 0.4, dark, 0.3, 1.95, 3.1, root);
+        const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.04, 6, 14), wood); wheel.position.set(0.3, 2.55, 2.85); wheel.rotation.x = -0.4; root.add(wheel);
+        // escalier vers le pont-soleil
+        for (let i = 0; i < 6; i++) box(0.8, 0.1, 0.34, wood, 1.3, 1.55 + (i + 0.5) * 0.38, -3.4 + i * 0.34, root);
+        // transats
+        for (const sx of [-0.8, 0.8]) { box(0.6, 0.12, 1.7, mat(0xffc247), sx, 3.95, 1.6, root); const b = box(0.6, 0.12, 0.7, mat(0xffc247), sx, 4.15, 2.6, root); b.rotation.x = -0.6; }
+        // ancre + chaîne à la proue
+        const anchor = new THREE.Group(); anchor.position.set(0, 1.0, 6.4); root.add(anchor);
+        box(0.08, 0.8, 0.08, dark, 0, -0.4, 0, anchor); box(0.6, 0.08, 0.08, dark, 0, -0.8, 0, anchor);
+        const chain = box(0.04, 1, 0.04, dark, 0, 0, 6.4, root); chain.visible = false;
+        out.anchor = anchor; out.chain = chain;
+        seat.position.set(0.3, 1.5, 2.4);
+      }
+      return out;
+    }
+
+    /* ---------- Bateau : même interface qu'un véhicule (spec, pos, vel, yaw, speed, kmh, boostE, m.root…) ---------- */
+    class Boat {
+      constructor(id, x, z, yaw) {
+        const s = (this.spec = Object.assign({ id, kind: 'boat', reverse: 4, flight: null }, SPECS[id]));
+        this.id = id; this.boat = true; this.pos = new V3(x, WY, z); this.vel = new V3(); this.yaw = yaw; this.yawRate = 0;
+        this.mode = 'ground'; this.ground = true; this.driver = null; this.boostE = 1; this.boosting = false; this.slip = 0; this.impact = 0; this.alt = 0;
+        this.col = { x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0, on: false, tag: 'boat' };
+        this.home = { x, z, yaw }; this.roll = 0; this.pitch = 0; this.ph = Math.random() * 6; this.foamT = 0; this.anchored = true;
+        this.m = build(s); scene.add(this.m.root); this.sync(0);
+      }
+      get speed() { return this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw); }
+      set speed(v) { /* lecture seule (compat. tests) */ }
+      get kmh() { return Math.round(Math.abs(this.speed) * 3.6); }
+      get world() { return ly10.active ? 'ly10' : 'terre'; }
+      teleport(x, y, z, yaw) { this.pos.set(x, WY, z); this.vel.set(0, 0, 0); this.yaw = yaw; this.yawRate = 0; this.sync(0); }
+      setMode() { return false; }
+      sail() { // voilier : la vitesse dépend de l'angle au vent (bout au vent = presque arrêté)
+        const c = Math.cos(this.yaw - WIND);
+        return 0.25 + 0.75 * (1 - Math.max(0, c) * Math.max(0, c));
+      }
+      step(dt, inp) {
+        const s = this.spec, h = Math.min(dt, 0.05), fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+        let vf = this.vel.x * fx + this.vel.z * fz, vl = this.vel.x * fz - this.vel.z * fx;
+        const thr = inp ? inp.throttle : 0;
+        const boosting = !!(inp && inp.boost && this.boostE > 0.02 && thr > 0.1 && !s.sail);
+        this.boosting = boosting;
+        if (boosting) this.boostE = Math.max(0, this.boostE - 0.3 * h); else this.boostE = Math.min(1, this.boostE + 0.09 * h);
+        const vmax = s.maxSpeed * (s.sail ? this.sail() : 1) * (boosting ? s.boost : 1);
+        const tgt = thr > 0 ? thr * vmax : thr * s.reverse;
+        vf += (tgt - vf) * (1 - Math.exp(-s.accel * (thr !== 0 ? 1 : 0.5) * h));
+        if (inp && inp.hand) vf *= Math.exp(-1.6 * h);
+        vl *= Math.exp(-s.grip * h);
+        const k = Math.min(1, Math.abs(vf) / 3);
+        const target = -(inp ? inp.steer : 0) * s.steer * k * (vf < -0.3 ? -1 : 1);
+        this.yawRate += (target - this.yawRate) * (1 - Math.exp(-4 * h));
+        this.yaw += this.yawRate * h;
+        const nx = Math.sin(this.yaw), nz = Math.cos(this.yaw);
+        this.vel.set(nx * vf + nz * vl, 0, nz * vf - nx * vl);
+        this.pos.x += this.vel.x * h; this.pos.z += this.vel.z * h;
+        this.impact = 0; this.collide();
+        if (inp) this.anchored = false;
+        this.sync(h);
+      }
+      collide() {
+        const s = this.spec, r = s.wid / 2 + 0.2, p = this.pos;
+        let hit = 0;
+        if (ly10.active) { const dx = p.x - LAKE.x, dz = p.z - LAKE.z, d = Math.hypot(dx, dz), m = LAKE.r - 2 - r; if (d > m) { p.x = LAKE.x + dx / d * m; p.z = LAKE.z + dz / d * m; hit = 1; } }
+        else {
+          const zmin = (p.x < BEACH.x1 + r ? QZ + 0.6 + (0.01 + 1.6) / 0.11 : QZ + 0.6) + r;
+          if (p.z < zmin) { p.z = zmin; hit = 1; }
+          if (p.z > 240) { p.z = 240; hit = 1; }
+          if (Math.abs(p.x) > 147) { p.x = Math.sign(p.x) * 147; hit = 1; }
+          const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+          for (const off of [-s.len * 0.35, 0, s.len * 0.35]) {
+            const cx = p.x + fx * off, cz = p.z + fz * off;
+            for (const b of W.near(cx, cz, s.len)) {
+              if (!b.on || b.y1 < WY + 0.2 || b.y0 > WY + s.hgt) continue;
+              const qx = Math.max(b.x0, Math.min(cx, b.x1)), qz = Math.max(b.z0, Math.min(cz, b.z1));
+              const ox = cx - qx, oz = cz - qz, d2 = ox * ox + oz * oz;
+              if (d2 >= r * r || d2 < 1e-8) continue;
+              const d = Math.sqrt(d2); p.x += ox / d * (r - d); p.z += oz / d * (r - d); hit = 1;
+            }
+          }
+        }
+        if (hit) { const sp = this.vel.length(); this.impact = sp; this.vel.multiplyScalar(0.4); }
+      }
+      sync(dt) {
+        const lod = G.lod | 0, sp = Math.abs(this.speed), T = tNow;
+        const amp = (this.spec.yacht ? 0.03 : 0.07) * (0.5 + lod * 0.25);
+        this.pitch += ((sp > 2 ? -0.04 - Math.min(0.08, sp * 0.004) : 0) + Math.sin(T * 1.1 + this.ph) * amp * 0.4 - this.pitch) * (1 - Math.exp(-3 * dt));
+        this.roll += ((this.spec.ride ? 0.5 : 0.25) * this.yawRate * Math.min(1, sp / 8) + Math.sin(T * 0.9 + this.ph * 2) * amp * 0.5 - this.roll) * (1 - Math.exp(-3 * dt));
+        const r = this.m.root; r.position.set(this.pos.x, this.pos.y + Math.sin(T * 1.3 + this.ph) * amp, this.pos.z);
+        r.rotation.order = 'YXZ'; r.rotation.set(this.pitch, this.yaw, this.roll);
+        if (this.m.boom) { let a = WIND + Math.PI - this.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); this.m.boom.rotation.y = Math.max(-1.1, Math.min(1.1, a * 0.5)); }
+        if (this.m.anchor) { const d = this.anchorD = (this.anchorD || 0) + ((this.anchored && !atBerth(this) ? 3.2 : 0) - (this.anchorD || 0)) * (1 - Math.exp(-1.5 * dt)); this.m.anchor.position.y = 1.0 - d; this.m.chain.visible = d > 0.1; this.m.chain.scale.y = d; this.m.chain.position.y = 1.0 - d / 2; }
+        // sillage en V + écume (densité selon gfx)
+        if (sp > 1.5 && dt > 0) {
+          this.foamT -= dt * sp * (0.4 + lod * 0.35);
+          while (this.foamT < 0) {
+            this.foamT += 1;
+            const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), bx = this.pos.x - fx * this.spec.len * 0.5, bz = this.pos.z - fz * this.spec.len * 0.5;
+            for (const sd of [-1, 1]) emit(bx + fz * sd * this.spec.wid * 0.4, WY + 0.04, bz - fx * sd * this.spec.wid * 0.4, fz * sd * sp * 0.12 - fx * 0.5, 0, -fx * sd * sp * 0.12 - fz * 0.5, 0.25 + this.spec.wid * 0.12, 1.6 + lod * 0.4, true);
+            if (lod >= 1 && sp > 8) emit(bx, WY + 0.1, bz, (Math.random() - 0.5), 1.5 + Math.random() * 2, (Math.random() - 0.5), 0.1, 0.6, false);
+          }
+        }
+      }
+    }
+    let tNow = 0;
+    const atBerth = (b) => b.world === 'terre' && !ly10.active && Math.hypot(b.pos.x - b.home.x, b.pos.z - b.home.z) < 3;
+    const boats = [];
+    for (const id of Object.keys(SPECS)) {
+      const s = SPECS[id]; s.id = id;
+      boats.push(new Boat(id, s.bx, QZ + 0.6 + s.wid / 2 + 0.35, Math.PI / 2));
+      // kiosque du loueur / vendeur
+      const k = new THREE.Group(); k.position.set(s.bx, 0.01, QZ - 3); scene.add(k);
+      box(1.2, 1.1, 0.6, mat(0x9a6238), 0, 0.55, 0, k); box(1.4, 0.08, 0.9, mat(s.col), 0, 2.2, 0, k);
+      box(0.06, 2.2, 0.06, mat(0xf4ead5), -0.6, 1.1, 0.35, k); box(0.06, 2.2, 0.06, mat(0xf4ead5), 0.6, 1.1, 0.35, k);
+    }
+    const yacht = boats.find((b) => b.spec.yacht);
+
+    /* ---------- Lac thermal ambré de Néo-Ardent ---------- */
+    const lake = new THREE.Group(); ly10.group.add(lake);
+    const lakeM = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { uT: { value: 0 }, uK: { value: 1 } },
+      vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: [
+        'uniform float uT, uK; varying vec2 vP;',
+        'void main(){ float r = length(vP) / ' + LAKE.r.toFixed(1) + ';',
+        ' float w = sin(vP.x * 0.9 + uT * 1.3) * sin(vP.y * 0.8 - uT * 1.1) * uK + sin(length(vP) * 1.6 - uT * 2.0) * 0.5 * uK;',
+        ' vec3 deep = vec3(0.55, 0.22, 0.04), hot = vec3(1.0, 0.62, 0.18);',
+        ' vec3 c = mix(hot, deep, smoothstep(0.1, 0.9, r)) + vec3(1.0, 0.75, 0.4) * max(0.0, w) * 0.18;',
+        ' gl_FragColor = vec4(c, 0.86 - smoothstep(0.92, 1.0, r) * 0.4); }'
+      ].join('\n')
+    });
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r, 48), lakeM); disc.rotation.x = -Math.PI / 2; disc.position.set(LAKE.x, LAKE.y, LAKE.z); disc.renderOrder = 2; lake.add(disc);
+    const bed = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r, 32), new THREE.MeshBasicMaterial({ color: 0x3a1a08 })); bed.rotation.x = -Math.PI / 2; bed.position.set(LAKE.x, -2.9, LAKE.z); lake.add(bed);
+    const shore = new THREE.Mesh(new THREE.RingGeometry(LAKE.r, LAKE.r + 2.4, 48), mat(0x6b4a33, { roughness: 1 })); shore.rotation.x = -Math.PI / 2; shore.position.set(LAKE.x, 0.03, LAKE.z); shore.receiveShadow = true; lake.add(shore);
+    const lglow = new THREE.PointLight(0xff9a3d, 1.2, 60, 2); lglow.position.set(LAKE.x, 3, LAKE.z); lake.add(lglow);
+    const steamM = new THREE.MeshBasicMaterial({ color: 0xffd9a8, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
+    const steam = [];
+    for (let i = 0; i < 24; i++) {
+      const a = i * 2.4, r = Math.sqrt((i + 0.5) / 24) * (LAKE.r - 4);
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(5, 3), steamM); q.position.set(LAKE.x + Math.cos(a) * r, 1.5, LAKE.z + Math.sin(a) * r); q.userData.ph = i; lake.add(q); steam.push(q);
+    }
+    const barques = [];
+    for (let i = 0; i < 2; i++) {
+      const g = new THREE.Group(); lake.add(g);
+      box(1.4, 0.35, 3.6, mat(0x7a3b22, { emissive: 0x2a0e04 }), 0, 0, 0, g); box(1.0, 0.1, 2.6, wood, 0, 0.2, 0, g);
+      const gl = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 3.2), new THREE.MeshBasicMaterial({ color: 0xffb347 })); gl.position.y = -0.25; g.add(gl);
+      const lp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), lamp); lp.position.set(0, 0.7, 1.4); g.add(lp);
+      barques.push({ g, r: 12 + i * 10, w: (i ? -1 : 1) * 0.12, a: i * 3 });
+    }
+    const crabs = [];
+    const crabM = mat(0xb5532a, { roughness: 0.5 }), crabL = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+    for (let i = 0; i < 9; i++) {
+      const g = new THREE.Group(); lake.add(g);
+      box(0.5, 0.18, 0.36, crabM, 0, 0.18, 0, g);
+      for (const sx of [-1, 1]) { for (let j = 0; j < 3; j++) { const l = box(0.28, 0.04, 0.04, crabM, sx * 0.34, 0.1, -0.12 + j * 0.12, g); l.rotation.z = sx * 0.5; } box(0.08, 0.08, 0.2, crabM, sx * 0.18, 0.2, 0.26, g); }
+      const lan = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), crabL); lan.position.set(0, 0.5, 0.15); g.add(lan);
+      box(0.02, 0.25, 0.02, crabM, 0, 0.35, 0.12, g);
+      crabs.push({ g, a: i * 0.7, w: (i % 2 ? 1 : -1) * (0.05 + (i % 3) * 0.02), r: LAKE.r + 0.6 + (i % 3) * 0.5, y: 0 });
+    }
+    // nom de lieu
+    const zn = ly10.zoneName;
+    ly10.zoneName = (x, z) => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 4 ? 'Néo-Ardent · Lac thermal' : zn(x, z);
+
+    /* ---------- Repères locaux du yacht ---------- */
+    const toLocal = (b, x, z) => { const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), dx = x - b.pos.x, dz = z - b.pos.z; return [dx * fz - dz * fx, dx * fx + dz * fz]; };
+    const toWorld = (b, lx, lz) => { const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw); return [b.pos.x + lx * fz + lz * fx, b.pos.z - lx * fx + lz * fz]; };
+    const deckY = () => yacht.pos.y + 1.5, roofY = () => yacht.pos.y + 3.8;
+    const CAB = { x0: -1.7, x1: 1.7, z0: -1.5, z1: 3.5 }, STAIR = { x0: 0.9, x1: 1.7, z0: -3.5, z1: -1.5 };
+    const onHull = (lx, lz) => Math.abs(lx) < 2.15 && lz > -7 && lz < 6.6;
+    const yachtHere = () => yacht.world === (P.ly10 ? 'ly10' : 'terre') && !P.ship && !getDrive();
+    function yachtGround(x, z, ymax, g) {
+      if (!yachtHere()) return g;
+      const [lx, lz] = toLocal(yacht, x, z);
+      if (!onHull(lx, lz)) return g;
+      const d = deckY(), r = roofY();
+      let y = d;
+      if (lx > STAIR.x0 - 0.1 && lx < STAIR.x1 && lz > STAIR.z0 && lz < STAIR.z1 + 0.2) y = Math.max(y, d + Math.min(1, (lz - STAIR.z0) / 2) * (r - d));
+      if (lx > CAB.x0 && lx < CAB.x1 && lz > CAB.z0 && lz < CAB.z1 && ymax >= r) y = Math.max(y, r);
+      if (y > ymax && y > d) y = d;
+      return d <= ymax ? Math.max(g, y) : g;
+    }
+    function pushSeg(pt, ax, az, bx, bz, R) {
+      const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((pt[0] - ax) * ex + (pt[1] - az) * ez) / (ex * ex + ez * ez)));
+      const qx = ax + ex * t, qz = az + ez * t, ox = pt[0] - qx, oz = pt[1] - qz, d = Math.hypot(ox, oz);
+      if (d < R && d > 1e-6) { pt[0] = qx + ox / d * R; pt[1] = qz + oz / d * R; }
+    }
+    function collide(R) {
+      P.yacht = false;
+      if (!yachtHere() || P.swim) return;
+      const pt = toLocal(yacht, P.pos.x, P.pos.z);
+      if (!onHull(pt[0], pt[1]) || P.pos.y < deckY() - 0.4) return;
+      P.yacht = true;
+      const d = deckY(), up = P.pos.y > roofY() - 0.4;
+      if (up) { // pont-soleil : garde-corps sauf au haut de l'escalier
+        if (!(pt[0] > STAIR.x0 && pt[1] < CAB.z0 + 0.3)) { pt[0] = Math.max(-1.5, Math.min(1.5, pt[0])); pt[1] = Math.max(-1.3, Math.min(3.3, pt[1])); }
+      } else {
+        pt[0] = Math.max(-1.85, Math.min(1.85, pt[0])); pt[1] = Math.max(-6.7, Math.min(6.0 - Math.max(0, Math.abs(pt[0]) - 1) * 1.5, pt[1]));
+        if (P.pos.y < d + 1.9) {
+          const segs = [[-1.7, 3.5, 1.7, 3.5], [-1.7, -1.5, -1.7, 3.5], [1.7, -1.5, 1.7, 3.5], [-1.7, -1.5, -0.9, -1.5], [0.3, -1.5, 1.7, -1.5]];
+          if (P.pos.y < d + 0.5) segs.push([0.9, -3.0, 0.9, -1.5]);
+          for (const s of segs) pushSeg(pt, s[0], s[1], s[2], s[3], R);
+        }
+      }
+      const w = toWorld(yacht, pt[0], pt[1]); P.pos.x = w[0]; P.pos.z = w[1];
+      const inCab = pt[0] > CAB.x0 && pt[0] < CAB.x1 && pt[1] > CAB.z0 && pt[1] < CAB.z1 && P.pos.y < d + 1.9;
+      P.cabin = inCab;
+    }
+
+    /* ---------- Sol, surface, nage ---------- */
+    function surface(x, z) {
+      if (P.ship) return null;
+      if (P.ly10) return Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r ? LAKE.y : null;
+      return z > QZ + 0.6 ? WY : null;
+    }
+    function ground(x, z, ymax, g) {
+      if (P.ship) return g;
+      if (P.ly10) { const d = Math.hypot(x - LAKE.x, z - LAKE.z); if (d < LAKE.r && g <= 0.02) g = 0.01 - Math.min(3, (LAKE.r - d) * 0.6); }
+      else if (x < BEACH.x1 && z > QZ + 0.6) g = Math.max(g, beachH(z));
+      if (!P.ly10 && W.bancH) { const bf = W.bancH(x, z); if (bf !== null) g = Math.max(g, bf); }
+      return yachtGround(x, z, ymax, g);
+    }
+    const souffle = document.createElement('div'); souffle.id = 'souffle';
+    souffle.innerHTML = '<span>Souffle</span><i><b></b></i>';
+    document.body.appendChild(souffle);
+    const sb = souffle.querySelector('b');
+    P.swim = false; P.breath = 1; P.diving = false; P.lounge = null; P.yacht = false; P.cabin = false;
+    function water(dt, g, dive) {
+      const s = surface(P.pos.x, P.pos.z);
+      if (s === null || s - g < 1.1) {
+        if (P.swim) { P.swim = false; P.diving = false; document.body.classList.remove('swim'); }
+        if (s !== null && P.pos.y < s - 0.05 && P.speed > 1 && Math.random() < dt * 6) emit(P.pos.x, s + 0.02, P.pos.z, 0, 0, 0, 0.3, 0.8, true);
+        P.breath = Math.min(1, P.breath + dt / 2.5);
+        return;
+      }
+      if (!P.swim) {
+        if (P.pos.y > s - 0.25) return; // encore en l'air au-dessus de l'eau
+        P.swim = true; P.gasp = false; document.body.classList.add('swim');
+        splash(P.pos.x, s, P.pos.z, Math.min(2, 0.6 + Math.abs(P.vy) * 0.12)); sfx('jump');
+      }
+      const top = s - 0.45;
+      let want = top;
+      if (dive && !P.gasp && P.breath > 0) want = Math.max(g + 0.6, s - 3.2);
+      P.pos.y += (want - P.pos.y) * (1 - Math.exp(-(want < P.pos.y ? 2.2 : 3) * dt));
+      P.vy = 0; P.ground = false;
+      const under = P.pos.y < s - 1.0;
+      if (under && !P.diving) splash(P.pos.x, s, P.pos.z, 0.5);
+      P.diving = under;
+      if (under) { P.breath = Math.max(0, P.breath - dt / 6); if (P.breath <= 0 && !P.gasp) { P.gasp = true; toast('Plus de souffle ! Tu remontes respirer.', 2); } }
+      else { P.breath = Math.min(1, P.breath + dt / 2.5); if (P.gasp && P.breath > 0.5) P.gasp = false; }
+      if (P.speed > 0.5 && !under && Math.random() < dt * (2 + (G.lod | 0) * 2)) emit(P.pos.x, s + 0.02, P.pos.z, -P.vel.x * 0.2, 0, -P.vel.y * 0.2, 0.25, 1, true);
+    }
+
+    /* ---------- Pose du héros : nage (face à la direction de nage), transat ---------- */
+    function pose(h, dt, T) {
+      const r = h.root;
+      if (P.swim) {
+        r.rotation.order = 'YXZ';
+        const pitch = P.diving ? 1.45 : 1.32;
+        r.rotation.x += (pitch - r.rotation.x) * (1 - Math.exp(-6 * dt));
+        r.position.x -= Math.sin(r.rotation.y) * 0.85; r.position.z -= Math.cos(r.rotation.y) * 0.85; // le corps couché est centré sur la position
+        if (!h.gltf && h.armL) {
+          const run = P.speed > 4, f = T * (run ? 7 : 4.5);
+          if (run) { // crawl
+            h.armL.s.rotation.x = -Math.PI + Math.sin(f) * 1.6; h.armR.s.rotation.x = -Math.PI - Math.sin(f) * 1.6;
+            h.armL.s.rotation.z = -0.2; h.armR.s.rotation.z = 0.2; h.armL.e.rotation.x = h.armR.e.rotation.x = -0.2;
+          } else { // brasse
+            const b = (Math.sin(f) + 1) / 2;
+            for (const [A, sx] of [[h.armL, -1], [h.armR, 1]]) { A.s.rotation.x = -2.6 + b * 0.9; A.s.rotation.z = sx * (0.2 + b * 1.1); A.e.rotation.x = -0.9 * (1 - b); }
+            for (const [L, sx] of [[h.legL, -1], [h.legR, 1]]) { L.t.rotation.x = -0.6 * (1 - b); L.t.rotation.z = sx * 0.35 * (1 - b); L.k.rotation.x = 1.4 * (1 - b); }
+          }
+          h.head.rotation.x = -0.9;
+        }
+      } else if (P.lounge) {
+        r.rotation.order = 'YXZ'; r.rotation.y = P.lounge.yaw; r.rotation.x = -1.3;
+        r.position.set(P.lounge.x, P.lounge.y, P.lounge.z);
+        if (!h.gltf && h.armL) { h.armL.s.rotation.x = h.armR.s.rotation.x = -2.8; h.armL.e.rotation.x = h.armR.e.rotation.x = -1.6; h.head.rotation.x = 0.4; }
+      } else if (r.rotation.x !== 0) r.rotation.x *= Math.exp(-12 * dt) < 0.5 ? 0 : Math.exp(-12 * dt);
+    }
+
+    /* ---------- Interactions (achat, vol, monter, débarquer, barre, transat, ancre) ---------- */
+    function buy(b) {
+      const m = getMis(), s = b.spec;
+      if (!m.pay(-s.price)) { toast('Pas assez de crédits (' + s.price + ' ₡).'); sfx('fail'); return; }
+      m.flags.boats = Object.assign({}, m.flags.boats, { [b.id]: true }); m.save(); sfx('win');
+      if (!getDrive() && !atBerth(b)) b.teleport(b.home.x, 0, b.home.z, b.home.yaw);
+      toast(s.name + ' acheté ! Il t’attend à quai.' + (s.yacht ? ' Monte à bord, la barre est dans la cabine.' : ''), 3);
+    }
+    function steal(b) {
+      LY.wanted.report(b.spec.stars, b.pos.x, b.pos.z);
+      toast('Tu voles ' + b.spec.name + ' ! La police portuaire est prévenue.', 2.5);
+    }
+    function board(b) { // monter sur un engin (vol si pas à toi)
+      if (!owned()[b.id]) steal(b);
+      b.anchored = false; if (P.lounge) P.lounge = null;
+      P.swim = false; P.diving = false; document.body.classList.remove('swim');
+      hero.root.rotation.x = 0; enter(b);
+      if (b.spec.yacht) toast('Yacht — Z gaz · Q/D barre · E jeter l’ancre et descendre sur le pont.', 4);
+    }
+    function deckSpot(lx, lz) { const w = toWorld(yacht, lx, lz); return { x: w[0], y: deckY(), z: w[1] }; }
+    function place(p, yaw) { P.pos.set(p.x, p.y, p.z); P.vy = 0; P.vel.set(0, 0); if (yaw !== undefined) hero.root.rotation.y = yaw; }
+    function exitSpot(b) { // où descendre d'un bateau : quai proche, pont du yacht, ou à l'eau
+      const s = b.spec;
+      b.vel.set(0, 0, 0); b.yawRate = 0;
+      if (s.yacht) { b.anchored = true; toast(atBerth(b) ? 'Yacht amarré au quai.' : 'Ancre jetée — le yacht reste au mouillage.', 2.5); sfx('door'); return deckSpot(0.2, 1.6); }
+      const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+      for (const sd of [-1, 1]) {
+        const x = b.pos.x + fz * sd * (s.wid / 2 + 0.9), z = b.pos.z - fx * sd * (s.wid / 2 + 0.9);
+        if (!P.ly10 && z < QZ + 0.4) return { x, y: 0.02, z: Math.min(z, QZ - 0.4) };
+        if (P.ly10 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r) return { x, y: 0.02, z };
+      }
+      if (!P.ly10 && b.pos.z < QZ + s.wid + 2.5) return { x: b.pos.x, y: 0.02, z: QZ - 0.6 };
+      const x = b.pos.x + fz * (s.wid / 2 + 0.8), z = b.pos.z - fx * (s.wid / 2 + 0.8);
+      return { x, y: (surface(x, z) || WY) - 0.45, z, swim: true };
+    }
+    function prompt() {
+      if (getDrive()) return null;
+      if (P.lounge) return { label: 'Se relever', act: () => { P.lounge = null; hero.root.rotation.x = 0; place({ x: P.pos.x, y: roofY(), z: P.pos.z }); } };
+      const here = P.ly10 ? 'ly10' : 'terre';
+      if (P.yacht) {
+        const [lx, lz] = toLocal(yacht, P.pos.x, P.pos.z), d = deckY();
+        if (P.pos.y > roofY() - 0.3 && lz > 0.4 && lz < 3.3) {
+          const sx = lx < 0 ? -0.8 : 0.8;
+          return { label: 'Se poser au soleil', act: () => { const w = toWorld(yacht, sx, 0.9); P.lounge = { x: w[0], y: roofY() + 0.25, z: w[1], yaw: yacht.yaw + Math.PI }; P.pos.set(w[0], roofY(), w[1]); P.vel.set(0, 0); toast('Le soleil d’or sur le pont… bouge pour te relever.', 2.5); } };
+        }
+        if (P.cabin && lz > 1.6) return { label: owned().yacht ? 'Prendre la barre' : 'Voler — ' + yacht.spec.name, act: () => board(yacht) };
+        if (!P.cabin && P.pos.y < d + 0.5 && (Math.abs(lx) > 1.4 || lz < -5.8)) {
+          return { label: 'Débarquer', act: () => {
+            const side = lz < -5.8 ? [0, -8] : [Math.sign(lx) * 3.0, lz];
+            const w = toWorld(yacht, side[0], side[1]);
+            if (!P.ly10 && w[1] < QZ + 0.8) { place({ x: w[0], y: 0.02, z: QZ - 0.6 }); return; }
+            place({ x: w[0], y: (surface(w[0], w[1]) || WY) - 0.45, z: w[1] }); P.yacht = false;
+          } };
+        }
+        return null;
+      }
+      let best = null, bd = 1e9;
+      for (const b of boats) {
+        if (b.world !== here || P.ship) continue;
+        const [lx, lz] = toLocal(b, P.pos.x, P.pos.z), s = b.spec;
+        const dx = Math.max(0, Math.abs(lx) - s.wid / 2), dz = Math.max(0, Math.abs(lz) - s.len / 2), d = Math.hypot(dx, dz);
+        const reach = (P.swim || P.pos.y < 0.4) && Math.abs(P.pos.y - b.pos.y) < 2.4;
+        if (d < 1.6 && reach && d < bd) {
+          bd = d;
+          if (s.yacht) best = { label: 'Monter à bord', act: () => { const nx = Math.max(-1.7, Math.min(1.7, lx)), nz = Math.max(-6.3, Math.min(5.5, lz)); const p = deckSpot(Math.abs(nx) > 1.6 || Math.abs(lz) > 6 ? nx : Math.sign(lx || 1) * 1.7, nz); P.swim = false; document.body.classList.remove('swim'); hero.root.rotation.x = 0; place(p); sfx('door'); } };
+          else best = { label: (owned()[b.id] ? 'Monter — ' : 'Voler — ') + s.name, act: () => board(b) };
+        }
+      }
+      if (best) return best;
+      if (!P.ly10 && !P.ship && !P.swim) for (const b of boats) {
+        const s = b.spec;
+        if (Math.hypot(P.pos.x - s.bx, P.pos.z - (QZ - 2.4)) > 1.7) continue;
+        if (!owned()[b.id]) return { label: 'Acheter — ' + s.name + ' · ' + s.price + ' ₡', act: () => buy(b) };
+        if (!atBerth(b) && b.world === 'terre') return { label: 'Faire ramener — ' + s.name, act: () => { b.teleport(b.home.x, 0, b.home.z, b.home.yaw); b.anchored = true; toast(s.name + ' est de retour à quai.'); sfx('ui'); } };
+      }
+      if (P.swim && !P.ly10 && P.pos.z < QZ + 2.4 && P.pos.x > BEACH.x1) return { label: 'Remonter sur le quai', act: () => { P.swim = false; document.body.classList.remove('swim'); hero.root.rotation.x = 0; place({ x: P.pos.x, y: 0.02, z: QZ - 0.8 }, Math.PI); } };
+      return null;
+    }
+    function driveLabel(v) { return v.spec.yacht ? 'Jeter l’ancre' : 'Descendre'; }
+
+    /* ---------- Mise à jour ---------- */
+    /* ---------- Fond marin : sable, rochers, algues, poissons (visibles à travers l'eau) ---------- */
+    const fondG = new THREE.Group(); scene.add(fondG);
+    const FISH = [];
+    {
+      const LODv = Math.max(0, Math.min(3, G.lod | 0)), rr = (() => { let a = 7; return () => (a = (a * 16807) % 2147483647) / 2147483647; })();
+      const FZ0 = QZ + 3, FZ1 = QZ + 690, FX0 = -700, FX1 = 700;
+      const sg = new THREE.PlaneGeometry(FX1 - FX0, FZ1 - FZ0, 28, 28); sg.rotateX(-Math.PI / 2); const sp = sg.attributes.position, sc = new Float32Array(sp.count * 3);
+      for (let i = 0; i < sp.count; i++) {
+        const x = sp.getX(i) + (FX0 + FX1) / 2, z = sp.getZ(i) + (FZ0 + FZ1) / 2;
+        const bump = Math.sin(x * 0.09) * Math.cos(z * 0.07) * 0.9 + Math.sin(x * 0.31 + z * 0.23) * 0.25;
+        sp.setX(i, x); sp.setZ(i, z); sp.setY(i, WY - 6.2 + bump);
+        const k = 0.78 + 0.22 * Math.sin(x * 0.21) * Math.cos(z * 0.17);
+        sc[i * 3] = 0.95 * k; sc[i * 3 + 1] = 0.82 * k; sc[i * 3 + 2] = 0.58 * k;
+      }
+      sg.setAttribute('color', new THREE.BufferAttribute(sc, 3)); sg.computeVertexNormals();
+      const sand = new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ vertexColors: true })); sand.receiveShadow = false; fondG.add(sand);
+      const seaY = (x, z) => WY - 6.2 + Math.sin(x * 0.09) * Math.cos(z * 0.07) * 0.9 + Math.sin(x * 0.31 + z * 0.23) * 0.25;
+      // rochers (instanciés) et algues (instanciées)
+      const NR = [60, 110, 170, 240][LODv], NA = [80, 160, 260, 380][LODv];
+      const rock = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0x4a3226 }), NR), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+      for (let i = 0; i < NR; i++) {
+        const x = FX0 + 40 + rr() * (FX1 - FX0 - 80), z = FZ0 + 10 + rr() * (FZ1 - FZ0 - 20), r = 0.5 + rr() * rr() * 3.2;
+        e.set(rr() * 3, rr() * 3, rr() * 3); q.setFromEuler(e); m4.compose(new THREE.Vector3(x, seaY(x, z) + r * 0.25, z), q, new THREE.Vector3(r * (1 + rr() * 0.6), r * 0.7, r * (1 + rr() * 0.6))); rock.setMatrixAt(i, m4);
+      }
+      fondG.add(rock);
+      const alg = new THREE.InstancedMesh(new THREE.ConeGeometry(0.12, 1, 4).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x6f8a3a }), NA * 3);
+      for (let i = 0; i < NA; i++) {
+        const x = FX0 + 40 + rr() * (FX1 - FX0 - 80), z = FZ0 + 10 + rr() * (FZ1 - FZ0 - 20);
+        for (let k = 0; k < 3; k++) { const h = 0.8 + rr() * 1.8; e.set((rr() - 0.5) * 0.4, rr() * 6, (rr() - 0.5) * 0.4); q.setFromEuler(e); m4.compose(new THREE.Vector3(x + (rr() - 0.5) * 0.6, seaY(x, z), z + (rr() - 0.5) * 0.6), q, new THREE.Vector3(1, h, 1)); alg.setMatrixAt(i * 3 + k, m4); }
+      }
+      fondG.add(alg);
+      // poissons : corps + queue fusionnés, bancs qui tournent autour d'un centre
+      const fb = new THREE.SphereGeometry(0.5, 6, 4); fb.scale(1, 0.55, 0.3); const ft = new THREE.ConeGeometry(0.28, 0.5, 4); ft.rotateZ(Math.PI / 2); ft.translate(-0.62, 0, 0);
+      const fg = new THREE.BufferGeometry(); { const a = fb.toNonIndexed(), b = ft.toNonIndexed(), pos = new Float32Array(a.attributes.position.array.length + b.attributes.position.array.length); pos.set(a.attributes.position.array, 0); pos.set(b.attributes.position.array, a.attributes.position.array.length); fg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); fg.computeVertexNormals(); }
+      const NF = [24, 48, 80, 120][LODv], fish = new THREE.InstancedMesh(fg, new THREE.MeshLambertMaterial({ color: 0xffa24a }), NF);
+      fish.frustumCulled = false; fondG.add(fish);
+      const cols = [0xffa24a, 0xffd27a, 0xe8683a, 0xf2e0b0].map(c => new THREE.Color(c));
+      for (let i = 0; i < NF; i++) {
+        const sh = Math.floor(i / 8), cx = -240 + ((sh * 97) % 5) * 120 + rr() * 30, cz = QZ + 20 + ((sh * 53) % 7) * 55 + rr() * 20;
+        FISH.push({ cx, cz, r: 3 + rr() * 6, w: (0.25 + rr() * 0.3) * (rr() < 0.5 ? -1 : 1), ph: rr() * 6.28, y: WY - 1.4 - rr() * 3.4, s: 0.35 + rr() * 0.3 });
+        fish.setColorAt(i, cols[sh % 4]);
+      }
+      FISH.mesh = fish;
+    }
+    const wasUnder = { v: false }, fogKeep = new THREE.Color(), fogUw = new THREE.Color(0x4a3320);
+    function fondUpdate(dt, T) {
+      const f = FISH.mesh, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
+      const cam = ctx.camera, near = Math.abs(cam.position.y - WY) < 160;
+      f.visible = near && !P.ly10 && !P.ship; fondG.visible = !P.ly10 && !P.ship;
+      if (f.visible) {
+        for (let i = 0; i < FISH.length; i++) {
+          const o = FISH[i], a = o.ph + T * o.w;
+          pos.set(o.cx + Math.cos(a) * o.r, o.y + Math.sin(T * 0.8 + i) * 0.25, o.cz + Math.sin(a) * o.r);
+          q.setFromAxisAngle(up, -a + (o.w > 0 ? Math.PI / 2 : -Math.PI / 2) + Math.PI + Math.sin(T * 5 + i) * 0.12); sc.setScalar(o.s); m4.compose(pos, q, sc); f.setMatrixAt(i, m4);
+        }
+        f.instanceMatrix.needsUpdate = true;
+      }
+      // vue sous-marine : brume ambrée, dégradé de profondeur (plus on descend, plus c'est sombre)
+      const under = cam.position.y < WY - 0.05 && !P.ly10 && !P.ship && cam.position.z > QZ + 0.6;
+      LY.under = under ? Math.min(1, (WY - cam.position.y) / 5 + 0.35) : 0;
+      if (under && scene.fog) { if (!wasUnder.v) fogKeep.copy(scene.fog.color); const d = LY.under; scene.fog.color.copy(fogKeep).lerp(fogUw, 0.7 + 0.3 * d); scene.fog.density = 0.028 + 0.02 * d; }
+      else if (wasUnder.v && scene.fog) scene.fog.color.copy(fogKeep);
+      wasUnder.v = under;
+    }
+
+    function update(dt, T) {
+      tNow = T; fondUpdate(dt, T);
+      const drv = getDrive();
+      for (const b of boats) {
+        b.m.root.visible = b.world === 'ly10' ? ly10.active : !ly10.active;
+        if (b !== drv && b.m.root.visible) { b.step(dt, null); }
+      }
+      stepParts(dt);
+      const lod = G.lod | 0;
+      if (ly10.active) {
+        lakeM.uniforms.uT.value = T; lakeM.uniforms.uK.value = [0.3, 0.6, 0.85, 1][lod];
+        steam.forEach((q, i) => { q.visible = i < (lod + 1) * 6; if (q.visible) { const k = ((T * 0.15 + q.userData.ph * 0.37) % 1); q.position.y = 0.6 + k * 4; q.material.opacity = 0.12; q.scale.setScalar(0.6 + k); q.lookAt(ctx.camera.position.x, q.position.y, ctx.camera.position.z); } });
+        for (const b of barques) { b.a += b.w * dt; const x = LAKE.x + Math.cos(b.a) * b.r, z = LAKE.z + Math.sin(b.a) * b.r; b.g.position.set(x, 0.55 + Math.sin(T * 1.4 + b.r) * 0.08, z); b.g.rotation.y = Math.atan2(-Math.sin(b.a) * b.w, Math.cos(b.a) * b.w); }
+        crabs.forEach((c, i) => {
+          c.g.visible = i < 3 + lod * 2; if (!c.g.visible) return;
+          c.a += c.w * dt; const x = LAKE.x + Math.cos(c.a) * c.r, z = LAKE.z + Math.sin(c.a) * c.r;
+          c.g.position.set(x, 0.02 + Math.abs(Math.sin(T * 10 + i)) * 0.03, z);
+          c.g.rotation.y = Math.atan2(-Math.sin(c.a) * c.w, Math.cos(c.a) * c.w); // face au sens de marche
+        });
+      }
+      souffle.classList.toggle('on', P.swim && (P.diving || P.breath < 0.99));
+      sb.style.width = Math.round(P.breath * 100) + '%';
+      souffle.classList.toggle('low', P.breath < 0.3);
+    }
+    function zMax() { return P.swim || P.yacht || (!P.ly10 && W.banc && Math.hypot(P.pos.x - W.banc.x, P.pos.z - W.banc.z) < W.banc.R + 4) ? 238 : 140; }
+
+    return { boats, yacht, SPECS, build, LAKE, BEACH, surface, ground, water, collide, pose, prompt, exitSpot, driveLabel, update, zMax, atBerth, beachH, splash, parts, get lake() { return lake; } };
+  };
+})();

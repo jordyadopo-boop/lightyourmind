@@ -1,0 +1,225 @@
+/* LY10 — Rues (étape 16 quater)
+   Trottoirs (bande de service), bordures manquantes, marquages (lignes d'arrêt, bandes podotactiles),
+   feux tricolores, mobilier urbain (corbeilles, potelets, bornes d'incendie, arceaux vélo, bacs),
+   arbres d'alignement sur grille. Placement déterministe (LCG propre, n'entame pas LY.rand),
+   refus de tout chevauchement (collisions, emprises, interactions, allées piétonnes),
+   géométrie fusionnée, détail réduit selon LY.gfx.lod. Palette chaude, jamais de bleu. */
+(function () {
+  'use strict';
+  const V3 = THREE.Vector3, PI = Math.PI;
+  const Y = 0.16, BAND = 1.1;                       // dessus du trottoir · largeur de la bande de service
+  const COL = {
+    band: 0x6e5240, curb: 0xa88e74, mark: 0xe9cf9e, tact: 0xc9a04a, grille: 0x2a1e18, iron: 0x2a1e18,
+    bark: 0x5a3a26, leaf: [0x4a5a22, 0x5a6626, 0x6a6a2a, 0x56602a], soil: 0x3a2618, conc: 0x9a8270,
+    bin: 0x3a2a20, binTop: 0x6a5040, hyd: 0xb8321e, hydCap: 0xd8a040, ochre: 0xc98a3a, wood: 0x7a4a2a,
+    red: 0xd8321e, amber: 0xffa020, green: 0x8ad040, dim: 0x2a1a14, flower: [0xe8a25a, 0xc94f2c, 0xffc86b]
+  };
+
+  LY.makeRues = function (ctx) {
+    const { scene, W } = ctx;
+    const XS = W.XS, ZS = W.ZS, RW = W.RW;
+    const blocks = [];
+    for (let ix = 0; ix < XS.length - 1; ix++) for (let iz = 0; iz < ZS.length - 1; iz++)
+      blocks.push({ ix, iz, x0: XS[ix] + RW, x1: XS[ix + 1] - RW, z0: ZS[iz] + RW, z1: ZS[iz + 1] - RW });
+    const blockAt = (ix, iz) => blocks.find(b => b.ix === ix && b.iz === iz);
+    const edges = (b) => [
+      { s: [b.x0, b.z0], a: [1, 0], n: [0, 1], L: b.x1 - b.x0, side: 'N' },
+      { s: [b.x0, b.z1], a: [1, 0], n: [0, -1], L: b.x1 - b.x0, side: 'S' },
+      { s: [b.x0, b.z0], a: [0, 1], n: [1, 0], L: b.z1 - b.z0, side: 'W' },
+      { s: [b.x1, b.z0], a: [0, 1], n: [-1, 0], L: b.z1 - b.z0, side: 'E' }];
+    const at = (e, u, v) => [e.s[0] + e.a[0] * u + e.n[0] * v, e.s[1] + e.a[1] * u + e.n[1] * v];
+
+    /* ---------- Zones à garder libres ---------- */
+    const lampPos = (W.lampPos || []).map(p => [p[0], p[1]]);
+    function blocked(x0, z0, x1, z1, m) {
+      for (const c of W.near((x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2 + 2)) {
+        if (!c.on || c.y1 <= 0.2 || c.tag === 'rues') continue;
+        if (x1 + m > c.x0 && x0 - m < c.x1 && z1 + m > c.z0 && z0 - m < c.z1) return true;
+      }
+      for (const f of W.footprints) if (x1 + m > f[0] && x0 - m < f[2] && z1 + m > f[1] && z0 - m < f[3]) return true;
+      for (const it of W.interactions) {
+        const dx = Object.getOwnPropertyDescriptor(it, 'x'), dz = Object.getOwnPropertyDescriptor(it, 'z');
+        if (!dx || !dz || !('value' in dx) || !('value' in dz)) continue;
+        const r = (it.r || 2) + 0.8, cx = Math.max(x0, Math.min(x1, dx.value)), cz = Math.max(z0, Math.min(z1, dz.value));
+        if (Math.hypot(cx - dx.value, cz - dz.value) < r) return true;
+      }
+      const g = W.garage; if (g && x1 > g.x0 - 1.5 && x0 < g.x1 + 1.5 && z1 > g.z1 - 1 && z0 < g.z1 + 9) return true;
+      const ra = W.roofAccess && W.roofAccess.ground; if (ra && Math.hypot((x0 + x1) / 2 - ra.x, (z0 + z1) / 2 - ra.z) < 2.2) return true;
+      return false;
+    }
+
+    /* ---------- Plan déterministe (selon le niveau de détail) ---------- */
+    function plan(lod) {
+      let seed = 16041; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const items = [], lights = [], tact = [], stops = [];
+      const clash = (x0, z0, x1, z1, m) => items.some(o => x1 + m > o.x0 && x0 - m < o.x1 && z1 + m > o.z0 && z0 - m < o.z1);
+      const nearLamp = (x, z, d) => lampPos.some(p => Math.hypot(p[0] - x, p[1] - z) < d);
+      function add(k, e, u, v, hu, hv, h, extra) {
+        const [x, z] = at(e, u, v);
+        const hx = Math.abs(e.a[0]) * hu + Math.abs(e.n[0]) * hv, hz = Math.abs(e.a[1]) * hu + Math.abs(e.n[1]) * hv;
+        const it = Object.assign({ k, x, z, x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz, y0: Y, y1: Y + h, v0: v - hv, v1: v + hv,
+          rot: Math.atan2(e.n[0], e.n[1]), e }, extra || {});
+        if (blocked(it.x0, it.z0, it.x1, it.z1, k === 'arbre' ? 0.35 : 0.3) || clash(it.x0, it.z0, it.x1, it.z1, 0.5)) return null;
+        if (k === 'arbre' && (nearLamp(x, z, 3.8) || items.some(o => o.k === 'arbre' && Math.hypot(o.x - x, o.z - z) < 6))) return null;
+        if (k !== 'arbre' && nearLamp(x, z, 0.9)) return null;
+        items.push(it); return it;
+      }
+      // Feux tricolores et marquages aux passages piétons (nord et ouest de chaque carrefour)
+      for (let i = 0; i < XS.length; i++) for (let j = 0; j < ZS.length; j++) {
+        const X = XS[i], Z = ZS[j];
+        const NW = blockAt(i - 1, j - 1), NE = blockAt(i, j - 1), SW = blockAt(i - 1, j);
+        if (NW || NE) stops.push([X - RW + 0.3, Z - RW - 2.3, X - 0.35, Z - RW - 1.95]);          // ligne d'arrêt, voie descendante
+        if (NW || SW) stops.push([X - RW - 2.3, Z + 0.35, X - RW - 1.95, Z + RW - 0.3]);          // ligne d'arrêt, voie vers l'est
+        if (NW) {
+          tact.push([NW.x1 - 0.6, NW.z1 - 1.6, NW.x1, NW.z1 - 0.65]); tact.push([NW.x1 - 1.6, NW.z1 - 0.6, NW.x1 - 0.65, NW.z1]);
+          const e = edges(NW)[3]; const f = add('feu', e, NW.z1 - NW.z0 - 2.1, 0.4, 0.14, 0.14, 3.4, { face: [1, 0] }); if (f) lights.push(f);
+        }
+        if (NE) {
+          tact.push([NE.x0, NE.z1 - 1.6, NE.x0 + 0.6, NE.z1 - 0.65]);
+          const e = edges(NE)[2]; const f = add('feu', e, NE.z1 - NE.z0 - 2.1, 0.4, 0.14, 0.14, 3.4, { face: [-1, 0] }); if (f) lights.push(f);
+        }
+        if (SW) {
+          tact.push([SW.x1 - 1.6, SW.z0, SW.x1 - 0.65, SW.z0 + 0.6]);
+          const e = edges(SW)[0]; const f = add('feu', e, SW.x1 - SW.x0 - 2.1, 0.4, 0.14, 0.14, 3.4, { face: [0, -1] }); if (f) lights.push(f);
+        }
+      }
+      // Pourtour des îlots : potelets aux angles, puis arbres, bacs, corbeilles, bornes, arceaux
+      const step = lod === 0 ? 6.5 : lod === 1 ? 5 : 4.2;
+      for (const b of blocks) for (const e of edges(b)) {
+        for (const u of [2.9, e.L - 2.9]) if (lod > 0 || u < 3) add('potelet', e, u, 0.32, 0.1, 0.1, 0.9);
+        for (let u = 4.5; u < e.L - 4.5; u += step) {
+          const r = rnd(), j = (rnd() - 0.5) * 0.8, uu = u + j;
+          if (r < 0.36) add('arbre', e, uu, 0.75, 0.6, 0.6, 3.2);
+          else if (r < 0.48) add('bac', e, uu, 0.62, 0.8, 0.33, 0.55);
+          else if (r < 0.64) add('corbeille', e, uu, 0.5, 0.26, 0.26, 0.95);
+          else if (r < 0.74) add('borne', e, uu, 0.42, 0.17, 0.17, 0.72);
+          else if (r < 0.86 && lod > 0) add('arceaux', e, uu, 0.65, 1.1, 0.35, 0.85);
+        }
+      }
+      return { items, lights, tact, stops, lod };
+    }
+
+    /* ---------- Construction (géométrie fusionnée) ---------- */
+    const M = (x, y, z, ry, sx, sy, sz) => new THREE.Matrix4().compose(new V3(x, y, z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry || 0, 0)), new V3(sx == null ? 1 : sx, sy == null ? (sx == null ? 1 : sx) : sy, sz == null ? (sx == null ? 1 : sx) : sz));
+    function build(P) {
+      const lod = P.lod, SEG = [6, 8, 10, 14][lod];
+      const B = new LY.Builder(), G = new LY.Builder();
+      const cyl = (r0, r1, h, seg) => new THREE.CylinderGeometry(r0, r1, h, seg || SEG, 1);
+      const rod = (a, b, r, col) => {
+        const A = new V3(...a), D = new V3(...b).sub(A), h = D.length();
+        const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), D.clone().normalize());
+        B.geom(cyl(r, r, h, Math.max(5, SEG - 2)), new THREE.Matrix4().compose(A.add(D.multiplyScalar(0.5)), q, new V3(1, 1, 1)), col);
+      };
+      const cnt = { trottoir: 0, bordure: 0, marquage: 0, podotactile: 0, feu: 0, potelet: 0, corbeille: 0, borne: 0, arceaux: 0, bac: 0, arbre: 0 };
+      // Bande de service le long des bordures (3 mm au-dessus du trottoir) + bordures est/ouest manquantes
+      for (const b of blocks) {
+        B.box(b.x0, Y, b.z0, b.x1, Y + 0.003, b.z0 + BAND, COL.band, {}); B.box(b.x0, Y, b.z1 - BAND, b.x1, Y + 0.003, b.z1, COL.band, {});
+        B.box(b.x0, Y, b.z0 + BAND, b.x0 + BAND, Y + 0.003, b.z1 - BAND, COL.band, {}); B.box(b.x1 - BAND, Y, b.z0 + BAND, b.x1, Y + 0.003, b.z1 - BAND, COL.band, {});
+        cnt.trottoir += 4;
+        B.box(b.x0 - 0.15, 0, b.z0, b.x0, 0.17, b.z1, COL.curb, {}); B.box(b.x1, 0, b.z0, b.x1 + 0.15, 0.17, b.z1, COL.curb, {});
+        cnt.bordure += 2;
+      }
+      for (const s of P.stops) { B.box(s[0], 0.01, s[1], s[2], 0.025, s[3], COL.mark, {}); cnt.marquage++; }
+      for (const t of P.tact) {
+        B.box(t[0], Y + 0.003, t[1], t[2], Y + 0.007, t[3], COL.tact, {}); cnt.podotactile++;
+        if (lod >= 2) for (let x = t[0] + 0.1; x < t[2] - 0.05; x += 0.15) for (let z = t[1] + 0.1; z < t[3] - 0.05; z += 0.15)
+          B.box(x - 0.025, Y + 0.007, z - 0.025, x + 0.025, Y + 0.011, z + 0.025, COL.tact, {});
+      }
+      for (const it of P.items) {
+        const { x, z, rot } = it; cnt[it.k]++;
+        if (it.k === 'potelet') {
+          B.geom(cyl(0.075, 0.09, 0.82), M(x, Y + 0.41, z), COL.iron);
+          B.geom(lod > 0 ? new THREE.SphereGeometry(0.08, SEG, 4, 0, PI * 2, 0, PI / 2) : cyl(0.05, 0.075, 0.06), M(x, Y + 0.82, z), COL.iron);
+          if (lod > 0) B.geom(cyl(0.092, 0.092, 0.05), M(x, Y + 0.64, z), COL.ochre);
+        } else if (it.k === 'corbeille') {
+          B.geom(cyl(0.035, 0.035, 0.95, 5), M(x - Math.cos(rot) * 0.22, Y + 0.475, z + Math.sin(rot) * 0.22), COL.iron);
+          B.geom(cyl(0.035, 0.035, 0.95, 5), M(x + Math.cos(rot) * 0.22, Y + 0.475, z - Math.sin(rot) * 0.22), COL.iron);
+          B.geom(cyl(0.2, 0.17, 0.62), M(x, Y + 0.55, z), COL.bin);
+          B.geom(cyl(0.215, 0.215, 0.05), M(x, Y + 0.86, z), COL.binTop);
+          if (lod > 1) B.geom(cyl(0.205, 0.205, 0.04), M(x, Y + 0.42, z), COL.ochre);
+        } else if (it.k === 'borne') {
+          B.geom(cyl(0.15, 0.16, 0.06), M(x, Y + 0.03, z), COL.hyd);
+          B.geom(cyl(0.11, 0.12, 0.5), M(x, Y + 0.31, z), COL.hyd);
+          B.geom(lod > 0 ? new THREE.SphereGeometry(0.12, SEG, 5, 0, PI * 2, 0, PI / 2) : cyl(0.06, 0.12, 0.1), M(x, Y + 0.56, z), COL.hyd);
+          B.geom(cyl(0.035, 0.035, 0.06, 6), M(x, Y + 0.7, z), COL.hydCap);
+          if (lod > 0) { const r = rot + PI / 2; for (const sgn of [-1, 1]) B.geom(cyl(0.05, 0.05, 0.1, 6), new THREE.Matrix4().compose(new V3(x + Math.sin(r) * 0.14 * sgn, Y + 0.42, z + Math.cos(r) * 0.14 * sgn), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r, PI / 2, 'YXZ')), new V3(1, 1, 1)), COL.hydCap); }
+        } else if (it.k === 'arceaux') {
+          const e = it.e, n = 3;
+          for (let i = 0; i < n; i++) {
+            const du = (i - (n - 1) / 2) * 0.8, p0 = [x + e.a[0] * du - e.n[0] * 0.3, z + e.a[1] * du - e.n[1] * 0.3], p1 = [x + e.a[0] * du + e.n[0] * 0.3, z + e.a[1] * du + e.n[1] * 0.3];
+            const top = Y + 0.82, k = 0.12;
+            rod([p0[0], Y, p0[1]], [p0[0], top - k, p0[1]], 0.025, COL.iron); rod([p1[0], Y, p1[1]], [p1[0], top - k, p1[1]], 0.025, COL.iron);
+            const m0 = [p0[0] + e.n[0] * k, top, p0[1] + e.n[1] * k], m1 = [p1[0] - e.n[0] * k, top, p1[1] - e.n[1] * k];
+            rod([p0[0], top - k, p0[1]], m0, 0.025, COL.iron); rod(m0, m1, 0.025, COL.iron); rod(m1, [p1[0], top - k, p1[1]], 0.025, COL.iron);
+          }
+        } else if (it.k === 'bac') {
+          const e = it.e, hu = 0.8, hv = 0.33, ax = Math.abs(e.a[0]) * hu + Math.abs(e.n[0]) * hv, az = Math.abs(e.a[1]) * hu + Math.abs(e.n[1]) * hv;
+          B.box(x - ax, Y, z - az, x + ax, Y + 0.5, z + az, COL.conc, {});
+          B.box(x - ax - 0.03, Y + 0.5, z - az - 0.03, x + ax + 0.03, Y + 0.55, z + az + 0.03, COL.wood, {});
+          B.box(x - ax + 0.05, Y + 0.5, z - az + 0.05, x + ax - 0.05, Y + 0.555, z + az - 0.05, COL.soil, {});
+          const nb = lod === 0 ? 1 : 3;
+          for (let i = 0; i < nb; i++) {
+            const du = nb === 1 ? 0 : (i - 1) * 0.5;
+            B.geom(new THREE.IcosahedronGeometry(1, lod > 1 ? 1 : 0), M(x + e.a[0] * du, Y + 0.78, z + e.a[1] * du, i, 0.3, 0.26, 0.26), COL.leaf[i % 4]);
+            if (lod > 1) B.geom(new THREE.IcosahedronGeometry(1, 0), M(x + e.a[0] * du + 0.08, Y + 0.98, z + e.a[1] * du, i, 0.07), COL.flower[i % 3]);
+          }
+        } else if (it.k === 'arbre') {
+          const h = 3.35 + ((x * 7 + z * 13) % 1 + 1) % 1 * 0.5;           // tronc dégagé : houppier au-dessus des auvents (3,15 m)
+          B.box(x - 0.6, Y + 0.003, z - 0.6, x + 0.6, Y + 0.006, z + 0.6, COL.grille, {});
+          if (lod > 0) for (let i = -2; i <= 2; i++) { B.box(x + i * 0.22 - 0.02, Y + 0.006, z - 0.55, x + i * 0.22 + 0.02, Y + 0.009, z + 0.55, COL.ochre, {}); }
+          B.geom(cyl(0.11, 0.16, h), M(x, Y + h / 2, z), COL.bark);
+          if (lod > 0) { rod([x, Y + h - 0.6, z], [x + 0.45, Y + h + 0.15, z + 0.2], 0.06, COL.bark); rod([x, Y + h - 0.5, z], [x - 0.35, Y + h + 0.2, z - 0.3], 0.06, COL.bark);
+            for (const s of [-1, 1]) rod([x + 0.35 * s, Y, z], [x + 0.35 * s, Y + 1.4, z], 0.018, COL.iron); }       // tuteurs
+          const c0 = Y + h + 0.15, nb = lod === 0 ? 1 : lod === 1 ? 3 : 5;
+          for (let i = 0; i < nb; i++) {
+            const a = i * 2.4 + x, rr = nb === 1 ? 0 : 0.55, sc = nb === 1 ? 1.25 : 0.85 + (i % 2) * 0.15;
+            B.geom(new THREE.IcosahedronGeometry(1, lod > 2 ? 1 : 0), M(x + Math.cos(a) * rr, c0 + sc * 0.8 + (i === 0 ? 0.35 : 0), z + Math.sin(a) * rr, a, sc, sc * 0.8, sc), COL.leaf[i % 4]);
+          }
+          it.c0 = c0; it.y1 = c0 + 2.4;
+        } else if (it.k === 'feu') {
+          const [fx, fz] = it.face, ry = Math.atan2(fx, fz);
+          B.geom(cyl(0.12, 0.14, 0.08), M(x, Y + 0.04, z), COL.iron);
+          B.geom(cyl(0.05, 0.06, 3.2), M(x, Y + 1.6, z), COL.iron);
+          const hx = x + fx * 0.12, hz = z + fz * 0.12;
+          B.geom(new THREE.BoxGeometry(0.3, 0.86, 0.2), M(hx, Y + 2.85, hz, ry), COL.iron);
+          const lens = [[COL.red, 3.12], [COL.amber, 2.85], [COL.green, 2.58]];
+          for (let k = 0; k < 3; k++) {
+            const ly = Y + lens[k][1], lx = hx + fx * 0.105, lz = hz + fz * 0.105;
+            const lit = k === 0 ? (x * 3 + z) % 2 < 1 : k === 2 ? (x * 3 + z) % 2 >= 1 : false;
+            (lit ? G : B).geom(new THREE.CylinderGeometry(0.075, 0.075, 0.02, SEG).rotateX(PI / 2), M(lx, ly, lz, ry), lit ? lens[k][0] : new THREE.Color(lens[k][0]).multiplyScalar(0.25));
+            if (lod > 0) B.geom(new THREE.BoxGeometry(0.2, 0.025, 0.12), M(hx + fx * 0.15, ly + 0.1, hz + fz * 0.15, ry), COL.iron);  // visières
+          }
+          if (lod > 0) { // boîtier piéton tourné vers le passage
+            const px = x - fz * 0.09, pz = z + fx * 0.09;
+            B.geom(new THREE.BoxGeometry(0.22, 0.4, 0.16), M(px, Y + 2.05, pz, ry + PI / 2), COL.iron);
+            G.geom(new THREE.BoxGeometry(0.12, 0.12, 0.01), M(px - fz * 0.081, Y + 2.12, pz + fx * 0.081, ry + PI / 2), COL.red);
+          }
+        }
+      }
+      return { B, G, cnt, tris: (B.p.length + G.p.length) / 9 };
+    }
+
+    /* ---------- Assemblage ---------- */
+    const lod = Math.max(0, Math.min(3, (LY.gfx && LY.gfx.lod) | 0));
+    const P = plan(lod), R = build(P);
+    const mesh = R.B.mesh(W.plainMat || new THREE.MeshPhongMaterial({ vertexColors: true }));
+    mesh.castShadow = lod > 0; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'rues';
+    const gmesh = R.G.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); gmesh.frustumCulled = false; gmesh.name = 'ruesFeux';
+    scene.add(mesh, gmesh);
+    const cols = [];
+    for (const it of P.items) {
+      const t = it.k === 'arbre' ? 0.16 : it.k === 'feu' ? 0.08 : null;
+      const b = t ? { x0: it.x - t, x1: it.x + t, y0: 0, y1: it.y1, z0: it.z - t, z1: it.z + t, on: true, tag: 'rues' }
+        : { x0: it.x0, x1: it.x1, y0: 0, y1: it.y1, z0: it.z0, z1: it.z1, on: true, tag: 'rues' };
+      cols.push(W.addCollider(b));
+    }
+    const S = {
+      lod, items: P.items.map(({ e, ...o }) => o), counts: Object.assign({}, R.cnt, { lampadaire: lampPos.length }), cols, mesh, gmesh, tris: R.tris,
+      blocks: blocks.map(b => [b.x0, b.z0, b.x1, b.z1]), tact: P.tact, stops: P.stops,
+      plan: (l) => { const p = plan(l), r = build(p); return { n: p.items.length, tris: r.tris, counts: r.cnt }; }
+    };
+    LY.rues = S;
+    return S;
+  };
+})();
