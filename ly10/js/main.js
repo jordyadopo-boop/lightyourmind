@@ -590,22 +590,22 @@
     mg.save(); mg.clearRect(0, 0, s, s);
     mg.beginPath(); mg.arc(h, h, h - 2, 0, Math.PI * 2); mg.clip();
     mg.fillStyle = '#2a1d16'; mg.fillRect(0, 0, s, s);
-    mg.translate(h, h); mg.rotate(cam.yaw - Math.PI); mg.scale(MZ, MZ);
+    mg.translate(h, h); mg.rotate(cam.yaw); mg.scale(MZ, MZ);
     mg.drawImage(MP.c, -MP.X(P.pos.x), -MP.Z(P.pos.z));
     const mark = (x, z, col, lbl) => {
       const mx = MP.X(x) - MP.X(P.pos.x), mz = MP.Z(z) - MP.Z(P.pos.z);
       mg.fillStyle = col; mg.beginPath(); mg.arc(mx, mz, 5, 0, Math.PI * 2); mg.fill();
-      mg.save(); mg.translate(mx, mz); mg.rotate(-(cam.yaw - Math.PI)); mg.fillStyle = '#1a0f0a'; mg.font = 'bold 8px Jost, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText(lbl, 0, 0.5); mg.restore();
+      mg.save(); mg.translate(mx, mz); mg.rotate(-(cam.yaw)); mg.fillStyle = '#1a0f0a'; mg.font = 'bold 8px Jost, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText(lbl, 0, 0.5); mg.restore();
     };
     const R0 = h / MZ - 9;
     for (const k of (P.ly10 ? [] : mis.marks().concat(avia.marks())).concat(actes.marks(), sec.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks())) { // objectifs : collés au bord si hors de la carte
       let mx = MP.X(k.x) - MP.X(P.pos.x), mz = MP.Z(k.z) - MP.Z(P.pos.z); const d = Math.hypot(mx, mz);
       if (k.edge && d > R0) { mx *= R0 / d; mz *= R0 / d; }
       mg.fillStyle = k.col; mg.strokeStyle = '#1a0f0a'; mg.lineWidth = 2; mg.beginPath(); mg.arc(mx, mz, k.lbl ? 7 : 4.5, 0, Math.PI * 2); mg.fill(); mg.stroke();
-      if (k.lbl) { mg.save(); mg.translate(mx, mz); mg.rotate(-(cam.yaw - Math.PI)); mg.fillStyle = '#1a0f0a'; mg.font = 'bold 10px Jost, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText(k.lbl, 0, 0.5); mg.restore(); }
+      if (k.lbl) { mg.save(); mg.translate(mx, mz); mg.rotate(-(cam.yaw)); mg.fillStyle = '#1a0f0a'; mg.font = 'bold 10px Jost, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText(k.lbl, 0, 0.5); mg.restore(); }
     }
     // livraison en cours (rue) : repère sur la carte
-    const wp = !P.ship && !P.ly10 && rue.waypoint; if (wp) { const k = { x: wp.x, z: wp.z }; let mx = MP.X(k.x) - MP.X(P.pos.x), mz = MP.Z(k.z) - MP.Z(P.pos.z); const d = Math.hypot(mx, mz); if (d > R0) { mx *= R0 / d; mz *= R0 / d; } mg.fillStyle = '#ffc86b'; mg.strokeStyle = '#1a0f0a'; mg.lineWidth = 2; mg.beginPath(); mg.arc(mx, mz, 7, 0, Math.PI * 2); mg.fill(); mg.stroke(); mg.save(); mg.translate(mx, mz); mg.rotate(-(cam.yaw - Math.PI)); mg.fillStyle = '#1a0f0a'; mg.font = 'bold 10px Jost, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText('▣', 0, 0.5); mg.restore(); }
+    const wp = !P.ship && !P.ly10 && rue.waypoint; if (wp) { const k = { x: wp.x, z: wp.z }; let mx = MP.X(k.x) - MP.X(P.pos.x), mz = MP.Z(k.z) - MP.Z(P.pos.z); const d = Math.hypot(mx, mz); if (d > R0) { mx *= R0 / d; mz *= R0 / d; } mg.fillStyle = '#ffc86b'; mg.strokeStyle = '#1a0f0a'; mg.lineWidth = 2; mg.beginPath(); mg.arc(mx, mz, 7, 0, Math.PI * 2); mg.fill(); mg.stroke(); mg.save(); mg.translate(mx, mz); mg.rotate(-(cam.yaw)); mg.fillStyle = '#1a0f0a'; mg.font = 'bold 10px Jost, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText('▣', 0, 0.5); mg.restore(); }
     if (!P.ship && !P.ly10) mark(W.apt.doorX, W.apt.z1 + 0.3, '#ffc86b', 'M'); mark((W.garage.x0 + W.garage.x1) / 2, W.garage.z1, '#ff9a3c', 'G'); mark(W.bar.doorX, W.bar.z1 + 0.3, '#ff4fd8', '♪');
     if (!P.ship && !P.ly10) for (const R of W.rooms) { if (R.id === 'shop') mark(R.doorX, R.z1 + 0.3, '#ff9a3c', 'A'); if (R.id === 'hotel') mark(R.doorX, R.z1 + 0.3, '#e8a25a', 'H'); }
     for (const k of prog.marks()) mark(k.x, k.z, k.col, k.lbl);
@@ -615,7 +615,7 @@
     mg.restore();
     // flèche d'itinéraire : pointe vers l'objectif en cours (mission, sinon livraison), sur l'anneau de la carte
     { const a = mis.active, st = a && a.m.steps[a.i]; const T0 = !P.ship && !P.ly10 && ((a && a.target) || (st && st.pts && st.pts[a.ring + 1]) || rue.waypoint);
-      if (T0) { const ddx = MP.X(T0.x) - MP.X(P.pos.x), ddz = MP.Z(T0.z) - MP.Z(P.pos.z), rr = cam.yaw - Math.PI, c = Math.cos(rr), sn = Math.sin(rr);
+      if (T0) { const ddx = MP.X(T0.x) - MP.X(P.pos.x), ddz = MP.Z(T0.z) - MP.Z(P.pos.z), rr = cam.yaw, c = Math.cos(rr), sn = Math.sin(rr);
         const sx = ddx * c - ddz * sn, sy = ddx * sn + ddz * c;
         if (Math.hypot(sx, sy) * MZ > h - 16) { mg.save(); mg.translate(h, h); mg.rotate(Math.atan2(sy, sx) + Math.PI / 2); mg.fillStyle = '#ffc86b'; mg.strokeStyle = '#1a0f0a'; mg.lineWidth = 1.5; mg.beginPath(); mg.moveTo(0, -(h - 3)); mg.lineTo(8, -(h - 17)); mg.lineTo(-8, -(h - 17)); mg.closePath(); mg.fill(); mg.stroke(); mg.restore(); } } }
     // joueur (toujours au centre, flèche orientée)

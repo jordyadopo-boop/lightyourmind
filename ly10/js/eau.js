@@ -406,20 +406,37 @@
       const r = h.root;
       if (P.swim) {
         r.rotation.order = 'YXZ';
-        const pitch = P.diving ? 1.45 : 1.32;
-        r.rotation.x += (pitch - r.rotation.x) * (1 - Math.exp(-6 * dt));
-        r.position.x -= Math.sin(r.rotation.y) * 0.85; r.position.z -= Math.cos(r.rotation.y) * 0.85; // le corps couché est centré sur la position
+        const mv = Math.min(1, (P.speed || 0) / 2.5); // 0 = sur place, 1 = en nage
+        const pitch = P.diving ? 1.5 : 0.25 + mv * 1.2; // debout (piétinement) à l'arrêt, couché en nage
+        r.rotation.x += (pitch - r.rotation.x) * (1 - Math.exp(-5 * dt));
+        const lay = Math.sin(Math.min(r.rotation.x, 1.5)); // corps couché → centré sur la position
+        r.position.x -= Math.sin(r.rotation.y) * 0.85 * lay; r.position.z -= Math.cos(r.rotation.y) * 0.85 * lay;
+        r.position.y += Math.sin(T * 1.6) * 0.03 * (1 - mv * 0.5) - 0.12 * mv; // houle légère, corps un peu immergé
         if (!h.gltf && h.armL) {
-          const run = P.speed > 4, f = T * (run ? 7 : 4.5);
-          if (run) { // crawl
-            h.armL.s.rotation.x = -Math.PI + Math.sin(f) * 1.6; h.armR.s.rotation.x = -Math.PI - Math.sin(f) * 1.6;
-            h.armL.s.rotation.z = -0.2; h.armR.s.rotation.z = 0.2; h.armL.e.rotation.x = h.armR.e.rotation.x = -0.2;
-          } else { // brasse
-            const b = (Math.sin(f) + 1) / 2;
-            for (const [A, sx] of [[h.armL, -1], [h.armR, 1]]) { A.s.rotation.x = -2.6 + b * 0.9; A.s.rotation.z = sx * (0.2 + b * 1.1); A.e.rotation.x = -0.9 * (1 - b); }
-            for (const [L, sx] of [[h.legL, -1], [h.legR, 1]]) { L.t.rotation.x = -0.6 * (1 - b); L.t.rotation.z = sx * 0.35 * (1 - b); L.k.rotation.x = 1.4 * (1 - b); }
+          const run = P.speed > 4, f = T * (run ? 6 : 3.2);
+          if (mv < 0.15) { // surplace : battements de jambes et de bras sous l'eau
+            const w = Math.sin(T * 3.2);
+            h.armL.s.rotation.x = -0.5; h.armR.s.rotation.x = -0.5; h.armL.s.rotation.z = -0.9 + w * 0.35; h.armR.s.rotation.z = 0.9 - w * 0.35;
+            h.armL.e.rotation.x = h.armR.e.rotation.x = -0.6;
+            h.legL.t.rotation.x = -0.7 + w * 0.5; h.legR.t.rotation.x = -0.7 - w * 0.5; h.legL.k.rotation.x = h.legR.k.rotation.x = 1.0;
+            h.head.rotation.x = 0;
+          } else if (run) { // crawl : bras alternés (traction sous l'eau, retour aérien), battement de jambes, tête qui tourne pour respirer
+            const aL = f, aR = f + Math.PI;
+            for (const [A, a, sx] of [[h.armL, aL, -1], [h.armR, aR, 1]]) {
+              A.s.rotation.x = -Math.PI + Math.sin(a) * 1.5 - 0.3; A.s.rotation.z = sx * (0.15 + 0.25 * Math.max(0, Math.cos(a)));
+              A.e.rotation.x = -0.15 - 0.9 * Math.max(0, Math.cos(a)); // coude fléchi pendant le retour
+            }
+            const k = T * 14;
+            h.legL.t.rotation.x = Math.sin(k) * 0.35; h.legR.t.rotation.x = -Math.sin(k) * 0.35; h.legL.k.rotation.x = h.legR.k.rotation.x = 0.25;
+            h.head.rotation.x = -0.35; h.head.rotation.y = Math.sin(f * 0.5) * 0.9 * Math.max(0, Math.sin(f * 0.5 + 0.6)); // respiration latérale
+          } else { // brasse : traction, ramené, glisse
+            const ph = (T * 0.9) % 1, b = ph < 0.35 ? ph / 0.35 : ph < 0.6 ? 1 - (ph - 0.35) / 0.25 : 0; // 0 = glisse, 1 = bras écartés
+            for (const [A, sx] of [[h.armL, -1], [h.armR, 1]]) { A.s.rotation.x = -2.9 + b * 0.6; A.s.rotation.z = sx * (0.1 + b * 1.1); A.e.rotation.x = -0.1 - b * 0.8; }
+            const kk = ph > 0.2 && ph < 0.6 ? Math.sin((ph - 0.2) / 0.4 * Math.PI) : 0; // coup de jambes après la traction
+            for (const [L, sx] of [[h.legL, -1], [h.legR, 1]]) { L.t.rotation.x = -0.1 - 0.6 * kk; L.t.rotation.z = sx * (0.1 + 0.35 * kk); L.k.rotation.x = 0.2 + 1.3 * kk; }
+            h.head.rotation.x = -0.6 + 0.5 * b; // la tête sort de l'eau pendant la traction
           }
-          h.head.rotation.x = -0.9;
+          if (mv >= 0.15 && !run) h.head.rotation.y = 0;
         }
       } else if (P.lounge) {
         r.rotation.order = 'YXZ'; r.rotation.y = P.lounge.yaw; r.rotation.x = -1.3;
