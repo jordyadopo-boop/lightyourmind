@@ -398,7 +398,14 @@
       P.diving = under;
       if (under) { P.breath = Math.max(0, P.breath - dt / 6); if (P.breath <= 0 && !P.gasp) { P.gasp = true; toast('Plus de souffle ! Tu remontes respirer.', 2); } }
       else { P.breath = Math.min(1, P.breath + dt / 2.5); if (P.gasp && P.breath > 0.5) P.gasp = false; }
-      if (P.speed > 0.5 && !under && Math.random() < dt * (2 + (G.lod | 0) * 2)) emit(P.pos.x, s + 0.02, P.pos.z, -P.vel.x * 0.2, 0, -P.vel.y * 0.2, 0.25, 1, true);
+      if (P.speed > 0.5 && !under && Math.random() < dt * (3 + (G.lod | 0) * 2)) { // sillage en V derrière le nageur (et non un disque autour de la taille)
+        const hy = hero.root.rotation.y, fx = -Math.sin(hy), fz = -Math.cos(hy), sd = Math.random() < 0.5 ? -1 : 1;
+        emit(P.pos.x - fx * 0.9 - fz * sd * 0.35, s + 0.02, P.pos.z - fz * 0.9 + fx * sd * 0.35, -fz * sd * 0.35, 0, fx * sd * 0.35, 0.18, 1.4, true);
+      }
+      if (P.speed > 1.6 && !under && Math.random() < dt * 4) { // éclaboussure de la main qui entre dans l'eau
+        const hy = hero.root.rotation.y, fx = -Math.sin(hy), fz = -Math.cos(hy), sd = Math.random() < 0.5 ? -1 : 1;
+        splash(P.pos.x + fx * 0.8 - fz * sd * 0.3, s, P.pos.z + fz * 0.8 + fx * sd * 0.3, 0.25);
+      }
     }
 
     /* ---------- Pose du héros : nage (face à la direction de nage), transat ---------- */
