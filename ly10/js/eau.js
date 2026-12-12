@@ -422,7 +422,8 @@
         if (h.gltf) { // modèle 3D : le clip « repos » sert de base, les os sont ajoutés par-dessus (axes mesurés : bras Y = avant/arrière, cuisse X = arrière)
           const G = h.gltf, B = G.sw || (G.sw = {}), bn = G.body.skeleton.bones, AX = G.swA || (G.swA = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) }), Q = G.swQ || (G.swQ = new THREE.Quaternion());
           const rot = (n, ax, a) => { const b = B[n] || (B[n] = bn.find((x) => x.name === n)); if (b) b.quaternion.premultiply(Q.setFromAxisAngle(AX[ax], a)); };
-          const run = P.speed > 4, f = T * (run ? 6 : 3.2);
+          const HS = 1, HU = -1; // sens de la rotation de tête / du relevé de menton (mesurés : face = +Z local, X positif = menton vers le torse ; mollet X positif = talon vers l’arrière, OK)
+          const run = P.speed > 1.8, f = T * (run ? 6 : 3.2);
           if (mv < 0.15) { // surplace
             const w = Math.sin(T * 3.2);
             rot('upperarm_l', 'y', -0.5 + w * 0.3); rot('upperarm_r', 'y', -0.5 - w * 0.3);
@@ -430,13 +431,18 @@
           } else if (run) { // crawl
             for (const [n, a] of [['l', f], ['r', f + Math.PI]]) rot('upperarm_' + n, 'y', -1.7 + Math.sin(a) * 1.4);
             const k = Math.sin(T * 14) * 0.3; rot('thigh_l', 'x', 0.15 + k); rot('thigh_r', 'x', 0.15 - k);
+            // respiration : tous les 4 coups de bras, la tête pivote sur le côté (neck_01/Head : Y local = rotation, X local = relever le menton)
+            const bp = (f / (Math.PI * 4)) % 1, bt = bp > 0.6 ? Math.sin((bp - 0.6) / 0.4 * Math.PI) : 0, bs = bt * bt * (3 - 2 * bt);
+            rot('neck_01', 'y', HS * 0.55 * bs); rot('Head', 'y', HS * 0.6 * bs); rot('neck_01', 'x', HU * 0.2 * bs); rot('Head', 'x', HU * 0.25 * bs);
           } else { // brasse
             const ph = (T * 0.9) % 1, b = ph < 0.35 ? ph / 0.35 : ph < 0.6 ? 1 - (ph - 0.35) / 0.25 : 0, kk = ph > 0.2 && ph < 0.6 ? Math.sin((ph - 0.2) / 0.4 * Math.PI) : 0;
             for (const n of ['l', 'r']) { rot('upperarm_' + n, 'y', -3.0 + b * 1.3); rot('thigh_' + n, 'x', 0.1 - 0.7 * kk); rot('calf_' + n, 'x', 1.1 * kk); }
+            const hh = ph > 0.3 && ph < 0.75 ? Math.sin((ph - 0.3) / 0.45 * Math.PI) : 0; // la tête sort de l'eau à la poussée
+            rot('neck_01', 'x', HU * 0.45 * hh); rot('Head', 'x', HU * 0.5 * hh);
           }
         }
         if (!h.gltf && h.armL) {
-          const run = P.speed > 4, f = T * (run ? 6 : 3.2);
+          const run = P.speed > 1.8, f = T * (run ? 6 : 3.2);
           if (mv < 0.15) { // surplace : battements de jambes et de bras sous l'eau
             const w = Math.sin(T * 3.2);
             h.armL.s.rotation.x = -0.5; h.armR.s.rotation.x = -0.5; h.armL.s.rotation.z = -0.9 + w * 0.35; h.armR.s.rotation.z = 0.9 - w * 0.35;
