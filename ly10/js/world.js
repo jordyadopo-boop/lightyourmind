@@ -1136,6 +1136,13 @@
         }
       return b;
     };
+    W.removeCollider = function (b) {
+      b.on = false; const i = W.colliders.indexOf(b); if (i >= 0) W.colliders.splice(i, 1);
+      for (let gx = Math.floor(b.x0 / CS); gx <= Math.floor(b.x1 / CS); gx++)
+        for (let gz = Math.floor(b.z0 / CS); gz <= Math.floor(b.z1 / CS); gz++) {
+          const a = W.grid.get(gx * 1000 + gz); if (!a) continue; const j = a.indexOf(b); if (j >= 0) a.splice(j, 1);
+        }
+    };
     W.roomAt = function (x, z) { return W.rooms.find((R) => x > R.x0 && x < R.x1 && z > R.z0 && z < R.z1) || null; };
     W.zoneName = function (x, z) {
       if (z > 44) return x > 55 ? 'Solène · Docks' : 'Solène · Le Port';

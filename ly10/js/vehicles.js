@@ -890,7 +890,7 @@
       this.boosting = boosting;
       // roue arrière (motos à roues) : touche dédiée, ou boost à basse vitesse
       this.wheelOn = s.kind === 'bike' && !s.hover && this.ground && thr > 0.3 && vf > 2 && (!!inp.wheelie || (boosting && vf < s.maxSpeed * 0.55));
-      const vmax = s.maxSpeed * (boosting ? s.boost : 1);
+      const vmax = s.maxSpeed * (boosting ? s.boost : 1) * (LY.region ? LY.region.speedMul(this.pos.x, this.pos.z) : 1);
       if (this.ground) {
         if (thr > 0.05) {
           if (vf < -0.5) vf += s.brake * thr * h;
@@ -1099,7 +1099,8 @@
         return set;
       },
       groundAt(x, z, ymax, near) {
-        let g = z < W.quayZ + 0.6 ? 0.01 : -50;
+        const RG = LY.region;
+        let g = RG && RG.on && !RG.inOld(x, z) ? Math.max(RG.h(x, z), -50) : z < W.quayZ + 0.6 ? 0.01 : -50;
         for (const b of near) {
           if (!b.on || b.veh || b.y1 > ymax) continue;
           if (x > b.x0 - 0.1 && x < b.x1 + 0.1 && z > b.z0 - 0.1 && z < b.z1 + 0.1 && b.y1 > g) g = b.y1;

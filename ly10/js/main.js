@@ -34,6 +34,7 @@
 
   const W = LY.buildWorld(scene);
   const VS = LY.makeVehicles(scene, W);
+  const REG = LY.makeRegion(scene, W); REG.init(); LY.region = REG; // monde 100 km par chunks (région.js)
   ['citadine', 'sportive', 'moto'].forEach((id, i) => { const sp = W.garage.spots[i]; VS.add(id, sp.x, 0.16, sp.z, sp.yaw); });
   let drive = null;
   const garageCars = VS.list.slice();
@@ -619,7 +620,7 @@
       ['Boutique', 'A', '#ff9a3c', () => { const R = W.rooms.find((r) => r.id === 'shop'); return [R.doorX, R.z1 + 0.5]; }],
       ['Fête foraine', 'F', '#ffd27a', () => [-270, 18]], ['Karting', 'K', '#ffd27a', () => [-425, -10]], ['Aiguille', '▲', '#ffd27a', () => [-168, 18]],
       ['Aviation', '✈', '#ffb347', () => [-238, -21]], ['Docks', '⚓', '#ffb347', () => [112, 50]]];
-    const zoneAt = (x, z) => { let b = null, ba = 1e12; for (const q of ZONES) if (x >= q[1] && x <= q[3] && z >= q[2] && z <= q[4]) { const a = (q[3] - q[1]) * (q[4] - q[2]); if (a < ba) { ba = a; b = q; } } return b ? b[0] : 'Solène'; };
+    const zoneAt = (x, z) => { const rn = REG.active && !REG.inOld(x, z) && REG.zoneName(x, z); if (rn) return rn; let b = null, ba = 1e12; for (const q of ZONES) if (x >= q[1] && x <= q[3] && z >= q[2] && z <= q[4]) { const a = (q[3] - q[1]) * (q[4] - q[2]); if (a < ba) { ba = a; b = q; } } return b ? b[0] : 'Solène'; };
     const css = document.createElement('style');
     css.textContent = '#bigmap{position:fixed;inset:0;z-index:60;background:#1a0c05;display:none;touch-action:none}#bigmap.on{display:block}#bigmap canvas{position:absolute;inset:0;width:100%;height:100%}'
       + '#bmTop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 8px;background:linear-gradient(#1a0c05ee,#1a0c0500);color:#fff3dd;font:600 16px Jost,sans-serif;pointer-events:none}'
@@ -628,26 +629,29 @@
       + '#bmCard.on{display:flex}#bmCard button.go{background:#ff9a3c;color:#1a0c05;border-color:#ff9a3c}#bmLeg{position:absolute;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);color:#e8a25a;font:600 12px Jost,sans-serif;line-height:1.5;pointer-events:none;text-shadow:0 1px 3px #000}';
     document.head.appendChild(css);
     const root = document.createElement('div'); root.id = 'bigmap';
-    root.innerHTML = '<canvas></canvas><div id="bmTop"><b>CARTE DE SOLÈNE</b><button id="bmMe">Moi</button><button id="bmX">✕</button></div><div id="bmLeg">★ mission · ! objectif · lettres = lieux<br>Touche la carte pour choisir où partir</div><div id="bmCard"><span id="bmTxt"></span><button class="go" id="bmGo">Partir ici</button><button id="bmNo">Annuler</button></div>';
+    root.innerHTML = '<canvas></canvas><div id="bmTop"><b>CARTE DU MONDE</b><button id="bmW">Monde</button><button id="bmMe">Moi</button><button id="bmX">✕</button></div><div id="bmLeg">★ mission · ! objectif · lettres = lieux<br>Touche la carte pour choisir où partir</div><div id="bmCard"><span id="bmTxt"></span><button class="go" id="bmGo">Partir ici</button><button id="bmNo">Annuler</button></div>';
     document.body.appendChild(root);
     const cv = root.querySelector('canvas'), g = cv.getContext('2d');
     let cx = 0, cz = 0, sc = 2.2, pin = null, rt = null, open = false, wasPaused = false, dpr = 1;
     const MP = () => avia.map() || MAP;
-    const scMin = () => Math.max(0.5, innerWidth / 700);
+    const scMin = () => REG.active ? Math.max(0.0035, innerWidth / 205000) : Math.max(0.5, innerWidth / 700);
     const toS = (x, z) => [cv.width / 2 + (x - cx) * sc * dpr, cv.height / 2 + (z - cz) * sc * dpr];
     const toW = (sx, sy) => [cx + (sx * dpr - cv.width / 2) / (sc * dpr), cz + (sy * dpr - cv.height / 2) / (sc * dpr)];
     function free(x, z) {
+      if (REG.active && !REG.inOld(x, z)) return REG.free(x, z);
       const b = W.bounds; if (x < b.x0 + 3 || x > b.x1 - 3 || z < b.z0 + 3 || z > W.quayZ - 1.5) return false;
       for (const c of W.colliders) if (c.on !== false && c.y0 < 2 && c.y1 > 0.3 && x > c.x0 - 1.1 && x < c.x1 + 1.1 && z > c.z0 - 1.1 && z < c.z1 + 1.1) return false;
       return true;
     }
-    function snap(x, z) { for (let r = 0; r <= 40; r += 1.5) for (let k = 0; k < (r ? 12 : 1); k++) { const a = k / 12 * 6.283, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (free(px, pz)) return [px, pz]; } return null; }
+    function snap(x, z) { if (REG.active && !REG.inOld(x, z)) { const q = REG.snap(x, z); return q ? [q.x, q.z] : null; } for (let r = 0; r <= 40; r += 1.5) for (let k = 0; k < (r ? 12 : 1); k++) { const a = k / 12 * 6.283, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (free(px, pz)) return [px, pz]; } return null; }
     function draw() {
       if (!open) return; const m = MP(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#1a0c05'; g.fillRect(0, 0, cv.width, cv.height);
-      const k = sc * dpr / 2; g.imageSmoothingEnabled = true; g.drawImage(m.c, cv.width / 2 - m.X(cx) * k, cv.height / 2 - m.Z(cz) * k, m.c.width * k, m.c.height * k);
+      const reg = REG.active && !avia.map(), near = !reg || sc > 0.12;
+      if (reg) { g.setTransform(dpr, 0, 0, dpr, 0, 0); REG.drawMap(g, cx, cz, sc, cv.width / dpr, cv.height / dpr, dpr); g.setTransform(1, 0, 0, 1, 0, 0); }
+      const k = sc * dpr / 2; g.imageSmoothingEnabled = true; if (near) g.drawImage(m.c, cv.width / 2 - m.X(cx) * k, cv.height / 2 - m.Z(cz) * k, m.c.width * k, m.c.height * k);
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
       const fs = (n) => Math.round(n * dpr);
-      for (const q of ZONES) { // noms des zones : plus ils sont grands, plus ils restent visibles de loin
+      if (near) for (const q of ZONES) { // noms des zones : plus ils sont grands, plus ils restent visibles de loin
         const area = (q[3] - q[1]) * (q[4] - q[2]); const vis = q[5] === 3 ? sc < 3.2 : q[5] === 2 ? true : sc > 1.6; if (!vis) continue;
         const [sx, sy] = toS((q[1] + q[3]) / 2, (q[2] + q[4]) / 2); const big = q[5] >= 2;
         g.font = `700 ${fs(big ? 15 : 12)}px Jost, sans-serif`; g.lineWidth = fs(3.5); g.strokeStyle = 'rgba(26,12,5,.85)'; g.fillStyle = big ? '#ffd9a0' : '#fff3dd';
@@ -655,11 +659,11 @@
       }
       const dot = (x, z, col, lbl, r) => { const [sx, sy] = toS(x, z); g.fillStyle = col; g.strokeStyle = '#1a0c05'; g.lineWidth = fs(2); g.beginPath(); g.arc(sx, sy, fs(r), 0, 6.283); g.fill(); g.stroke(); if (lbl) { g.fillStyle = '#1a0c05'; g.font = `800 ${fs(r * 1.1)}px Jost, sans-serif`; g.fillText(lbl, sx, sy + fs(0.5)); } };
       const lab = (x, z, t) => { const [sx, sy] = toS(x, z); g.font = `600 ${fs(11)}px Jost, sans-serif`; g.lineWidth = fs(3); g.strokeStyle = 'rgba(26,12,5,.9)'; g.fillStyle = '#fff3dd'; g.strokeText(t, sx, sy + fs(17)); g.fillText(t, sx, sy + fs(17)); };
-      for (const p of PLACES) { const [x, z] = p[3](); dot(x, z, p[2], p[1], 9); if (sc > 1.3) lab(x, z, p[0]); }
-      for (const mk of mis.marks().concat(avia.marks(), actes.marks(), sec.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks(), prog.marks())) if (mk.x > -1e5 && mk.x < 1e5) dot(mk.x, mk.z, mk.col, mk.lbl || '', mk.lbl ? 10 : 6);
+      if (near) for (const p of PLACES) { const [x, z] = p[3](); dot(x, z, p[2], p[1], 9); if (sc > 1.3) lab(x, z, p[0]); }
+      if (near) for (const mk of mis.marks().concat(avia.marks(), actes.marks(), sec.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks(), prog.marks())) if (mk.x > -1e5 && mk.x < 1e5) dot(mk.x, mk.z, mk.col, mk.lbl || '', mk.lbl ? 10 : 6);
       for (const mk of mis.marks()) if (mk.lbl === '★' && sc > 1.3) lab(mk.x, mk.z, 'Mission');
       if (rt) { g.lineJoin = 'round'; g.lineCap = 'round'; for (const [w, c] of [[8, '#1a0c05'], [5, '#ffc86b']]) { g.lineWidth = fs(w * Math.max(0.8, Math.min(1.6, sc / 2.2))); g.strokeStyle = c; g.beginPath(); rt.path.forEach((q, i) => { const [sx, sy] = toS(q[0], q[1]); i ? g.lineTo(sx, sy) : g.moveTo(sx, sy); }); g.stroke(); } }
-      if (sc > 1.5) { g.font = `600 ${fs(10)}px Jost, sans-serif`; g.lineWidth = fs(3); g.strokeStyle = 'rgba(26,12,5,.9)'; g.fillStyle = '#e8a25a';
+      if (near && sc > 1.5) { g.font = `600 ${fs(10)}px Jost, sans-serif`; g.lineWidth = fs(3); g.strokeStyle = 'rgba(26,12,5,.9)'; g.fillStyle = '#e8a25a';
         for (const x of W.XS) { const [sx, sy] = toS(x, W.ZS[1] + 22); g.save(); g.translate(sx, sy); g.rotate(-Math.PI / 2); g.strokeText(SN_X[x], 0, 0); g.fillText(SN_X[x], 0, 0); g.restore(); }
         for (const z of W.ZS) { const [sx, sy] = toS(-112 + (W.ZS.indexOf(z) % 2) * 112, z - 3.2); g.strokeText(SN_Z[z], sx, sy); g.fillText(SN_Z[z], sx, sy); } }
       const wp = rue.waypoint; if (wp) dot(wp.x, wp.z, '#ffc86b', '▣', 10);
@@ -678,19 +682,19 @@
       if (pts.size === 2) { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); sc = Math.max(scMin() * 0.8, Math.min(8, s0 * dist() / d0)); return; }
       const dx = e.clientX - p.x, dy = e.clientY - p.y; moved += Math.abs(dx) + Math.abs(dy); cx -= dx / sc; cz -= dy / sc; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
     cv.addEventListener('pointerup', (e) => { const had = pts.size === 1; pts.delete(e.pointerId);
-      if (had && moved < 10 && performance.now() - t0 < 500) { const [x, z] = toW(e.clientX, e.clientY); const s = snap(x, z); pin = s ? { x: s[0], z: s[1] } : { x, z, bad: true }; rt = s ? route([P.pos.x, P.pos.z], s) : null;
-        $('bmTxt').textContent = (pin.bad ? '🌊 ' : '📍 ') + zoneAt(x, z) + (pin.bad ? ' — point inaccessible' : ' · ' + (rt.len >= 1000 ? (rt.len / 1000).toFixed(1) + ' km' : Math.round(rt.len) + ' m') + ' · ' + Math.max(1, Math.ceil(rt.len / 11 / 60)) + ' min en voiture'); $('bmGo').style.display = pin.bad ? 'none' : ''; $('bmCard').classList.add('on'); } });
+      if (had && moved < 10 && performance.now() - t0 < 500) { const [x, z] = toW(e.clientX, e.clientY); const s = snap(x, z); pin = s ? { x: s[0], z: s[1] } : { x, z, bad: true }; rt = s ? (REG.active && !(REG.inOld(P.pos.x, P.pos.z) && REG.inOld(s[0], s[1])) ? ((r) => { r.path = r.path.map((q) => Array.isArray(q) ? q : [q.x, q.z]); return r; })(REG.route({ x: P.pos.x, z: P.pos.z }, { x: s[0], z: s[1] }, route)) : route([P.pos.x, P.pos.z], s)) : null;
+        $('bmTxt').textContent = (pin.bad ? '🌊 ' : '📍 ') + zoneAt(x, z) + (pin.bad ? ' — point inaccessible' : ' · ' + (rt.len >= 1000 ? (rt.len / 1000).toFixed(1) + ' km' : Math.round(rt.len) + ' m') + ' · ' + Math.max(1, Math.ceil((rt.time || rt.len / 11) / 60)) + ' min en voiture'); $('bmGo').style.display = pin.bad ? 'none' : ''; $('bmCard').classList.add('on'); } });
     cv.addEventListener('pointercancel', (e) => pts.delete(e.pointerId));
     cv.addEventListener('wheel', (e) => { e.preventDefault(); sc = Math.max(scMin() * 0.8, Math.min(8, sc * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); }, { passive: false });
-    $('bmX').onclick = hide; $('bmNo').onclick = () => { pin = null; rt = null; $('bmCard').classList.remove('on'); }; $('bmMe').onclick = () => { cx = P.pos.x; cz = P.pos.z; };
-    $('bmGo').onclick = () => { if (!pin || pin.bad) return; const t = pin; hide(); fade(() => { if (drive) drive.teleport(t.x, 0.16, t.z, drive.yaw); else { P.pos.set(t.x, 0.6, t.z); P.vy = 0; P.vel.set(0, 0); } }, zoneAt(t.x, t.z)); };
+    $('bmX').onclick = hide; $('bmNo').onclick = () => { pin = null; rt = null; $('bmCard').classList.remove('on'); }; $('bmW').onclick = () => { if (REG.active) { sc = scMin() * 1.05; cx = REG.CENTER.x; cz = REG.CENTER.z; } }; $('bmMe').onclick = () => { cx = P.pos.x; cz = P.pos.z; };
+    $('bmGo').onclick = () => { if (!pin || pin.bad) return; const t = pin; hide(); fade(() => { const oldz = REG.inOld(t.x, t.z); if (REG.active && !oldz) REG.ensure(t.x, t.z); const y = REG.active && !oldz ? REG.h(t.x, t.z) : 0; if (drive) drive.teleport(t.x, y + 0.16, t.z, drive.yaw); else { P.pos.set(t.x, y + 0.6, t.z); P.vy = 0; P.vel.set(0, 0); P._lx = t.x; P._lz = t.z; } }, zoneAt(t.x, t.z)); };
     addEventListener('keydown', (e) => { if (open && (e.code === 'Escape' || e.code === 'KeyM')) { hide(); e.stopPropagation(); } }, true);
     addEventListener('resize', () => open && resize());
     return { show, hide, isOpen: () => open };
   })();
   LY.bigmap = BIG;
   function drawMinimap() {
-    const MP = P.ly10 ? ly10.map : P.ship ? arche.map : (avia.map() || MAP);
+    const MP = P.ly10 ? ly10.map : P.ship ? arche.map : (REG.on && !REG.inOld(P.pos.x, P.pos.z) && !avia.map() ? REG.localMap(P.pos.x, P.pos.z) : (avia.map() || MAP));
     const s = mm.width, h = s / 2;
     mg.save(); mg.clearRect(0, 0, s, s);
     mg.beginPath(); mg.arc(h, h, h - 2, 0, Math.PI * 2); mg.clip();
@@ -787,10 +791,18 @@
     }
     eau.collide(R);
     const B = P.room && P.room.pocket ? P.room.pocket : P.ly10 ? ly10.bounds : P.ship ? arche.bounds : avia.bounds();
+    const inReg = REG.active && !P.ship && !P.ly10 && !B.trip && !(P.room && P.room.pocket);
+    if (inReg) { // région : bord circulaire, zones réservées et eau profonde bloquent
+      REG.clamp(P.pos);
+      if (REG.inOld(P.pos.x, P.pos.z)) P.pos.z = Math.min(P.pos.z, eau.zMax());
+      else if (REG.excluded(P.pos.x, P.pos.z) || REG.water(P.pos.x, P.pos.z)) { if (P._lx != null) { P.pos.x = P._lx; P.pos.z = P._lz; } }
+      P._lx = P.pos.x; P._lz = P.pos.z;
+    } else {
     P.pos.x = Math.max(B.x0 + 1, Math.min(B.x1 - 1, P.pos.x));
     P.pos.z = Math.max(B.z0 + 1, Math.min(P.ship || P.ly10 || B.trip || (P.room && P.room.pocket) ? B.z1 - 1 : eau.zMax(), P.pos.z));
+    }
     // sol
-    let g = P.pos.z < W.quayZ + 0.6 ? 0.01 : -50;
+    let g = inReg && !REG.inOld(P.pos.x, P.pos.z) ? REG.h(P.pos.x, P.pos.z) : P.pos.z < W.quayZ + 0.6 ? 0.01 : -50;
     for (const b of near) {
       if (!b.on || b.y1 > P.pos.y + STEP) continue;
       if (P.pos.x > b.x0 - 0.12 && P.pos.x < b.x1 + 0.12 && P.pos.z > b.z0 - 0.12 && P.pos.z < b.z1 + 0.12) g = Math.max(g, b.y1);
@@ -897,6 +909,7 @@
   }
   function freeSpot(x, z, y, near) {
     for (const b of near) if (b.on && b.y1 > y + STEP && b.y0 < y + HEIGHT && x > b.x0 - R && x < b.x1 + R && z > b.z0 - R && z < b.z1 + R) return false;
+    if (REG.on && !REG.inOld(x, z)) return !REG.water(x, z) && !REG.excluded(x, z) && REG.inBounds(x, z);
     return !(z > W.quayZ + 0.4);
   }
   function exitVehicle() {
@@ -962,7 +975,7 @@
   /* ---------- Caméra orbitale avec collisions ---------- */
   const tgt = new THREE.Vector3(), camPos = new THREE.Vector3(), tmp = new THREE.Vector3();
   function pointBlocked(p, near) {
-    if (p.y < 0.25 && p.z < W.quayZ) return true;
+    if (REG.on && !REG.inOld(p.x, p.z)) { if (p.y < REG.h(p.x, p.z) - 0.1) return true; } else if (p.y < 0.25 && p.z < W.quayZ) return true;
     for (const b of near) if (b.on && b.tag !== 'npc' && p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1 && p.y > b.y0 && p.y < b.y1) return true;
     return false;
   }
@@ -1143,6 +1156,7 @@
     man.update(dt);
     if (paused) dt = 0;
     if (playing) LY.compte.tick(dt);
+    { const B0 = avia.bounds(); const act = playing && !P.ship && !P.ly10 && !B0.trip && !(P.room && P.room.pocket); REG.setActive(act); if (act) REG.update(P.pos.x, P.pos.z, dt, true); }
     T += dt;
     if (ciel.drone) ciel.feed(keys, joy);
     ciel.setDrive(drive); if (ciel.cine && !(drive && drive.spec.air)) ciel.toggleCine(false);
@@ -1232,7 +1246,7 @@
     if (playing && hudT <= 0) {
       hudT = 0.1;
       $('clock').textContent = clockText();
-      $('place').textContent = P.room ? P.room.name : (P.ly10 ? ly10.zoneName : W.zoneName)(P.pos.x, P.pos.z);
+      $('place').textContent = P.room ? P.room.name : (P.ly10 ? ly10.zoneName : (x, z) => (REG.on && REG.zoneName(x, z)) || W.zoneName(x, z))(P.pos.x, P.pos.z);
       drawMinimap();
       if (drive) { $('spdV').textContent = drive.kmh; $('altV').textContent = drive.spec.flight && drive.mode === 'air' ? 'alt. ' + Math.round(drive.alt) + ' m' : ''; document.body.classList.toggle('flying', !!drive.spec.flight); $('boostFill').style.width = Math.round(drive.boostE * 100) + '%'; }
     }
@@ -1251,6 +1265,6 @@
   let dbgView = null;
   LY.outfit.init({ renderer, scene, W, hero, P, mis, camera, cam });
   LY.wanted.init({ scene, W, P, mis, game: LY.game, getDrive: () => drive });
-  LY.debug = { ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
+  LY.debug = { REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
     audio: { get musicVol() { return aud.music; }, get sfxVol() { return aud.sfx; }, setMusicVol: (v) => setVol('music', v), setSfxVol: (v) => setVol('sfx', v), get musicGain() { return musicBus ? musicBus.gain.value : null; }, get sfxGain() { return master ? master.gain.value : null; }, emitters: emitDbg, get score() { return score; }, wheel, wheelOpen, wheelPick, wheelClose, initAudio, occluded, creditsOpen, creditsClose, data: LY.radioData }, trailer };
 })();

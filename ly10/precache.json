@@ -47,6 +47,7 @@
   "js/vie.js",
   "js/voyage.js",
   "js/wanted.js",
+  "js/region.js",
   "js/world.js",
   "js/zones.js",
   "manette.html",
