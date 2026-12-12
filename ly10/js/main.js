@@ -572,18 +572,123 @@
   const clampZ = (v) => Math.max(0.35, Math.min(2.6, v));
   mm.style.pointerEvents = 'auto'; mm.style.touchAction = 'none';
   {
-    const pts = new Map(); let d0 = 0, z0 = 1, lastTap = 0;
+    const pts = new Map(); let d0 = 0, z0 = 1, tapT = 0, tapM = 0;
     const dist = () => { const a = [...pts.values()]; return a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0; };
     mm.addEventListener('pointerdown', (e) => { e.stopPropagation(); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { mm.setPointerCapture(e.pointerId); } catch (_) {}
       if (pts.size === 2) { d0 = dist() || 1; z0 = MZ; }
-      else if (pts.size === 1) { const t = performance.now(); if (t - lastTap < 320) { const i = MZS.findIndex((v) => v > MZ + 0.05); MZ = i < 0 ? MZS[0] : MZS[i]; lastTap = 0; } else lastTap = t; } });
-    mm.addEventListener('pointermove', (e) => { if (!pts.has(e.pointerId)) return; e.stopPropagation(); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) MZ = clampZ(z0 * dist() / d0); });
-    const up = (e) => { e.stopPropagation(); pts.delete(e.pointerId); };
+      else if (pts.size === 1) { tapT = performance.now(); tapM = 0; } });
+    mm.addEventListener('pointermove', (e) => { if (!pts.has(e.pointerId)) return; e.stopPropagation(); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); tapM += 1; if (pts.size === 2) { tapM = 99; MZ = clampZ(z0 * dist() / d0); } });
+    const up = (e) => { e.stopPropagation(); const one = pts.size === 1 && e.type === 'pointerup'; pts.delete(e.pointerId); if (one && tapM < 6 && performance.now() - tapT < 500) LY.bigmap.show(); };
     mm.addEventListener('pointerup', up); mm.addEventListener('pointercancel', up);
     mm.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
     mm.addEventListener('wheel', (e) => { e.preventDefault(); MZ = clampZ(MZ * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); }, { passive: false });
     LY.mapZoom = { get: () => MZ, set: (v) => { MZ = clampZ(v); } };
   }
+  // Grande carte plein écran (toucher la mini-carte) : zoom, déplacement, noms des zones, missions, choix d'un point de départ
+  const BIG = (() => {
+    const ZONES = [ // [nom, x0, z0, x1, z1, taille du texte]
+      ['Aiguille de Solène', -190, -10, -146, 46, 1], ['Fête foraine', -295, -10, -245, 50, 1], ['Arcade Solène', -345, 30, -303, 64, 1],
+      ['Circuit de karting', -465, -42, -388, 22, 1], ['Piste d’aviation', -252, -52, -204, -6, 1],
+      ['Docks d’Exode', 45, 40, 150, 62, 1], ['Quais de la Marée Dorée', -140, 40, 45, 62, 1], ['Baie de Solène', -472, 62, 150, 115, 2],
+      ['Place des Lumières', -45, -45, 45, 40, 2], ['Jardins d’Ambre', -140, -45, -45, 40, 2], ['Résidence Aurore', 45, -45, 150, 40, 2],
+      ['Les Hauts de Cendrelune', -140, -150, 150, -45, 2], ['Terres de Vermeil', -472, -150, -140, 115, 3]];
+    const SN_X = { '-135': 'Boulevard des Cèdres Rouges', '-90': 'Rue des Lanternes', '-45': 'Avenue du Crépuscule', '0': 'Grand Boulevard de Solène', '45': 'Avenue Cuivre-et-Miel', '90': 'Rue des Marronniers Dorés', '135': 'Boulevard de l’Horizon' };
+    const SN_Z = { '-135': 'Rue des Ardoises', '-90': 'Avenue des Embruns', '-45': 'Boulevard Belle-Ambre', '0': 'Avenue de la Corniche', '40': 'Promenade des Quais' };
+    // itinéraire : point → route la plus proche → grille des rues (Dijkstra) → route la plus proche → point
+    function route(a, b) {
+      const XS = W.XS, ZS = W.ZS, nid = (i, j) => i * ZS.length + j, N = XS.length * ZS.length, adj = Array.from({ length: N + 2 }, () => []);
+      const link = (u, v, w) => { adj[u].push([v, w]); adj[v].push([u, w]); };
+      const pos = (n) => n < N ? [XS[(n / ZS.length) | 0], ZS[n % ZS.length]] : null;
+      for (let i = 0; i < XS.length; i++) for (let j = 0; j < ZS.length; j++) { if (i + 1 < XS.length) link(nid(i, j), nid(i + 1, j), XS[i + 1] - XS[i]); if (j + 1 < ZS.length) link(nid(i, j), nid(i, j + 1), ZS[j + 1] - ZS[j]); }
+      const snapRoad = (p) => { let best = null;
+        for (let i = 0; i < XS.length; i++) for (let j = 0; j < ZS.length; j++) {
+          if (i + 1 < XS.length) { const x = Math.max(XS[i], Math.min(XS[i + 1], p[0])), d = Math.hypot(p[0] - x, p[1] - ZS[j]); if (!best || d < best.d) best = { d, q: [x, ZS[j]], u: nid(i, j), v: nid(i + 1, j) }; }
+          if (j + 1 < ZS.length) { const z = Math.max(ZS[j], Math.min(ZS[j + 1], p[1])), d = Math.hypot(p[0] - XS[i], p[1] - z); if (!best || d < best.d) best = { d, q: [XS[i], z], u: nid(i, j), v: nid(i, j + 1) }; } }
+        return best; };
+      const A = snapRoad(a), B = snapRoad(b), S = N, E = N + 1, pts = (n) => n === S ? A.q : n === E ? B.q : pos(n), dd = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+      for (const [n, R] of [[S, A], [E, B]]) { link(n, R.u, dd(R.q, pos(R.u))); link(n, R.v, dd(R.q, pos(R.v))); }
+      if (A.u === B.u && A.v === B.v) link(S, E, dd(A.q, B.q));
+      const dist = new Array(N + 2).fill(1e12), prev = new Array(N + 2).fill(-1), done = new Array(N + 2).fill(false); dist[S] = 0;
+      for (;;) { let u = -1; for (let k = 0; k < N + 2; k++) if (!done[k] && (u < 0 || dist[k] < dist[u])) u = k; if (u < 0 || dist[u] >= 1e11 || u === E) break; done[u] = true; for (const [v, w] of adj[u]) if (dist[u] + w < dist[v]) { dist[v] = dist[u] + w; prev[v] = u; } }
+      const path = []; for (let n = E; n >= 0; n = prev[n]) path.unshift(pts(n)); path.unshift(a); path.push(b);
+      let len = 0; for (let k = 1; k < path.length; k++) len += dd(path[k - 1], path[k]);
+      return { path, len };
+    }
+    const PLACES = [['Garage', 'G', '#ff9a3c', () => [(W.garage.x0 + W.garage.x1) / 2, W.garage.z1]], ['Bar Lumen', '♪', '#ff4fd8', () => [W.bar.doorX, W.bar.z1 + 0.5]],
+      ['Chez toi', 'M', '#ffc86b', () => [W.apt.doorX, W.apt.z1 + 0.5]], ['Hôtel', 'H', '#e8a25a', () => { const R = W.rooms.find((r) => r.id === 'hotel'); return [R.doorX, R.z1 + 0.5]; }],
+      ['Boutique', 'A', '#ff9a3c', () => { const R = W.rooms.find((r) => r.id === 'shop'); return [R.doorX, R.z1 + 0.5]; }],
+      ['Fête foraine', 'F', '#ffd27a', () => [-270, 18]], ['Karting', 'K', '#ffd27a', () => [-425, -10]], ['Aiguille', '▲', '#ffd27a', () => [-168, 18]],
+      ['Aviation', '✈', '#ffb347', () => [-238, -21]], ['Docks', '⚓', '#ffb347', () => [112, 50]]];
+    const zoneAt = (x, z) => { let b = null, ba = 1e12; for (const q of ZONES) if (x >= q[1] && x <= q[3] && z >= q[2] && z <= q[4]) { const a = (q[3] - q[1]) * (q[4] - q[2]); if (a < ba) { ba = a; b = q; } } return b ? b[0] : 'Solène'; };
+    const css = document.createElement('style');
+    css.textContent = '#bigmap{position:fixed;inset:0;z-index:60;background:#1a0c05;display:none;touch-action:none}#bigmap.on{display:block}#bigmap canvas{position:absolute;inset:0;width:100%;height:100%}'
+      + '#bmTop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 8px;background:linear-gradient(#1a0c05ee,#1a0c0500);color:#fff3dd;font:600 16px Jost,sans-serif;pointer-events:none}'
+      + '#bmTop b{flex:1;letter-spacing:.06em}#bmTop button,#bmCard button{pointer-events:auto;font:700 15px Jost,sans-serif;border:0;border-radius:22px;padding:11px 18px;background:#27120a;color:#ffc86b;border:1px solid #c94f2c}'
+      + '#bmCard{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);transform:translateX(-50%);display:none;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;padding:12px 16px;border-radius:18px;background:#27120aee;border:1px solid #c94f2c;color:#fff3dd;font:600 15px Jost,sans-serif;max-width:94vw}'
+      + '#bmCard.on{display:flex}#bmCard button.go{background:#ff9a3c;color:#1a0c05;border-color:#ff9a3c}#bmLeg{position:absolute;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);color:#e8a25a;font:600 12px Jost,sans-serif;line-height:1.5;pointer-events:none;text-shadow:0 1px 3px #000}';
+    document.head.appendChild(css);
+    const root = document.createElement('div'); root.id = 'bigmap';
+    root.innerHTML = '<canvas></canvas><div id="bmTop"><b>CARTE DE SOLÈNE</b><button id="bmMe">Moi</button><button id="bmX">✕</button></div><div id="bmLeg">★ mission · ! objectif · lettres = lieux<br>Touche la carte pour choisir où partir</div><div id="bmCard"><span id="bmTxt"></span><button class="go" id="bmGo">Partir ici</button><button id="bmNo">Annuler</button></div>';
+    document.body.appendChild(root);
+    const cv = root.querySelector('canvas'), g = cv.getContext('2d');
+    let cx = 0, cz = 0, sc = 2.2, pin = null, rt = null, open = false, wasPaused = false, dpr = 1;
+    const MP = () => avia.map() || MAP;
+    const scMin = () => Math.max(0.5, innerWidth / 700);
+    const toS = (x, z) => [cv.width / 2 + (x - cx) * sc * dpr, cv.height / 2 + (z - cz) * sc * dpr];
+    const toW = (sx, sy) => [cx + (sx * dpr - cv.width / 2) / (sc * dpr), cz + (sy * dpr - cv.height / 2) / (sc * dpr)];
+    function free(x, z) {
+      const b = W.bounds; if (x < b.x0 + 3 || x > b.x1 - 3 || z < b.z0 + 3 || z > W.quayZ - 1.5) return false;
+      for (const c of W.colliders) if (c.on !== false && c.y0 < 2 && c.y1 > 0.3 && x > c.x0 - 1.1 && x < c.x1 + 1.1 && z > c.z0 - 1.1 && z < c.z1 + 1.1) return false;
+      return true;
+    }
+    function snap(x, z) { for (let r = 0; r <= 40; r += 1.5) for (let k = 0; k < (r ? 12 : 1); k++) { const a = k / 12 * 6.283, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (free(px, pz)) return [px, pz]; } return null; }
+    function draw() {
+      if (!open) return; const m = MP(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#1a0c05'; g.fillRect(0, 0, cv.width, cv.height);
+      const k = sc * dpr / 2; g.imageSmoothingEnabled = true; g.drawImage(m.c, cv.width / 2 - m.X(cx) * k, cv.height / 2 - m.Z(cz) * k, m.c.width * k, m.c.height * k);
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      const fs = (n) => Math.round(n * dpr);
+      for (const q of ZONES) { // noms des zones : plus ils sont grands, plus ils restent visibles de loin
+        const area = (q[3] - q[1]) * (q[4] - q[2]); const vis = q[5] === 3 ? sc < 3.2 : q[5] === 2 ? true : sc > 1.6; if (!vis) continue;
+        const [sx, sy] = toS((q[1] + q[3]) / 2, (q[2] + q[4]) / 2); const big = q[5] >= 2;
+        g.font = `700 ${fs(big ? 15 : 12)}px Jost, sans-serif`; g.lineWidth = fs(3.5); g.strokeStyle = 'rgba(26,12,5,.85)'; g.fillStyle = big ? '#ffd9a0' : '#fff3dd';
+        const t = big ? q[0].toUpperCase() : q[0]; g.strokeText(t, sx, sy); g.fillText(t, sx, sy);
+      }
+      const dot = (x, z, col, lbl, r) => { const [sx, sy] = toS(x, z); g.fillStyle = col; g.strokeStyle = '#1a0c05'; g.lineWidth = fs(2); g.beginPath(); g.arc(sx, sy, fs(r), 0, 6.283); g.fill(); g.stroke(); if (lbl) { g.fillStyle = '#1a0c05'; g.font = `800 ${fs(r * 1.1)}px Jost, sans-serif`; g.fillText(lbl, sx, sy + fs(0.5)); } };
+      const lab = (x, z, t) => { const [sx, sy] = toS(x, z); g.font = `600 ${fs(11)}px Jost, sans-serif`; g.lineWidth = fs(3); g.strokeStyle = 'rgba(26,12,5,.9)'; g.fillStyle = '#fff3dd'; g.strokeText(t, sx, sy + fs(17)); g.fillText(t, sx, sy + fs(17)); };
+      for (const p of PLACES) { const [x, z] = p[3](); dot(x, z, p[2], p[1], 9); if (sc > 1.3) lab(x, z, p[0]); }
+      for (const mk of mis.marks().concat(avia.marks(), actes.marks(), sec.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks(), prog.marks())) if (mk.x > -1e5 && mk.x < 1e5) dot(mk.x, mk.z, mk.col, mk.lbl || '', mk.lbl ? 10 : 6);
+      for (const mk of mis.marks()) if (mk.lbl === '★' && sc > 1.3) lab(mk.x, mk.z, 'Mission');
+      if (rt) { g.lineJoin = 'round'; g.lineCap = 'round'; for (const [w, c] of [[8, '#1a0c05'], [5, '#ffc86b']]) { g.lineWidth = fs(w * Math.max(0.8, Math.min(1.6, sc / 2.2))); g.strokeStyle = c; g.beginPath(); rt.path.forEach((q, i) => { const [sx, sy] = toS(q[0], q[1]); i ? g.lineTo(sx, sy) : g.moveTo(sx, sy); }); g.stroke(); } }
+      if (sc > 1.5) { g.font = `600 ${fs(10)}px Jost, sans-serif`; g.lineWidth = fs(3); g.strokeStyle = 'rgba(26,12,5,.9)'; g.fillStyle = '#e8a25a';
+        for (const x of W.XS) { const [sx, sy] = toS(x, W.ZS[1] + 22); g.save(); g.translate(sx, sy); g.rotate(-Math.PI / 2); g.strokeText(SN_X[x], 0, 0); g.fillText(SN_X[x], 0, 0); g.restore(); }
+        for (const z of W.ZS) { const [sx, sy] = toS(-112 + (W.ZS.indexOf(z) % 2) * 112, z - 3.2); g.strokeText(SN_Z[z], sx, sy); g.fillText(SN_Z[z], sx, sy); } }
+      const wp = rue.waypoint; if (wp) dot(wp.x, wp.z, '#ffc86b', '▣', 10);
+      const [px, pz] = toS(P.pos.x, P.pos.z); g.save(); g.translate(px, pz); g.rotate(-((drive ? drive.yaw : hero.root.rotation.y)) + Math.PI); g.fillStyle = '#fff3dd'; g.strokeStyle = '#c94f2c'; g.lineWidth = fs(2.5);
+      g.beginPath(); g.moveTo(0, -fs(11)); g.lineTo(fs(8), fs(8)); g.lineTo(0, fs(4)); g.lineTo(-fs(8), fs(8)); g.closePath(); g.fill(); g.stroke(); g.restore();
+      if (pin) { const [qx, qy] = toS(pin.x, pin.z); g.fillStyle = '#ff9a3c'; g.strokeStyle = '#fff3dd'; g.lineWidth = fs(2.5); g.beginPath(); g.arc(qx, qy - fs(14), fs(9), 0, 6.283); g.fill(); g.stroke(); g.beginPath(); g.moveTo(qx - fs(5), qy - fs(8)); g.lineTo(qx, qy); g.lineTo(qx + fs(5), qy - fs(8)); g.fill(); }
+    }
+    function resize() { dpr = Math.min(2, devicePixelRatio || 1); cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; draw(); }
+    function show() { if (open || P.ship || P.ly10 || !playing) return; open = true; wasPaused = paused; paused = true; root.classList.add('on'); pin = null; rt = null; $('bmCard').classList.remove('on'); sc = Math.max(scMin(), 1.5); cx = P.pos.x; cz = P.pos.z; resize(); loop(); }
+    function hide() { if (!open) return; open = false; paused = wasPaused; root.classList.remove('on'); }
+    const loop = () => { if (!open) return; draw(); requestAnimationFrame(loop); };
+    const pts = new Map(); let d0 = 0, s0 = 1, moved = 0, t0 = 0;
+    const dist = () => { const a = [...pts.values()]; return a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0; };
+    cv.addEventListener('pointerdown', (e) => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); cv.setPointerCapture(e.pointerId); if (pts.size === 1) { moved = 0; t0 = performance.now(); } else { d0 = dist() || 1; s0 = sc; moved = 99; } });
+    cv.addEventListener('pointermove', (e) => { const p = pts.get(e.pointerId); if (!p) return;
+      if (pts.size === 2) { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); sc = Math.max(scMin() * 0.8, Math.min(8, s0 * dist() / d0)); return; }
+      const dx = e.clientX - p.x, dy = e.clientY - p.y; moved += Math.abs(dx) + Math.abs(dy); cx -= dx / sc; cz -= dy / sc; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
+    cv.addEventListener('pointerup', (e) => { const had = pts.size === 1; pts.delete(e.pointerId);
+      if (had && moved < 10 && performance.now() - t0 < 500) { const [x, z] = toW(e.clientX, e.clientY); const s = snap(x, z); pin = s ? { x: s[0], z: s[1] } : { x, z, bad: true }; rt = s ? route([P.pos.x, P.pos.z], s) : null;
+        $('bmTxt').textContent = (pin.bad ? '🌊 ' : '📍 ') + zoneAt(x, z) + (pin.bad ? ' — point inaccessible' : ' · ' + (rt.len >= 1000 ? (rt.len / 1000).toFixed(1) + ' km' : Math.round(rt.len) + ' m') + ' · ' + Math.max(1, Math.ceil(rt.len / 11 / 60)) + ' min en voiture'); $('bmGo').style.display = pin.bad ? 'none' : ''; $('bmCard').classList.add('on'); } });
+    cv.addEventListener('pointercancel', (e) => pts.delete(e.pointerId));
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); sc = Math.max(scMin() * 0.8, Math.min(8, sc * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); }, { passive: false });
+    $('bmX').onclick = hide; $('bmNo').onclick = () => { pin = null; rt = null; $('bmCard').classList.remove('on'); }; $('bmMe').onclick = () => { cx = P.pos.x; cz = P.pos.z; };
+    $('bmGo').onclick = () => { if (!pin || pin.bad) return; const t = pin; hide(); fade(() => { if (drive) drive.teleport(t.x, 0.16, t.z, drive.yaw); else { P.pos.set(t.x, 0.6, t.z); P.vy = 0; P.vel.set(0, 0); } }, zoneAt(t.x, t.z)); };
+    addEventListener('keydown', (e) => { if (open && (e.code === 'Escape' || e.code === 'KeyM')) { hide(); e.stopPropagation(); } }, true);
+    addEventListener('resize', () => open && resize());
+    return { show, hide, isOpen: () => open };
+  })();
+  LY.bigmap = BIG;
   function drawMinimap() {
     const MP = P.ly10 ? ly10.map : P.ship ? arche.map : (avia.map() || MAP);
     const s = mm.width, h = s / 2;
