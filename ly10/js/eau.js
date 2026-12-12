@@ -595,6 +595,11 @@
         for (let i = 0; i < FISH.length; i++) {
           const o = FISH[i], a = o.ph + T * o.w;
           pos.set(o.cx + Math.cos(a) * o.r, o.y + Math.sin(T * 0.8 + i) * 0.25, o.cz + Math.sin(a) * o.r);
+          // les poissons s'écartent du nageur (ils ne traversent jamais son corps)
+          let tx = 0, tz = 0;
+          if (P.swim || P.pos.y < WY) { const dx = pos.x - P.pos.x, dz = pos.z - P.pos.z, dy = pos.y - (P.pos.y + 0.4), d = Math.hypot(dx, dz, dy * 0.6); if (d < 5) { const k = (5 - d) / Math.max(d, 0.3); tx = dx * k; tz = dz * k; } }
+          o.fx = (o.fx || 0) + (tx - (o.fx || 0)) * Math.min(1, dt * 3); o.fz = (o.fz || 0) + (tz - (o.fz || 0)) * Math.min(1, dt * 3);
+          pos.x += o.fx; pos.z += o.fz;
           q.setFromAxisAngle(up, -a + (o.w > 0 ? Math.PI / 2 : -Math.PI / 2) + Math.PI + Math.sin(T * 5 + i) * 0.12); sc.setScalar(o.s); m4.compose(pos, q, sc); f.setMatrixAt(i, m4);
         }
         f.instanceMatrix.needsUpdate = true;

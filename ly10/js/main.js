@@ -640,7 +640,7 @@
     const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
     let dx = fx * iz + rx * ix, dz = fz * iz + rz * ix;
     if (l > 0.05 && P.dancing) P.dancing = false;
-    const target = l > 0.05 ? (run ? 6.5 : 3.2) * Math.min(1, l * 1.2) * (P.swim ? 0.5 : P.wade ? 0.62 : 1) : 0;
+    const target = l > 0.05 ? (run ? 6.5 : 3.2) * Math.min(1, l * 1.2) * (P.swim ? 0.34 : P.wade ? 0.62 : 1) : 0;
     const acc = P.ground ? 12 : P.swim ? 5 : 3;
     if (l > 0.05) { const n = Math.hypot(dx, dz); dx /= n; dz /= n; }
     if (P.ground || P.swim) {
