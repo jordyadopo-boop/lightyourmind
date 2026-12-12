@@ -1079,8 +1079,8 @@
     }
     // animation du héros
     if (!drive) {
-      const st = (seq && seq.anim) || amours.anim() || vie.anim() || lois.anim() || kart.anim() || (P.lounge ? 'idle' : P.dancing ? 'dance' : P.swim ? (P.speed > 0.35 ? 'move' : 'idle') : !P.ground ? 'air' : P.speed > 0.35 ? 'move' : 'idle');
-      LY.animate(hero, dt, st, P.speed, T, hero.style);
+      const st = (seq && seq.anim) || amours.anim() || vie.anim() || lois.anim() || kart.anim() || (P.lounge ? 'idle' : P.dancing ? 'dance' : P.swim ? 'idle' : !P.ground ? 'air' : P.speed > 0.35 ? 'move' : 'idle');
+      LY.animate(hero, dt, st, P.swim ? 0 : P.speed, T, hero.style);
       hero.root.position.copy(P.pos);
       eau.pose(hero, dt, T);
       vie.pose(hero);
