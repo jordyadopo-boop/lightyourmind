@@ -305,6 +305,8 @@
       rod(gB, [0, 0.05, 0], [0, 0.3, 0], 0.05, C(0x3a2a20)); rod(gB, [-0.6, -0.4, 0], [-0.6, 0.1, 0], 0.03, C(0x3a2a20)); rod(gB, [0.6, -0.4, 0], [0.6, 0.1, 0], 0.03, C(0x3a2a20));
       const gGeo = gB.mesh(MAT).geometry;
       for (let i = 0; i < 8; i++) { const g = new THREE.Mesh(gGeo, MAT); g.castShadow = LOD > 1; TG.add(g); fair.gond.push(g); }
+      for (const sx of [-5, 5]) W.addCollider({ x0: WX + sx - 0.9, x1: WX + sx + 0.9, z0: WZ - 2.6, z1: WZ + 2.6, y0: 0, y1: 6, on: true });
+      W.addCollider({ x0: WX - 2.8, x1: WX + 2.8, z0: WZ - 2.8, z1: WZ + 2.8, y0: 0, y1: 0.6, on: true });
       fair.W = { x: WX, y: WY, z: WZ, r: WR };
       booth(TG, WX + 6, WZ - 4.5, 0, 0xe8742a, 'GRANDE ROUE');
       addIt({ x: WX + 6, z: WZ - 3.2, r: 1.8, y: 0, when: () => onTerre() && free(), label: 'Grande roue (5 ₡)', act: () => startRide('roue') });
@@ -321,7 +323,7 @@
         for (let i = 0; i < pa.count; i++) pa.setX(i, pa.getX(i) + off * 0); // rails jumeaux décalés en z ci-dessous
         put(B, g, C(0xe8742a), M(0, 0.0, off));
       }
-      for (let i = 0; i < 18; i++) { const p = curve.getPointAt(i / 18); if (p.y > 2) rod(B, [p.x, 0, p.z], [p.x, p.y - 0.15, p.z], 0.14, C(0x8a5a3a), 5); }
+      for (let i = 0; i < 18; i++) { const p = curve.getPointAt(i / 18); if (p.y > 2) { rod(B, [p.x, 0, p.z], [p.x, p.y - 0.15, p.z], 0.14, C(0x8a5a3a), 5); W.addCollider({ x0: p.x - 0.4, x1: p.x + 0.4, z0: p.z - 0.4, z1: p.z + 0.4, y0: 0, y1: p.y, on: true }); } }
       mk(B);
       const cb = new LY.Builder(); // wagonnet profilé
       put(cb, ext([[-1.1, 0], [1.1, 0], [1.25, 0.35], [0.9, 0.55], [0.2, 0.5], [-0.6, 0.75], [-1.15, 0.6]], 1.1, 0.05), C(0xc94f2c), M(0, 0.1, 0, 0, -PI / 2, 0));
