@@ -63,7 +63,7 @@
     }
     buildClouds();
     const cTint = new THREE.Color(), cDark = new THREE.Color(0.34, 0.27, 0.23), cNight = new THREE.Color(0.16, 0.1, 0.13), cFl = new THREE.Color(1, 0.88, 0.7), cBright = new THREE.Color(1, 0.9, 0.76), cRim = new THREE.Color(1, 0.72, 0.38), cT2 = new THREE.Color();
-    let boltA = 0; const thunderQ = [];
+    let boltA = 0; const thunderQ = []; M.thunderPending = () => thunderQ.length;
 
     /* ---------- Éclairs : zigzag chaud, lointain ---------- */
     const boltMat = new THREE.LineBasicMaterial({ color: 0xffe2b8, transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending });

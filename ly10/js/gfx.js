@@ -9,12 +9,12 @@
   // pr : résolution de rendu · sm : carte d'ombre (0 = pas d'ombres) · msaa · bloom : niveaux de flou
   // peds/cars/crowd/rain : densité · far/fog : distance d'affichage · lod : détail des modèles
   const PRESETS = {
-    bas:   { pr: Math.min(dpr, 1) * 0.9, sm: 0,    msaa: false, bloom: 1, peds: 8,  cars: 6,  crowd: 6,  rain: 350,  far: 420,  fog: 0.0080, pedDist: 45,  lod: 0, gltfPeds: true, env: 0,   grain: false },
-    moyen: { pr: Math.min(dpr, 1.25),       sm: 1024, msaa: false, bloom: 2, peds: 14, cars: 10, crowd: 9,  rain: 700,  far: 650,  fog: 0.0064, pedDist: 65,  lod: 1, gltfPeds: true,  env: 64,  grain: true },
-    haut:  { pr: Math.min(dpr, 1.5),      sm: 2048, msaa: true,  bloom: 2, peds: 24, cars: 16, crowd: 13, rain: 1100, far: 950,  fog: 0.0052, pedDist: 90,  lod: 2, gltfPeds: true,  env: 128, grain: true },
-    ultra: { pr: Math.min(dpr, 2),        sm: 4096, msaa: true,  bloom: 3, peds: 36, cars: 24, crowd: 18, rain: 1700, far: 1500, fog: 0.0048, pedDist: 130, lod: 3, gltfPeds: true,  env: 256, grain: true },
+    bas:   { pr: Math.min(dpr, 1) * 0.9, sm: 0,    msaa: false, bloom: 1, peds: 8,  cars: 6,  crowd: 6,  rain: 350,  far: 420,  fog: 0.0080, pedDist: 45,  lod: 0, gltfPeds: true, env: 0,   grain: false, ao: 0, shr: 1 },
+    moyen: { pr: Math.min(dpr, 1.25),       sm: 1024, msaa: false, bloom: 2, peds: 14, cars: 10, crowd: 9,  rain: 700,  far: 650,  fog: 0.0064, pedDist: 65,  lod: 1, gltfPeds: true,  env: 64,  grain: true, ao: 0.55, shr: 1.5 },
+    haut:  { pr: Math.min(dpr, 1.5),      sm: 2048, msaa: true,  bloom: 2, peds: 24, cars: 16, crowd: 13, rain: 1100, far: 950,  fog: 0.0052, pedDist: 90,  lod: 2, gltfPeds: true,  env: 128, grain: true, ao: 0.8, shr: 2.5 },
+    ultra: { pr: Math.min(dpr, 2),        sm: 4096, msaa: true,  bloom: 3, peds: 36, cars: 24, crowd: 18, rain: 1700, far: 1500, fog: 0.0048, pedDist: 130, lod: 3, gltfPeds: true,  env: 256, grain: true, ao: 1, shr: 4 },
     // Cinéma : résolution native (PC) ou 2× max (mobile), ajustée en continu pour viser 60 i/s ; détails au maximum
-    cine:  { pr: Math.min(dpr, (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) ? 2 : 3), sm: 4096, msaa: true, bloom: 3, peds: 36, cars: 24, crowd: 18, rain: 1700, far: 2400, fog: 0.0036, pedDist: 140, lod: 3, gltfPeds: true, env: 256, grain: true }
+    cine:  { pr: Math.min(dpr, (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) ? 2 : 3), sm: 4096, msaa: true, bloom: 3, peds: 36, cars: 24, crowd: 18, rain: 1700, far: 2400, fog: 0.0036, pedDist: 140, lod: 3, gltfPeds: true, env: 256, grain: true, ao: 1, shr: 4 }
   };
 
   function detect() {

@@ -29,7 +29,7 @@
   let SM = G.sm || 1024;
   sun.shadow.mapSize.set(SM, SM);
   Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 260 });
-  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04; sun.shadow.radius = G.shr || 1; // ombres plus ou moins douces selon LY.gfx.shr
   scene.add(sun, sun.target);
 
   const W = LY.buildWorld(scene);
@@ -1145,7 +1145,7 @@
   // réglage graphismes en direct (résolution, ombres, post, distance) ; densités au prochain lancement
   G.onChange(() => {
     renderer.setPixelRatio(G.pr);
-    renderer.shadowMap.enabled = G.sm > 0; sun.castShadow = G.sm > 0;
+    renderer.shadowMap.enabled = G.sm > 0; sun.castShadow = G.sm > 0; sun.shadow.radius = G.shr || 1;
     if (G.sm > 0 && G.sm !== SM) { SM = G.sm; sun.shadow.mapSize.set(SM, SM); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
     scene.fog.density = G.fog; camera.far = G.far; camera.updateProjectionMatrix();

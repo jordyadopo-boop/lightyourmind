@@ -21,6 +21,8 @@
     const HANG = [0xc94f2c, 0xe8a25a, 0xf4e2c8, 0x7a2a4a, 0xb8473a, 0x5a3a26, 0x8a5a2a, 0x5a6a2a, 0xffc86b, 0x2a1a16];
     const plain = new LY.Builder(), facade = new LY.Builder(), glow = new LY.Builder();
     const lampPos = [];
+    // Repli : formes simples (arbres, bancs, voitures, lampadaires) dans leurs propres maillages, masqués si les modèles GLB sont chargés.
+    const fbP = new LY.Builder(), fbG = new LY.Builder(), GL = { trees: [], palms: [], benches: [], cars: [] };
 
     function collider(x0, y0, z0, x1, y1, z1, tag) {
       const b = { x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0, y1, z0: Math.min(z0, z1), z1: Math.max(z0, z1), on: true, tag };
@@ -181,58 +183,61 @@
     /* ---------- Arbres, bancs, voitures garées ---------- */
     function tree(x, z, palm) {
       const h = palm ? rr(5, 7) : rr(3, 4.5);
-      m4.compose(v.set(x, 0.16 + h / 2, z), q.identity(), s.set(1, h, 1)); plain.geom(cyl, m4, 0x5a3a26);
+      (palm ? GL.palms : GL.trees).push({ x, z, h });
+      m4.compose(v.set(x, 0.16 + h / 2, z), q.identity(), s.set(1, h, 1)); fbP.geom(cyl, m4, 0x5a3a26);
       collider(x - 0.2, 0, z - 0.2, x + 0.2, h, z + 0.2);
       if (palm) {
         for (let i = 0; i < 6; i++) {
           const a = (i / 6) * Math.PI * 2 + rand();
           q.setFromEuler(new THREE.Euler(0.9, a, 0, 'YXZ'));
           m4.compose(v.set(x + Math.sin(a) * 1.1, 0.16 + h - 0.2, z + Math.cos(a) * 1.1), q, s.set(0.5, 0.08, 2.2));
-          plain.geom(new THREE.BoxGeometry(1, 1, 1), m4, i % 2 ? 0x4a5a22 : 0x5e6a2a);
+          fbP.geom(new THREE.BoxGeometry(1, 1, 1), m4, i % 2 ? 0x4a5a22 : 0x5e6a2a);
         }
         // 16 sexies : régime de noix de coco et frondes retombantes (variation par hachage de position, sans toucher au flux aléatoire)
         const hs = Math.abs(Math.sin(x * 12.9898 + z * 78.233)) ;
-        for (let i = 0; i < 3; i++) { const a = hs * 6 + i * 2.1; m4.compose(v.set(x + Math.sin(a) * 0.22, 0.16 + h - 0.35, z + Math.cos(a) * 0.22), q.identity(), s.set(0.2, 0.2, 0.2)); plain.geom(ico, m4, 0x6b4a22); }
+        for (let i = 0; i < 3; i++) { const a = hs * 6 + i * 2.1; m4.compose(v.set(x + Math.sin(a) * 0.22, 0.16 + h - 0.35, z + Math.cos(a) * 0.22), q.identity(), s.set(0.2, 0.2, 0.2)); fbP.geom(ico, m4, 0x6b4a22); }
         for (let i = 0; i < 4; i++) {
           const a = (i / 4) * Math.PI * 2 + hs * 3;
           q.setFromEuler(new THREE.Euler(1.5, a, 0, 'YXZ'));
           m4.compose(v.set(x + Math.sin(a) * 1.9, 0.16 + h - 0.9, z + Math.cos(a) * 1.9), q, s.set(0.4, 0.06, 1.4));
-          plain.geom(new THREE.BoxGeometry(1, 1, 1), m4, i % 2 ? 0x3e4e1c : 0x566326);
+          fbP.geom(new THREE.BoxGeometry(1, 1, 1), m4, i % 2 ? 0x3e4e1c : 0x566326);
         }
       } else {
         const r = rr(1.3, 1.9);
         q.setFromEuler(new THREE.Euler(rand(), rand(), 0));
-        m4.compose(v.set(x, 0.16 + h + r * 0.4, z), q, s.set(r, r * 1.1, r)); plain.geom(ico, m4, pick([0x4a5a22, 0x5a6626, 0x6a6a2a]));
+        m4.compose(v.set(x, 0.16 + h + r * 0.4, z), q, s.set(r, r * 1.1, r)); fbP.geom(ico, m4, pick([0x4a5a22, 0x5a6626, 0x6a6a2a]));
         // masses secondaires : feuillage plus épais, tons variés (hachage de position)
         const hs = Math.abs(Math.sin(x * 12.9898 + z * 78.233)), a2 = hs * 6.28;
-        m4.compose(v.set(x + Math.sin(a2) * r * 0.6, 0.16 + h + r * 0.15, z + Math.cos(a2) * r * 0.6), q.identity(), s.set(r * 0.65, r * 0.65, r * 0.65)); plain.geom(ico, m4, hs > 0.5 ? 0x6e6a2c : 0x52642a);
-        m4.compose(v.set(x - Math.sin(a2) * r * 0.5, 0.16 + h + r * 0.75, z - Math.cos(a2) * r * 0.5), q, s.set(r * 0.55, r * 0.55, r * 0.55)); plain.geom(ico, m4, 0x5f6e2e);
+        m4.compose(v.set(x + Math.sin(a2) * r * 0.6, 0.16 + h + r * 0.15, z + Math.cos(a2) * r * 0.6), q.identity(), s.set(r * 0.65, r * 0.65, r * 0.65)); fbP.geom(ico, m4, hs > 0.5 ? 0x6e6a2c : 0x52642a);
+        m4.compose(v.set(x - Math.sin(a2) * r * 0.5, 0.16 + h + r * 0.75, z - Math.cos(a2) * r * 0.5), q, s.set(r * 0.55, r * 0.55, r * 0.55)); fbP.geom(ico, m4, 0x5f6e2e);
       }
     }
     function bench(x, z, rot) {
+      GL.benches.push({ x, z, rot });
       const g = new THREE.BoxGeometry(1.8, 0.1, 0.5), back = new THREE.BoxGeometry(1.8, 0.45, 0.08);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
-      m4.compose(v.set(x, 0.62, z), q, s.set(1, 1, 1)); plain.geom(g, m4, 0x7a4a2a);
+      m4.compose(v.set(x, 0.62, z), q, s.set(1, 1, 1)); fbP.geom(g, m4, 0x7a4a2a);
       const off = new THREE.Vector3(0, 0, -0.22).applyQuaternion(q);
-      m4.compose(v.set(x + off.x, 0.9, z + off.z), q, s.set(1, 1, 1)); plain.geom(back, m4, 0x7a4a2a);
-      m4.compose(v.set(x, 0.38, z), q, s.set(1.6, 0.45, 0.35)); plain.geom(new THREE.BoxGeometry(1, 1, 1), m4, 0x2a1e18);
+      m4.compose(v.set(x + off.x, 0.9, z + off.z), q, s.set(1, 1, 1)); fbP.geom(back, m4, 0x7a4a2a);
+      m4.compose(v.set(x, 0.38, z), q, s.set(1.6, 0.45, 0.35)); fbP.geom(new THREE.BoxGeometry(1, 1, 1), m4, 0x2a1e18);
       const hw = Math.abs(Math.cos(rot)) * 0.9 + Math.abs(Math.sin(rot)) * 0.25, hd = Math.abs(Math.sin(rot)) * 0.9 + Math.abs(Math.cos(rot)) * 0.25;
       collider(x - hw, 0, z - hd, x + hw, 0.68, z + hd);
     }
     function car(x, z, alongX, col) {
       const L = 4.2, Wd = 1.8;
+      GL.cars.push({ x, z, alongX, col });
       const hx = alongX ? L / 2 : Wd / 2, hz = alongX ? Wd / 2 : L / 2;
       const c = new THREE.Color(col);
-      plain.box(x - hx, 0.35, z - hz, x + hx, 1.0, z + hz, c, {});
+      fbP.box(x - hx, 0.35, z - hz, x + hx, 1.0, z + hz, c, {});
       const cx = alongX ? 1.25 : Wd / 2 - 0.08, cz = alongX ? Wd / 2 - 0.08 : 1.25;
-      plain.box(x - cx, 1.0, z - cz, x + cx, 1.55, z + cz, new THREE.Color(0x2a1a16), {});
-      plain.box(x - cx + 0.05, 1.55, z - cz + 0.05, x + cx - 0.05, 1.6, z + cz - 0.05, c, {});
+      fbP.box(x - cx, 1.0, z - cz, x + cx, 1.55, z + cz, new THREE.Color(0x2a1a16), {});
+      fbP.box(x - cx + 0.05, 1.55, z - cz + 0.05, x + cx - 0.05, 1.6, z + cz - 0.05, c, {});
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
         const wx = alongX ? sx * 1.35 : sx * (Wd / 2), wz = alongX ? sz * (Wd / 2) : sz * 1.35;
-        plain.box(x + wx - 0.33, 0, z + wz - 0.33, x + wx + 0.33, 0.66, z + wz + 0.33, 0x141010, {});
+        fbP.box(x + wx - 0.33, 0, z + wz - 0.33, x + wx + 0.33, 0.66, z + wz + 0.33, 0x141010, {});
       }
       const fx = alongX ? hx : 0, fz = alongX ? 0 : hz;
-      glow.box(x + (alongX ? hx : -0.7), 0.65, z + (alongX ? -0.7 : hz), x + (alongX ? hx + 0.02 : -0.4), 0.85, z + (alongX ? -0.4 : hz + 0.02), new THREE.Color(0xfff0c8), {});
+      fbG.box(x + (alongX ? hx : -0.7), 0.65, z + (alongX ? -0.7 : hz), x + (alongX ? hx + 0.02 : -0.4), 0.85, z + (alongX ? -0.4 : hz + 0.02), new THREE.Color(0xfff0c8), {});
       void fx; void fz;
       collider(x - hx, 0, z - hz, x + hx, 1.6, z + hz);
     }
@@ -435,20 +440,20 @@
     const lampBrace = new THREE.BoxGeometry(0.04, 0.04, 0.62).rotateX(-0.72).translate(0, 0, 0.3);
     const glowPts = [];
     for (const [x, z, rot] of lampPos) {
-      m4.compose(v.set(x, 0.16 + 2.5, z), q.identity(), s.set(1, 1, 1)); plain.geom(poleGeo, m4, 0x2a1e18);
+      m4.compose(v.set(x, 0.16 + 2.5, z), q.identity(), s.set(1, 1, 1)); fbP.geom(poleGeo, m4, 0x2a1e18);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
       const off = new THREE.Vector3(0, 0, 0.55).applyQuaternion(q);
-      m4.compose(v.set(x + off.x, 5.1, z + off.z), q, s.set(1, 1, 1)); plain.geom(armGeo, m4, 0x2a1e18);
+      m4.compose(v.set(x + off.x, 5.1, z + off.z), q, s.set(1, 1, 1)); fbP.geom(armGeo, m4, 0x2a1e18);
       const hx = x + off.x * 2, hz = z + off.z * 2;
-      glow.box(hx - 0.18, 4.95, hz - 0.18, hx + 0.18, 5.12, hz + 0.18, new THREE.Color(0xffd9a0), {});
+      fbG.box(hx - 0.18, 4.95, hz - 0.18, hx + 0.18, 5.12, hz + 0.18, new THREE.Color(0xffd9a0), {});
       glowPts.push(hx, 4.85, hz);
       if (lampLod > 0) { // socle, bagues, crosse et chapeau de lanterne (détail moyen et plus)
-        m4.compose(v.set(x, 0.16 + 0.2, z), q0, s.set(1, 1, 1)); plain.geom(lampBase, m4, 0x2a1e18);
-        m4.compose(v.set(x, 0.62, z), q0, s.set(1, 1, 1)); plain.geom(lampRing, m4, 0x7a5a36);
-        m4.compose(v.set(x, 3.2, z), q0, s.set(1, 1, 1)); plain.geom(lampRing, m4, 0x7a5a36);
-        m4.compose(v.set(x, 4.87, z), q, s.set(1, 1, 1)); plain.geom(lampBrace, m4, 0x2a1e18);
-        m4.compose(v.set(hx, 5.24, hz), q0, s.set(1, 1, 1)); plain.geom(lampCap, m4, 0x3a2a20);
-        if (lampLod > 1) { m4.compose(v.set(hx, 5.39, hz), q0, s.set(1, 1, 1)); plain.geom(lampFinial, m4, 0x7a5a36); }
+        m4.compose(v.set(x, 0.16 + 0.2, z), q0, s.set(1, 1, 1)); fbP.geom(lampBase, m4, 0x2a1e18);
+        m4.compose(v.set(x, 0.62, z), q0, s.set(1, 1, 1)); fbP.geom(lampRing, m4, 0x7a5a36);
+        m4.compose(v.set(x, 3.2, z), q0, s.set(1, 1, 1)); fbP.geom(lampRing, m4, 0x7a5a36);
+        m4.compose(v.set(x, 4.87, z), q, s.set(1, 1, 1)); fbP.geom(lampBrace, m4, 0x2a1e18);
+        m4.compose(v.set(hx, 5.24, hz), q0, s.set(1, 1, 1)); fbP.geom(lampCap, m4, 0x3a2a20);
+        if (lampLod > 1) { m4.compose(v.set(hx, 5.39, hz), q0, s.set(1, 1, 1)); fbP.geom(lampFinial, m4, 0x7a5a36); }
       }
       collider(x - 0.12, 0, z - 0.12, x + 0.12, 5, z + 0.12);
     }
@@ -1004,6 +1009,52 @@
     const glowMesh = glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }));
     for (const m of [facadeMesh, plainMesh]) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
     glowMesh.frustumCulled = false; scene.add(glowMesh);
+    // Repli (formes simples) : visible seulement si les GLB ne se chargent pas.
+    const fbPM = fbP.mesh(new THREE.MeshPhongMaterial({ shininess: 0, specular: 0, vertexColors: true })), fbGM = fbG.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }));
+    fbPM.castShadow = true; fbPM.receiveShadow = true; fbPM.frustumCulled = false; fbGM.frustumCulled = false; scene.add(fbPM); scene.add(fbGM);
+    W.fallbackMeshes = [fbPM, fbGM]; W.glbGroup = new THREE.Group(); W.glbGroup.name = 'glb-ville'; scene.add(W.glbGroup);
+    function useGlb(ok) {
+      fbPM.visible = fbGM.visible = !ok; W.glbGroup.visible = ok; W.glbOk = ok;
+    }
+    useGlb(false); W.glbGroup.visible = false;
+    if (LY.Glb) LY.Glb.promise.then(() => {
+      if (!LY.Glb.ready) return useGlb(false);
+      try {
+        const Gb = LY.Glb, up = Math.PI;
+        const hash = (x, z) => Math.abs(Math.sin(x * 12.9898 + z * 78.233)) % 1;
+        const carTint = [0xc94f2c, 0xe8a25a, 0xf4e2c8, 0x9a3a4a, 0x7a8a3a, 0x4a3a30, 0xb87a3a];
+        const add = (g) => W.glbGroup.add(g);
+        add(Gb.place('lampadaire', lampPos.map(([x, z, rot]) => ({ x, y: 0.16, z, rot: rot - Math.PI / 2 }))));
+        add(Gb.place('arbre', GL.trees.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: hash(o.x, o.z) * 6.28, s: o.h / 3.4 }))));
+        add(Gb.place('palmier', GL.palms.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: hash(o.x, o.z) * 6.28, s: o.h / 6 }))));
+        add(Gb.place('banc', GL.benches.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: o.rot }))));
+        const cars = { a: [], b: [] };
+        GL.cars.forEach((o, i) => (i % 2 ? cars.b : cars.a).push({ x: o.x, y: 0, z: o.z, rot: (o.alongX ? 0 : Math.PI / 2) + (hash(o.x, o.z) < 0.5 ? 0 : up), col: o.col }));
+        add(Gb.place('voiture_a', cars.a, { shiny: true })); add(Gb.place('voiture_b', cars.b, { shiny: true }));
+        // Nouveau mobilier urbain (avec collisions) : poubelles, panneaux, feux tricolores aux carrefours
+        const bins = [], signs = [], lights = [];
+        for (const o of GL.benches) { const dx = Math.abs(Math.sin(o.rot)) > 0.5 ? 0 : 1.5, dz = dx ? 0 : 1.5; bins.push({ x: o.x + dx, y: 0.16, z: o.z + dz, rot: 0 }); collider(o.x + dx - 0.25, 0, o.z + dz - 0.25, o.x + dx + 0.25, 0.9, o.z + dz + 0.25); }
+        for (const xs of XS.slice(1, 6)) for (const zs of ZS.slice(1, 4)) {
+          const cx = xs + RW + 0.9, cz = zs + RW + 0.9, ox = xs - RW - 0.9, oz = zs - RW - 0.9;
+          lights.push({ x: cx, y: 0.16, z: cz, rot: Math.PI }, { x: ox, y: 0.16, z: oz, rot: 0 });
+          signs.push({ x: ox, y: 0.16, z: cz, rot: Math.PI / 2 });
+          for (const l of [[cx, cz], [ox, oz]]) collider(l[0] - 0.15, 0, l[1] - 0.15, l[0] + 0.15, 4.2, l[1] + 0.15);
+          collider(ox - 0.12, 0, cz - 0.12, ox + 0.12, 2.5, cz + 0.12);
+        }
+        add(Gb.place('poubelle', bins)); add(Gb.place('panneau', signs)); add(Gb.place('feux', lights));
+        // AO de contact au sol (réglée par LY.gfx.ao)
+        const ao = [];
+        for (const o of GL.cars) ao.push({ x: o.x, z: o.z, y: 0.01, rx: o.alongX ? 3.0 : 1.5, rz: o.alongX ? 1.5 : 3.0 });
+        for (const o of GL.trees.concat(GL.palms)) ao.push({ x: o.x, z: o.z, rx: 1.4, rz: 1.4 });
+        for (const o of GL.benches) ao.push({ x: o.x, z: o.z, rx: Math.abs(Math.sin(o.rot)) > 0.5 ? 0.8 : 1.4, rz: Math.abs(Math.sin(o.rot)) > 0.5 ? 1.4 : 0.8 });
+        for (const o of lampPos) ao.push({ x: o[0], z: o[1], rx: 0.6, rz: 0.6 });
+        for (const o of bins.concat(signs, lights)) ao.push({ x: o.x, z: o.z, rx: 0.6, rz: 0.6 });
+        W.glbGroup.add(Gb.contactAO(ao));
+        useGlb(true);
+      } catch (e) { console.warn('LY10 : placement des modèles GLB impossible, repli.', e && e.message); W.glbGroup.clear(); useGlb(false); }
+    }).catch(() => useGlb(false));
+    else useGlb(false);
+    W.useGlb = useGlb;
 
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(glowPts, 3));
     const pts = new THREE.Points(pg, new THREE.PointsMaterial({ size: 3.2, map: LY.glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffc27a }));
