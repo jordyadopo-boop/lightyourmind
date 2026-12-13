@@ -123,6 +123,7 @@
   const amours = LY.makeAmours({ scene, W, P, life, vie, hero, camera, renderer, getCam: () => cam, getHour: () => (minutes / 60) % 24, getDrive: () => drive, toast: (m, t) => toast(m, t), fade: (f, m) => fade(f, m), isTouch });
   const meteo = LY.makeMeteo({ scene, camera, W, life });
   LY.makeRues({ scene, W });
+  const quart = LY.makeQuartiers({ scene, W, P, getAudio: () => ({ AC, master }) });
   let voyage = null;
   const R = 0.35, STEP = 0.45, HEIGHT = 1.75;
 
@@ -593,7 +594,7 @@
       ['Circuit de karting', -465, -42, -388, 22, 1], ['Piste d’aviation', -252, -52, -204, -6, 1],
       ['Docks d’Exode', 45, 40, 150, 62, 1], ['Quais de la Marée Dorée', -140, 40, 45, 62, 1], ['Baie de Solène', -472, 62, 150, 115, 2],
       ['Place des Lumières', -45, -45, 45, 40, 2], ['Jardins d’Ambre', -140, -45, -45, 40, 2], ['Résidence Aurore', 45, -45, 150, 40, 2],
-      ['Les Hauts de Cendrelune', -140, -150, 150, -45, 2], ['Terres de Vermeil', -472, -150, -140, 115, 3]];
+      ['Les Hauts de Cendrelune', -140, -150, 150, -45, 2], ['Terres de Vermeil', -472, -150, -140, 115, 3]].concat((LY.QUARTIERS || []).map((q) => [q[0], q[2], q[3], q[4], q[5], q[6]]));
     const SN_X = { '-135': 'Boulevard des Cèdres Rouges', '-90': 'Rue des Lanternes', '-45': 'Avenue du Crépuscule', '0': 'Grand Boulevard de Solène', '45': 'Avenue Cuivre-et-Miel', '90': 'Rue des Marronniers Dorés', '135': 'Boulevard de l’Horizon' };
     const SN_Z = { '-135': 'Rue des Ardoises', '-90': 'Avenue des Embruns', '-45': 'Boulevard Belle-Ambre', '0': 'Avenue de la Corniche', '40': 'Promenade des Quais' };
     // itinéraire : point → route la plus proche → grille des rues (Dijkstra) → route la plus proche → point
@@ -1212,7 +1213,7 @@
     }
     W.update(T, dt);
     if (playing) mis.update(dt, T);
-    life.update(T, dt, minutes / 60); rue.update(dt); meteo.update(T, dt);
+    life.update(T, dt, minutes / 60); if (quart.update) quart.update(dt, T); quart.ambience(P.pos.x, P.pos.z); rue.update(dt); meteo.update(T, dt);
     arche.update(dt, T); ly10.update(dt, T); zones.update(dt, T); voyage.update(dt, T, playing && !paused);
     failles.tick(T);
     if (playing && !paused) {
@@ -1269,6 +1270,6 @@
   let dbgView = null;
   LY.outfit.init({ renderer, scene, W, hero, P, mis, camera, cam });
   LY.wanted.init({ scene, W, P, mis, game: LY.game, getDrive: () => drive });
-  LY.debug = { REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, ann, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
+  LY.debug = { quart, REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, ann, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
     audio: { get musicVol() { return aud.music; }, get sfxVol() { return aud.sfx; }, setMusicVol: (v) => setVol('music', v), setSfxVol: (v) => setVol('sfx', v), get musicGain() { return musicBus ? musicBus.gain.value : null; }, get sfxGain() { return master ? master.gain.value : null; }, emitters: emitDbg, get score() { return score; }, wheel, wheelOpen, wheelPick, wheelClose, initAudio, occluded, creditsOpen, creditsClose, data: LY.radioData }, trailer };
 })();

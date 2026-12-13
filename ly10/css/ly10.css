@@ -486,3 +486,4 @@ body.ar #bAR{background:linear-gradient(90deg,var(--gold),var(--gold2));color:#1
 .arTag{position:absolute;left:0;top:0;margin:-30px 0 0 -4px;padding:3px 9px 3px 12px;border-left:3px solid var(--c,#ffc86b);background:rgba(26,15,10,.62);border-radius:0 8px 8px 0;color:#fff3dd;font:600 13px Jost,sans-serif;white-space:nowrap;text-shadow:0 1px 2px #000;will-change:transform}
 .arTag::after{content:'';position:absolute;left:-5px;bottom:-9px;width:8px;height:8px;border-radius:50%;background:var(--c,#ffc86b);box-shadow:0 0 8px var(--c,#ffc86b)}
 .arTag b{font-weight:600}.arTag i{font-style:normal;opacity:.7;margin-left:8px;font-size:11px}
+#place{display:block;max-width:min(150px,22vw);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

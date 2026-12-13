@@ -110,6 +110,7 @@
       if (ix === SPECIAL.houses[0] && iz === SPECIAL.houses[1]) { lotsSpecial(ix0, iz0, ix1, iz1, 'houses'); continue; }
       if (ix === SPECIAL.hotel[0] && iz === SPECIAL.hotel[1]) { lotsSpecial(ix0, iz0, ix1, iz1, 'hotel'); continue; }
       if (ix === 4 && iz === 3) { plaza(ix0, iz0, ix1, iz1); continue; }
+      if (LY.Monu && LY.Monu.has(ix, iz)) { LY.Monu.build(ix, iz, { plain, glow, solidBox, collider, tree, bench, W }, { x0: ix0, z0: iz0, x1: ix1, z1: iz1 }); continue; }
       const r = rand();
       if (r < 0.25) building(ix0, iz0, ix1, iz1, far, center);
       else if (r < 0.6) {

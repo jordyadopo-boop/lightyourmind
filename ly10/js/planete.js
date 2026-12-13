@@ -111,12 +111,13 @@
       + '#plCard{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);transform:translateX(-50%);display:none;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;padding:12px 16px;border-radius:18px;background:#27120aee;border:1px solid #c94f2c;color:#fff3dd;font:600 14px Jost,sans-serif;max-width:94vw}'
       + '#plCard.on{display:flex}#plCard button.go{background:#ff9a3c;color:#1a0c05;border-color:#ff9a3c}'
       + '#plFly{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#1a0c05f2;color:#fff3dd;font:600 18px Jost,sans-serif;text-align:center;padding:20px}#plFly.on{display:flex}'
+      + '#planet #plCab{position:static;inset:auto;width:min(94vw,860px);height:min(46vh,340px);border-radius:18px;border:2px solid #5a3220;touch-action:none}#plMin{font:700 22px Jost,sans-serif;color:#ffc86b}'
       + '#plBar{width:min(70vw,420px);height:8px;border-radius:6px;background:#3b2414;overflow:hidden}#plBar i{display:block;height:100%;width:0;background:#ff9a3c}';
     document.head.appendChild(css);
     root = document.createElement('div'); root.id = 'planet';
     root.innerHTML = '<canvas></canvas><div id="plTop"><b>PLANÈTE ' + NAME.toUpperCase() + '</b><button id="plMe">Moi</button><button id="plX">✕</button></div>'
       + '<div id="plCard"><span id="plTxt"></span><button class="go" id="plGo">✈ Partir ici</button><button id="plNo">Fermer</button></div>'
-      + '<div id="plFly"><div>✈</div><div id="plFt"></div><div id="plBar"><i></i></div><button id="plSkip">Passer le vol</button></div>';
+      + '<div id="plFly"><canvas id="plCab" width="860" height="340"></canvas><div id="plFt"></div><div id="plMin"></div><div id="plBar"><i></i></div><button id="plSkip" style="min-height:44px"></button></div>';
     document.body.appendChild(root); cv = root.querySelector('canvas'); g = cv.getContext('2d');
     const pts = new Map(); let d0 = 0, s0 = 1, moved = 0, t0 = 0;
     const dist = () => { const a = [...pts.values()]; return a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0; };
@@ -142,12 +143,33 @@
     $('plTxt').textContent = sel.name + ' · ' + conts[sel.cont].name + (sel.id === curId ? ' · vous êtes ici' : ' · ' + d + ' km');
     $('plGo').style.display = sel.id === curId ? 'none' : ''; el.classList.add('on');
   }
+  const EN = /^en/i.test(navigator.language || ''), TT = EN ? { skip: 'Skip flight', fl: 'Flight to ', min: ' min left', seat: 'Seat 14A' } : { skip: 'Passer le vol', fl: 'Vol vers ', min: ' min restantes', seat: 'Siège 14A' };
+  // cabine vue depuis un siège passager : hublots, ciel qui défile, nuages, aile
+  function drawCabin(t, p) {
+    const cb = $('plCab'); if (!cb) return; const k = cb.getContext('2d'), W = cb.width, H = cb.height;
+    k.fillStyle = '#3a2216'; k.fillRect(0, 0, W, H);
+    const wy = H * 0.2, wh = H * 0.42, ww = W * 0.19;
+    for (let i = 0; i < 3; i++) {
+      const x = W * 0.07 + i * W * 0.31;
+      k.save(); k.beginPath(); k.roundRect(x, wy, ww * 1.4, wh, 40); k.clip();
+      const sky = k.createLinearGradient(0, wy, 0, wy + wh); const dusk = Math.sin(p * Math.PI);
+      sky.addColorStop(0, dusk > 0.5 ? '#ff9a3c' : '#ffc86b'); sky.addColorStop(1, '#fff0c8'); k.fillStyle = sky; k.fillRect(x, wy, ww * 1.4, wh);
+      k.fillStyle = '#fff8e8cc';
+      for (let c = 0; c < 6; c++) { const cxp = ((c * 97 + i * 41 - t * (60 + c * 14)) % (ww * 2.4) + ww * 2.4) % (ww * 2.4) - ww * 0.5 + x, cyp = wy + wh * (0.2 + (c * 0.37 % 0.6)); k.beginPath(); k.ellipse(cxp, cyp, 38 + c * 6, 12 + c * 2, 0, 0, 7); k.ellipse(cxp + 22, cyp - 8, 26, 12, 0, 0, 7); k.fill(); }
+      if (i === 1) { k.fillStyle = '#7a8a93'; k.beginPath(); k.moveTo(x, wy + wh * 0.8); k.lineTo(x + ww * 1.4, wy + wh * 0.62); k.lineTo(x + ww * 1.4, wy + wh); k.lineTo(x, wy + wh); k.fill(); }
+      k.restore(); k.lineWidth = 7; k.strokeStyle = '#e8d2b0'; k.beginPath(); k.roundRect(x, wy, ww * 1.4, wh, 40); k.stroke();
+    }
+    k.fillStyle = '#c94f2c'; k.fillRect(0, H * 0.72, W, H * 0.28);
+    k.fillStyle = '#7a2e18'; for (let i = 0; i < 4; i++) { k.beginPath(); k.roundRect(W * 0.08 + i * W * 0.24, H * 0.6, W * 0.17, H * 0.34, 18); k.fill(); }
+    k.fillStyle = '#ffc86b'; k.font = '700 14px Jost,sans-serif'; k.fillText(TT.seat, 14, H - 12);
+  }
   function fly(ct) {
     const c = countries[curId], d = Math.round(Math.hypot(wdx(ct.x, c.x), ct.y - c.y));
     fl = { id: ct.id, t: 0, dur: Math.max(3, Math.min(9, d / 220)) };
-    $('plFt').innerHTML = '✈ Vol vers ' + ct.name + '<br><small>' + conts[ct.cont].name + ' · ' + d + ' km</small>'; $('plFly').classList.add('on'); $('plCard').classList.remove('on');
+    $('plSkip').textContent = TT.skip; const totMin = Math.max(5, Math.round(d / 9));
+    $('plFt').innerHTML = '✈ ' + TT.fl + ct.name + '<br><small>' + conts[ct.cont].name + ' · ' + d + ' km</small>'; $('plFly').classList.add('on'); $('plCard').classList.remove('on');
     let last = performance.now();
-    const step = (now) => { if (!fl) return; fl.t += Math.min(0.1, (now - last) / 1000); last = now; root.querySelector('#plBar i').style.width = Math.min(100, fl.t / fl.dur * 100) + '%';
+    const step = (now) => { if (!fl) return; fl.t += Math.min(0.1, (now - last) / 1000); last = now; const pr = Math.min(1, fl.t / fl.dur); root.querySelector('#plBar i').style.width = pr * 100 + '%'; $('plMin').textContent = Math.max(0, Math.ceil(totMin * (1 - pr))) + TT.min; drawCabin(fl.t, pr);
       if (fl.t >= fl.dur) { const id = fl.id; fl = null; $('plFly').classList.remove('on'); arrive(id); } else requestAnimationFrame(step); };
     requestAnimationFrame(step);
   }
