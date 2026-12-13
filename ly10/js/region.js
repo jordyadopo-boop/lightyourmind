@@ -1,11 +1,9 @@
 /* LY10 — Région : monde de 100 km de rayon, généré (graine fixe), chargé par morceaux de 400 m.
    Solène (la zone faite main) reste la capitale, au centre. Tous les noms sont inventés.
-   LY.makeRegion(scene, W) → R */
+   LY.makeCountry(scene, W, cfg) → R (un pays ; planete.js les crée à la demande) */
 (function () {
   'use strict';
   const LY = (window.LY = window.LY || {});
-  const SEED = 20241013;
-  const RADIUS = 100000, CX0 = -160, CZ0 = -20;     // centre de la région
   const CH = 400;                                    // taille d'un morceau
   const ZS = { x0: -1200, x1: 1200, z0: -1200, z1: 800 };      // zone capitale (sol plat, géré par world.js)
   const OLD = { x0: -1200, x1: 1200, z0: -1200, z1: 240 };     // où la physique « ancienne » s'applique
@@ -15,16 +13,6 @@
 
   const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const lerp = (a, b, t) => a + (b - a) * t;
-  function hash(a, b, c) {
-    let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul((c || 0) + SEED, 1442695041);
-    h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296;
-  }
-  function vnoise(x, z, s) {
-    const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
-    const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
-    return lerp(lerp(hash(ix, iz, s), hash(ix + 1, iz, s), u), lerp(hash(ix, iz + 1, s), hash(ix + 1, iz + 1, s), u), v);
-  }
-  function fbm(x, z, o, s) { let a = 0.5, f = 1, r = 0, n = 0; for (let i = 0; i < o; i++) { r += a * vnoise(x * f, z * f, (s || 0) + i * 17); n += a; a *= 0.5; f *= 2; } return r / n; }
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   const pick = (r, a) => a[Math.floor(r() * a.length) % a.length];
 
@@ -33,20 +21,15 @@
     { pre: ['Al', 'Av', 'Cél', 'Éli', 'Ily', 'Lor', 'Mir', 'Sol', 'Vér', 'Ysé', 'Orn', 'Ély', 'Ama', 'Séra'], suf: ['ène', 'anne', 'ora', 'ys', 'ielle', 'essa', 'ane', 'ine', 'aë', 'ire', 'ance', 'onde'] },
     { pre: ['Brun', 'Cald', 'Dor', 'Fer', 'Gran', 'Haut', 'Mont', 'Roc', 'Tour', 'Val', 'Var', 'Cast', 'Bel', 'Harm'], suf: ['mer', 'vaux', 'ac', 'ens', 'ois', 'ay', 'ange', 'ières', 'ond', 'eil', 'èze', 'ault'] },
     { pre: ['Aur', 'Ber', 'Cam', 'Dal', 'Esc', 'Fal', 'Mal', 'Nér', 'Or', 'Pal', 'Sab', 'Tar', 'Zel', 'Ond'], suf: ['ia', 'ora', 'aya', 'ado', 'elia', 'ona', 'ines', 'ula', 'ara', 'etta', 'ève', 'illa'] },
+    { pre: ['Kor', 'Vash', 'Tem', 'Zan', 'Ruk', 'Sem', 'Dhar', 'Ish', 'Nar', 'Oun', 'Tal', 'Ur'], suf: ['ath', 'ûn', 'esh', 'ari', 'oum', 'ekar', 'ishan', 'ota', 'ûr', 'ahl', 'eni'] },
+    { pre: ['Ska', 'Ves', 'Lund', 'Hald', 'Ryn', 'Eir', 'Fjor', 'Syl', 'Brenn', 'Tor', 'Aun', 'Hel'], suf: ['vik', 'holm', 'stad', 'dal', 'fors', 'heim', 'næs', 'gard', 'sund', 'mark'] },
+    { pre: ['Ma', 'Ta', 'Ko', 'Hae', 'Ra', 'Ne', 'Yu', 'Sae', 'Mo', 'Kiu', 'Fu', 'Lu'], suf: ['kari', 'mura', 'tane', 'shima', 'kawa', 'mori', 'nami', 'yori', 'raku', 'tomi'] },
+    { pre: ['Ay', 'Quel', 'Zul', 'Marr', 'Tez', 'Ocu', 'Pach', 'Hua', 'Ixt', 'Cho', 'Nah', 'Yax'], suf: ['atl', 'tlan', 'mayo', 'ucan', 'ixa', 'oqui', 'alco', 'iztl', 'ula', 'epec'] },
+    { pre: ['Bel', 'Cor', 'Dun', 'Glen', 'Kil', 'Lang', 'Ros', 'Strath', 'Tre', 'Wyn', 'Ard', 'Ban'], suf: ['more', 'ford', 'wick', 'ness', 'combe', 'bury', 'rigg', 'lyn', 'den', 'garth'] },
   ];
   const BAN = /^(paris|lyon|nice|rome|milan|berlin|london|londres|madrid|tokyo|lima|oslo|nancy|dijon|metz|tours|lille|nantes|brest|rouen|reims|caen|cannes|vienne|bern|kiev|riga|doha|cali|dakar|abidjan|lagos|accra|alger|tunis|mali|togo|benin|perou|chine|inde|cuba|tarbes|aurillac)$/i;
   const VOW = /^[aeiouyéèêàâîïôûAEIOUYÉÈÊÀÂÎÏÔÛHh]/;
   const de = (x) => (VOW.test(x) ? 'd’' : 'de ') + x;
-  const used = new Set();
-  function invent(r, sty) {
-    for (let k = 0; k < 40; k++) {
-      const S = STY[sty % STY.length], n = pick(r, S.pre) + pick(r, S.suf);
-      const key = n.toLowerCase();
-      if (used.has(key) || BAN.test(n) || n.length < 4) continue;
-      used.add(key); return n;
-    }
-    const n = pick(r, STY[0].pre) + pick(r, STY[1].suf) + 'e'; used.add(n.toLowerCase()); return n;
-  }
   const KINDS = {
     fin: { fr: 'Quartier d’affaires', en: 'Business district', col: ['#b9a89a', '#c7b8a0', '#a99888', '#cdbba2'], hMin: 30, hMax: 120, lots: 1, tpl: ['Les Cimes {de}', 'Le Cercle {X}', 'Quartier {X}-Haut'] },
     old: { fr: 'Vieille ville', en: 'Old town', col: ['#d8b890', '#c9a27a', '#e0c9a5', '#caa07c'], hMin: 11, hMax: 22, lots: 4, tpl: ['Le Vieux {X}', 'Les Ruelles {de}', 'Vieille-Ville {de}'] },
@@ -62,6 +45,34 @@
     ['les', 'Coquelicots'], ['l’', 'Aube'], ['le', 'Bosquet'], ['la', 'Venelle'], ['les', 'Citronniers'], ['le', 'Soleil'], ['la', 'Marne Rousse'], ['les', 'Pins'], ['le', 'Cristal'], ['l’', 'Orient'], ['la', 'Dune'], ['le', 'Phare'], ['la', 'Cascade']];
   const TYPES = ['Rue', 'Rue', 'Allée', 'Rue', 'Passage', 'Rue', 'Impasse'];
   const ART = { la: 'de la ', le: 'du ', les: 'des ', 'l’': 'de l’' };
+  LY.nameKit = { STY, BAN, rng, pick, de };
+  /* ---------------- Fabrique (un pays) ---------------- */
+  LY.makeCountry = function (scene, W, CC) {
+    const K = CC || {};
+    const SEED = K.seed || 20241013, CX0 = K.cx === undefined ? -160 : K.cx, CZ0 = K.cz === undefined ? -20 : K.cz, RADIUS = K.radius || 100000;
+    const HOME = K.home !== false, CNAME = K.name || 'Solène';
+    const R = { on: false, active: false, ready: false, home: HOME, country: K };
+    const THREE_ = THREE;
+  function hash(a, b, c) {
+    let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul((c || 0) + SEED, 1442695041);
+    h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296;
+  }
+  function vnoise(x, z, s) {
+    const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
+    const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+    return lerp(lerp(hash(ix, iz, s), hash(ix + 1, iz, s), u), lerp(hash(ix, iz + 1, s), hash(ix + 1, iz + 1, s), u), v);
+  }
+  function fbm(x, z, o, s) { let a = 0.5, f = 1, r = 0, n = 0; for (let i = 0; i < o; i++) { r += a * vnoise(x * f, z * f, (s || 0) + i * 17); n += a; a *= 0.5; f *= 2; } return r / n; }
+  const used = new Set();
+  function invent(r, sty) {
+    for (let k = 0; k < 40; k++) {
+      const S = STY[sty % STY.length], n = pick(r, S.pre) + pick(r, S.suf);
+      const key = n.toLowerCase();
+      if (used.has(key) || BAN.test(n) || n.length < 4) continue;
+      used.add(key); return n;
+    }
+    const n = pick(r, STY[0].pre) + pick(r, STY[1].suf) + 'e'; used.add(n.toLowerCase()); return n;
+  }
   function streetName(city, axis, i, big) {
     const off = Math.floor(hash(city.id, axis, 91) * NOUNS.length);
     const n = NOUNS[(off + Math.abs(i) * 7 + (i < 0 ? 3 : 0)) % NOUNS.length];
@@ -69,10 +80,7 @@
     return T + ' ' + ART[n[0]] + n[1];
   }
 
-  /* ---------------- Fabrique ---------------- */
-  LY.makeRegion = function (scene, W) {
-    const R = { on: false, active: false, ready: false };
-    const THREE_ = THREE;
+
 
     /* ----- relief ----- */
     function coastZ(x) {
@@ -119,11 +127,12 @@
     R.water = (x, z) => hAt(x, z) < -0.9;
 
     /* ----- villes & villages ----- */
+    const pst = (r) => (K.sty ? K.sty[Math.floor(r() * K.sty.length)] : Math.floor(r() * 3));
     function place() {
       const r = rng(SEED), all = [];
-      const cap = { id: 0, cap: true, x: 0, z: -60, r: 700, name: 'Solène', size: 3, base: 0, sty: 0 };
+      const cap = HOME ? { id: 0, cap: true, x: 0, z: -60, r: 700, name: 'Solène', size: 3, base: 0, sty: 0 } : { x: 1e9, z: 1e9 };
       cities = [];
-      const sizes = [3, 3, 2, 2, 2, 1, 1, 1, 1, 1], RR = { 1: 1000, 2: 1600, 3: 2300 };
+      const sizes = HOME ? [3, 3, 2, 2, 2, 1, 1, 1, 1, 1] : [3, 3, 2, 2, 1, 1, 1, 1, 1, 1], RR = { 1: 1000, 2: 1600, 3: 2300 };
       let guard = 0;
       while (all.length < sizes.length && guard++ < 6000) {
         const ang = r() * 6.2832, dist = 9000 + Math.sqrt(r()) * 82000;
@@ -136,7 +145,7 @@
         if (!ok) continue;
         if (all.some((c) => Math.hypot(c.x - x, c.z - z) < 15000) || Math.hypot(x - cap.x, z - cap.z) < 9000) continue;
         const x2 = Math.round(x / PITCH) * PITCH, z2 = Math.round(z / PITCH) * PITCH;
-        all.push({ id: all.length + 1, x: x2, z: z2, r: rad, size: sz, base: Math.max(3, hh), sty: Math.floor(r() * 3), coast: s < 3500 });
+        all.push({ id: all.length + 1, x: x2, z: z2, r: rad, size: sz, base: Math.max(3, hh), sty: pst(r), coast: s < 3500 });
       }
       for (const c of all) { c.name = invent(rng(SEED + c.id * 31), c.sty); }
       cities = all;
@@ -166,15 +175,14 @@
         const hh = h0(x, z); if (hh < 3 || hh > 120) continue;
         if (R.excluded(x, z) || rectDist(x, z, { x0: -3500, x1: 3500, z0: -4500, z1: 1200 }) < 600) continue;
         if (cities.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 1500) || vs.some((v) => Math.hypot(v.x - x, v.z - z) < 3500)) continue;
-        vs.push({ id: 100 + vs.length, x, z, r: 200 + Math.floor(r() * 120), base: Math.max(3, hh), sty: Math.floor(r() * 3) });
+        vs.push({ id: 100 + vs.length, x, z, r: 200 + Math.floor(r() * 120), base: Math.max(3, hh), sty: pst(r) });
       }
       vs.forEach((v) => { v.name = invent(rng(SEED + v.id * 13), v.sty); });
       villages = vs;
-      cities.unshift(cap); // la capitale n'aplatit rien (zone faite main)
-      cap.sites = []; cap.cap = true;
+      if (HOME) { cities.unshift(cap); cap.sites = []; cap.cap = true; } else if (cities[0]) cities[0].capitalOf = true;
     }
     place();
-    const capital = cities[0]; R.cities = cities; R.villages = villages;
+    const capital = HOME ? cities[0] : { r: 0 }; R.cities = cities; R.villages = villages;
     // la capitale ne participe pas au calcul du relief
     const reliefCities = () => cities.filter((c) => !c.cap);
     { const all = cities; cities = reliefCities(); R._rc = cities; cities = all; }
@@ -186,7 +194,7 @@
       let best = null, bd = 1e12;
       for (const c of cities) { const d = (c.x - x) ** 2 + (c.z - z) ** 2; if (d < bd) { bd = d; best = c; } }
       const s = coastZ(x) - z;
-      if (s < 0) return 'Mer de ' + (best ? best.name : 'Solène');
+      if (s < 0) return 'Mer de ' + (best ? best.name : CNAME);
       return (best.cap ? 'Marches' : 'Terres') + ' ' + de(best.name);
     };
 
@@ -313,13 +321,15 @@
         if (best && best.d < 30000 && addEdge(v, best.o, 'sec', 'Route de ' + v.o.name)) done.push(v);
       }
       // sortie est de la capitale : voie droite dans la zone plate
+      if (HOME) {
       const g = { x0: 1300, z0: -45, x1: 150, z1: -45 };
       const k = (cx, cz) => cx + ',' + cz;
       for (let x = 1300; x > 150; x -= 30) {
         const key = k(Math.floor((x - 15) / CH), Math.floor(-45 / CH)); if (!segIdx.has(key)) segIdx.set(key, []);
         segIdx.get(key).push({ x0: x, z0: -45, x1: x - 30, z1: -45, w: 11, kind: 'mot' });
       }
-      void g; bounds_ = true;
+      void g; }
+      bounds_ = true;
     }
 
     /* ----- itinéraire ----- */
@@ -647,7 +657,7 @@
           g.stroke();
         }
         // sortie est de la capitale
-        g.strokeStyle = '#ffb55a'; g.lineWidth = Math.max(1.6, 11 * sc); g.beginPath(); { const a = toS(150, -45), b = toS(1300, -45); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke();
+        if (HOME) { g.strokeStyle = '#ffb55a'; g.lineWidth = Math.max(1.6, 11 * sc); g.beginPath(); { const a = toS(150, -45), b = toS(1300, -45); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke(); }
       }
       // villes : quartiers (zoom moyen) puis rues (zoom fort)
       for (const c of cities) {
@@ -697,6 +707,7 @@
       void hooks;
     };
 
+    R.unload = () => { for (const ch of [...chunks.values()]) dropChunk(ch); group.visible = false; R.on = false; R.active = false; };
     R.setActive = (a) => { R.active = !!a; if (!a) { group.visible = false; R.on = false; } };
     R.init = () => { if (R.ready) return; R.ready = true; const t0 = performance.now(); buildRoads(); R.initMs = performance.now() - t0; };
     R.names = { cities: () => cities.map((c) => c.name), districts: (c) => c.sites.map((s) => s.name) };
