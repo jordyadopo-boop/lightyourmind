@@ -107,6 +107,7 @@
   const zones = LY.makeZones({ scene, W, P, hemi, amb, sun, getDrive: () => drive });
   const actes = LY.makeActes({ scene, W, P, getMis: () => mis, failles, zones, getDrive: () => drive });
   const ann = LY.makeAnnexes({ scene, W, P, getMis: () => mis, getDrive: () => drive });
+  const ev = LY.makeEveil({ scene, W, P, camera, sun, hemi, amb, getMis: () => mis, getDrive: () => drive }); LY.eveil = ev;
   const sec = LY.makeSecondaires({ scene, W, P, getMis: () => mis, failles, zones, getDrive: () => drive, enter: (v) => enter(v), VS });
   const act = LY.makeActivites({ scene, W, P, getMis: () => mis, failles, zones, getDrive: () => drive, enter: (v) => enter(v), VS });
   const rue = LY.makeRue({ scene, W, P, life, hero, camera, getMis: () => mis, getDrive: () => drive, getHour: () => (minutes / 60) % 24, getCam: () => cam, enter: (v) => enter(v), fade: (f, m) => fade(f, m) });
@@ -124,6 +125,8 @@
   const meteo = LY.makeMeteo({ scene, camera, W, life });
   LY.makeRues({ scene, W });
   const quart = LY.makeQuartiers({ scene, W, P, getAudio: () => ({ AC, master }) });
+  const metro = LY.makeMetro({ scene, W, P, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t), getHour: () => (minutes / 60) % 24 });
+  const marche = LY.makeMarche({ scene, W, P, getHour: () => (minutes / 60) % 24 });
   let voyage = null;
   const R = 0.35, STEP = 0.45, HEIGHT = 1.75;
 
@@ -662,7 +665,8 @@
       const dot = (x, z, col, lbl, r) => { const [sx, sy] = toS(x, z); g.fillStyle = col; g.strokeStyle = '#1a0c05'; g.lineWidth = fs(2); g.beginPath(); g.arc(sx, sy, fs(r), 0, 6.283); g.fill(); g.stroke(); if (lbl) { g.fillStyle = '#1a0c05'; g.font = `800 ${fs(r * 1.1)}px Jost, sans-serif`; g.fillText(lbl, sx, sy + fs(0.5)); } };
       const lab = (x, z, t) => { const [sx, sy] = toS(x, z); g.font = `600 ${fs(11)}px Jost, sans-serif`; g.lineWidth = fs(3); g.strokeStyle = 'rgba(26,12,5,.9)'; g.fillStyle = '#fff3dd'; g.strokeText(t, sx, sy + fs(17)); g.fillText(t, sx, sy + fs(17)); };
       if (near) for (const p of PLACES) { const [x, z] = p[3](); dot(x, z, p[2], p[1], 9); if (sc > 1.3) lab(x, z, p[0]); }
-      if (near) for (const mk of mis.marks().concat(avia.marks(), actes.marks(), sec.marks(), ann.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks(), prog.marks())) if ((mk.x > -1e5 && mk.x < 1e5) || mk.far) dot(mk.x, mk.z, mk.col, mk.lbl || '', mk.lbl ? 10 : 6);
+      if (near) metro.drawMap(g, toS, fs, sc);
+      if (near) for (const mk of mis.marks().concat(avia.marks(), actes.marks(), sec.marks(), ann.marks(), ev.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks(), prog.marks(), metro.marks(), marche.marks())) if ((mk.x > -1e5 && mk.x < 1e5) || mk.far) dot(mk.x, mk.z, mk.col, mk.lbl || '', mk.lbl ? 10 : 6);
       for (const mk of mis.marks()) if (mk.lbl === '★' && sc > 1.3) lab(mk.x, mk.z, 'Mission');
       if (rt) { g.lineJoin = 'round'; g.lineCap = 'round'; for (const [w, c] of [[8, '#1a0c05'], [5, '#ffc86b']]) { g.lineWidth = fs(w * Math.max(0.8, Math.min(1.6, sc / 2.2))); g.strokeStyle = c; g.beginPath(); rt.path.forEach((q, i) => { const [sx, sy] = toS(q[0], q[1]); i ? g.lineTo(sx, sy) : g.moveTo(sx, sy); }); g.stroke(); } }
       if (near && sc > 1.5) { g.font = `600 ${fs(10)}px Jost, sans-serif`; g.lineWidth = fs(3); g.strokeStyle = 'rgba(26,12,5,.9)'; g.fillStyle = '#e8a25a';
@@ -710,7 +714,7 @@
       mg.save(); mg.translate(mx, mz); mg.rotate(-(cam.yaw)); mg.fillStyle = '#1a0f0a'; mg.font = 'bold 8px Jost, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText(lbl, 0, 0.5); mg.restore();
     };
     const R0 = h / MZ - 9;
-    for (const k of (P.ly10 ? [] : mis.marks().concat(avia.marks())).concat(actes.marks(), sec.marks(), ann.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks())) { // objectifs : collés au bord si hors de la carte
+    for (const k of (P.ly10 ? [] : mis.marks().concat(avia.marks())).concat(actes.marks(), sec.marks(), ann.marks(), ev.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks())) { // objectifs : collés au bord si hors de la carte
       let mx = MP.X(k.x) - MP.X(P.pos.x), mz = MP.Z(k.z) - MP.Z(P.pos.z); const d = Math.hypot(mx, mz);
       if (k.edge && d > R0) { mx *= R0 / d; mz *= R0 / d; }
       mg.fillStyle = k.col; mg.strokeStyle = '#1a0f0a'; mg.lineWidth = 2; mg.beginPath(); mg.arc(mx, mz, k.lbl ? 7 : 4.5, 0, Math.PI * 2); mg.fill(); mg.stroke();
@@ -721,6 +725,7 @@
     if (!P.ship && !P.ly10) mark(W.apt.doorX, W.apt.z1 + 0.3, '#ffc86b', 'M'); mark((W.garage.x0 + W.garage.x1) / 2, W.garage.z1, '#ff9a3c', 'G'); mark(W.bar.doorX, W.bar.z1 + 0.3, '#ff4fd8', '♪');
     if (!P.ship && !P.ly10) for (const R of W.rooms) { if (R.id === 'shop') mark(R.doorX, R.z1 + 0.3, '#ff9a3c', 'A'); if (R.id === 'hotel') mark(R.doorX, R.z1 + 0.3, '#e8a25a', 'H'); }
     for (const k of prog.marks()) mark(k.x, k.z, k.col, k.lbl);
+    for (const k of metro.marks()) mark(k.x, k.z, k.col, k.lbl);
     const Z = P.ship || P.ly10 ? null : LY.wanted.zone;
     if (Z) { mg.strokeStyle = 'rgba(255,58,26,.8)'; mg.fillStyle = 'rgba(255,58,26,.16)'; mg.lineWidth = 2; mg.beginPath(); mg.arc(MP.X(Z.x) - MP.X(P.pos.x), MP.Z(Z.z) - MP.Z(P.pos.z), Z.r * (MP.X(1) - MP.X(0)), 0, Math.PI * 2); mg.fill(); mg.stroke(); }
     if (!P.ship && !P.ly10) for (const a of LY.wanted.agents) { mg.fillStyle = (T * 4 | 0) % 2 ? '#ff3a1a' : '#ffb000'; mg.beginPath(); mg.arc(MP.X(a.c.root.position.x) - MP.X(P.pos.x), MP.Z(a.c.root.position.z) - MP.Z(P.pos.z), 3.2, 0, Math.PI * 2); mg.fill(); }
@@ -1213,7 +1218,7 @@
     }
     W.update(T, dt);
     if (playing) mis.update(dt, T);
-    life.update(T, dt, minutes / 60); if (quart.update) quart.update(dt, T); quart.ambience(P.pos.x, P.pos.z); rue.update(dt); meteo.update(T, dt);
+    life.update(T, dt, minutes / 60); if (quart.update) quart.update(dt, T); metro.update(dt, T); marche.update(dt, T); quart.ambience(P.pos.x, P.pos.z); rue.update(dt); meteo.update(T, dt);
     arche.update(dt, T); ly10.update(dt, T); zones.update(dt, T); voyage.update(dt, T, playing && !paused);
     failles.tick(T);
     if (playing && !paused) {
@@ -1222,6 +1227,7 @@
       actes.update(dt, T);
       sec.update(dt, T);
       ann.update(dt, T);
+      ev.update(dt, T);
       act.update(dt, T); eau.update(dt, T); banc.update(dt, T); avia.update(dt, T); lois.update(dt, T); ciel.update(dt, T); motos.update(dt, T); kart.update(dt, T); vie.update(dt, T); amours.update(dt, T);
     }
     prog.update(dt); if (playing) ar.update(dt);
@@ -1270,6 +1276,6 @@
   let dbgView = null;
   LY.outfit.init({ renderer, scene, W, hero, P, mis, camera, cam });
   LY.wanted.init({ scene, W, P, mis, game: LY.game, getDrive: () => drive });
-  LY.debug = { quart, REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, ann, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
+  LY.debug = { quart, metro, marche, REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, ann, eveil: ev, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
     audio: { get musicVol() { return aud.music; }, get sfxVol() { return aud.sfx; }, setMusicVol: (v) => setVol('music', v), setSfxVol: (v) => setVol('sfx', v), get musicGain() { return musicBus ? musicBus.gain.value : null; }, get sfxGain() { return master ? master.gain.value : null; }, emitters: emitDbg, get score() { return score; }, wheel, wheelOpen, wheelPick, wheelClose, initAudio, occluded, creditsOpen, creditsClose, data: LY.radioData }, trailer };
 })();

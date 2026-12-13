@@ -341,6 +341,7 @@
     // corniche
     fbox(B, F, 0, len + (pitchedRoof ? 0.18 : 0.25), cbot, ctop, 0, pitchedRoof ? 0.18 : 0.25, lt, { bottom: true });
     st.cornice++; r.n++;
+    if (street && lod >= 1 && budget.frise > 0 && gnd) frise(r, f, F, cbot, budget);
     // vitrine + enseigne
     let doorT = null;
     if (shop) {
@@ -410,6 +411,7 @@
           st.balcony++; r.n++;
           continue;
         }
+        if (lod >= 1 && budget.deco > 0) decorWin(r, f, k, i, F, c, wy0, budget);
         if (lod >= 2 && budget.win > 0) {
           budget.win--;
           fbox(B, F, c - 0.8, c + 0.8, wy0 - 0.1, wy0, 0, 0.12, sc, { bottom: true }); st.sill++;
@@ -419,6 +421,41 @@
       }
     }
   }
+  /* Variété de façade (flot de hachage propre : ne touche pas au flot du bâtiment) :
+     jardinières fleuries, stores bannes rayés, paraboles, linge aux fenêtres, frise de carreaux */
+  const FLOWERS = [0xe0503a, 0xf2c14e, 0xff8a5a, 0xf4ece0, 0xd8588a], AWN = [0xc94f2c, 0x8a3a1a, 0xd8a040, 0x7a8a3a, 0xa83a3a], CLOTH = [0xf4ece0, 0xf2c14e, 0xe0503a, 0xd8a878, 0x9a6a3a];
+  function decorWin(r, f, k, i, F, c, wy0, budget) {
+    const B = Bat.plain, st = Bat.stats, lod = Bat.lod, h = hashRng(r.x0 * 5 + f + k * 131, r.z0 * 3 + i * 17, 29), u = h();
+    if (u < 0.2) { // jardinière
+      budget.deco--;
+      fbox(B, F, c - 0.7, c + 0.7, wy0 - 0.3, wy0 - 0.08, 0.04, 0.24, C3(0x6a3a22));
+      fbox(B, F, c - 0.66, c + 0.66, wy0 - 0.08, wy0 + 0.1, 0.07, 0.21, C3(0x3f6a2a));
+      for (let t = c - 0.58; t < c + 0.6; t += 0.2) fbox(B, F, t, t + 0.12, wy0 + 0.1, wy0 + 0.22, 0.09 + h() * 0.06, 0.19, C3(FLOWERS[Math.floor(h() * FLOWERS.length)]));
+      st.deco = (st.deco || 0) + 1; r.n++;
+    } else if (u < 0.32 && k >= 1 && lod >= 2) { // store banne rayé
+      budget.deco--;
+      const a = C3(AWN[Math.floor(h() * AWN.length)]), b = C3(0xf0e2c8);
+      for (let s = 0; s < 6; s++) { const t0 = c - 0.9 + s * 0.3; fbox(B, F, t0, t0 + 0.3, wy0 + 1.7, wy0 + 1.78, 0.02, 0.28, s % 2 ? b : a); fbox(B, F, t0, t0 + 0.3, wy0 + 1.62, wy0 + 1.7, 0.28, 0.6, s % 2 ? b : a); }
+      st.deco = (st.deco || 0) + 1; r.n++;
+    } else if (u < 0.38 && k >= 1) { // parabole (disque + bras)
+      budget.deco--;
+      const x = c + (h() < 0.5 ? -1.15 : 1.15), w = C3(0xe8e0d0);
+      fbox(B, F, x - 0.03, x + 0.03, wy0 + 0.6, wy0 + 0.66, 0, 0.3, C3(0x3a2a22));
+      fbox(B, F, x - 0.24, x + 0.24, wy0 + 0.4, wy0 + 0.88, 0.3, 0.38, w); fbox(B, F, x - 0.12, x + 0.12, wy0 + 0.52, wy0 + 0.76, 0.38, 0.46, C3(0xb8a890));
+      st.deco = (st.deco || 0) + 1; r.n++;
+    } else if (u < 0.45 && k >= 1 && lod >= 2) { // linge qui sèche
+      budget.deco--;
+      fbox(B, F, c - 0.9, c + 0.9, wy0 + 1.0, wy0 + 1.03, 0.35, 0.38, C3(0x3a2a22));
+      for (let t = c - 0.8; t < c + 0.8; t += 0.4) fbox(B, F, t, t + 0.26, wy0 + 0.45, wy0 + 1.0, 0.35, 0.37, C3(CLOTH[Math.floor(h() * CLOTH.length)]));
+      st.deco = (st.deco || 0) + 1; r.n++;
+    }
+  }
+  function frise(r, f, F, cbot, budget) { // frise de carreaux sous la corniche (certaines façades)
+    const B = Bat.plain, len = F.len, h = hashRng(r.x0 * 11 + f, r.z0 * 13, 31);
+    if (h() > 0.22 || len < 6) return; const a = C3(0xb8472a), b = C3(0xd8a040), g = C3(0xf4ece0); let n = 0;
+    for (let t = 0.6; t + 0.36 < len - 0.5; t += 0.4, n++) fbox(B, F, t, t + 0.36, cbot - 0.34, cbot - 0.04, 0, 0.04, n % 3 === 0 ? g : n % 2 ? a : b);
+    budget.frise--; Bat.stats.frise = (Bat.stats.frise || 0) + 1; r.n++;
+  }
   function box2(F, t0, t1, y0, y1, d0, d1) {
     const a = F.P(t0, y0, d0), b = F.P(t1, y1, d1);
     return [Math.min(a[0], b[0]), y0, Math.min(a[2], b[2]), Math.max(a[0], b[0]), y1, Math.max(a[2], b[2])];
@@ -427,7 +464,7 @@
   /* ---------- Assemblage ---------- */
   Bat.finish = function (best) {
     const lod = this.lod;
-    const budget = { balc: [150, 300, 500, 800][lod], win: [0, 0, 2500, 5000][lod] };
+    const budget = { balc: [150, 300, 500, 800][lod], win: [0, 0, 2500, 5000][lod], deco: [0, 700, 1800, 3600][lod], frise: [0, 40, 120, 300][lod] };
     if (best) this.avoid.push({ x: (best[0] + best[2]) / 2, z: best[3], ax: 'z', w: 0.75, kind: 'door' });
     // les plus proches du départ d'abord (budgets)
     const order = this.recs.slice().sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - 18, (a.z0 + a.z1) / 2 - 34) - Math.hypot((b.x0 + b.x1) / 2 - 18, (b.z0 + b.z1) / 2 - 34));
