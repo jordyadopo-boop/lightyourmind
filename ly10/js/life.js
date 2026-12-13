@@ -118,7 +118,7 @@
       rp[i * 6] = x; rp[i * 6 + 1] = y; rp[i * 6 + 2] = z; rp[i * 6 + 3] = x - 0.08; rp[i * 6 + 4] = y + 0.9; rp[i * 6 + 5] = z;
     }
     function stepRain(dt) {
-      const cx = cam.position.x, cz = cam.position.z, cy = cam.position.y, fall = 26 * dt, wind = 2.0 * dt;
+      const cx = cam.position.x, cz = cam.position.z, cy = cam.position.y, fall = 26 * dt, wind = (2.0 + 16 * Math.pow(L.mt ? L.mt.wind : 0, 2)) * dt;
       const n = Math.floor(NR * clamp(L.rain, 0, 1));
       for (let i = 0; i < n; i++) {
         const o = i * 6;
@@ -488,7 +488,7 @@
       if (h >= 6.5 && h <= 20.5) el = Math.sin(Math.PI * (h - 6.5) / 14);
       else el = -Math.sin(Math.PI * (((h - 20.5) + 24) % 24) / 10) * 0.6;
       const n = 1 - sstep(-0.12, 0.05, el); L.night = n;
-      const g = 1 - sstep(0.3, 0.65, el);
+      const g = 1 - sstep(0.3, 0.65, el); L.gold = g * (1 - n);
       const elA = Math.asin(clamp(el, -1, 1) * 0.9) * 0.7, az = lerp(1.3, -0.52, clamp((h - 6.5) / 14, 0, 1));
       sunDir.set(Math.sin(az) * Math.cos(elA), Math.max(0.03, Math.sin(elA)), Math.cos(az) * Math.cos(elA)).normalize();
       LY.SUN_DIR.copy(sunDir).lerp(moonDir, n).normalize();

@@ -33,17 +33,19 @@
     const comp = new THREE.ShaderMaterial({
       uniforms: {
         t: { value: main.texture }, b0: { value: null }, b1: { value: null },
-        bloom: { value: 0.9 }, grain: { value: G.grain ? 0.018 : 0.0 }, night: { value: 0 }, wet: { value: 0 }, time: { value: 0 }, aspect: { value: 1 }
+        bloom: { value: 0.9 }, grain: { value: G.grain ? 0.018 : 0.0 }, night: { value: 0 }, wet: { value: 0 }, flash: { value: 0 }, gold: { value: 0 }, lens: { value: 0 }, time: { value: 0 }, aspect: { value: 1 }
       }, vertexShader: VS, depthTest: false,
-      fragmentShader: `uniform sampler2D t, b0, b1; uniform float bloom, grain, night, wet, time, aspect; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D t, b0, b1; uniform float bloom, grain, night, wet, flash, gold, lens, time, aspect; varying vec2 vUv;
         vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         void main(){
-          vec3 c = texture2D(t, vUv).rgb;
+          // gouttes sur l'objectif : léger flou/réfraction ondulante quand il pleut fort
+          vec2 uv = vUv + lens * 0.0035 * vec2(sin(vUv.y * 38.0 + time * 0.8), cos(vUv.x * 31.0 - time * 0.6)) * smoothstep(0.2, 0.9, h(floor(vUv * 9.0)));
+          vec3 c = texture2D(t, uv).rgb;
           vec3 bl = texture2D(b0, vUv).rgb * 0.6 + texture2D(b1, vUv).rgb * 0.9;
           c += bl * bloom * vec3(1.0, 0.86, 0.7);
           // courbe filmique (exposition plus forte la nuit)
-          c = aces(c * mix(1.18, 1.45, night));
+          c = aces(c * mix(1.18, 1.45, night) * (1.0 + flash * 0.9));
           // étalonnage chaud : ombres brunes, hautes lumières dorées
           float l = dot(c, vec3(0.299, 0.587, 0.114));
           c = mix(vec3(l), c, mix(1.12, 1.02, night));
@@ -51,6 +53,9 @@
           c *= mix(vec3(1.0), vec3(1.04, 0.98, 0.9), smoothstep(0.4, 1.0, l));
           // brume lumineuse en bas de l'image quand c'est mouillé
           c += vec3(0.06, 0.035, 0.02) * wet * smoothstep(0.55, 0.0, vUv.y);
+          // soleil rasant : voile doré dans les hautes lumières, ombres brun-violet
+          c += vec3(0.07, 0.03, -0.01) * gold * smoothstep(0.25, 0.9, l);
+          c = mix(c, vec3(l) * vec3(1.06, 0.95, 0.9), 0.0);
           // vignette
           vec2 q = (vUv - 0.5) * vec2(aspect, 1.0);
           c *= 1.0 - 0.42 * smoothstep(0.35, 1.05, length(q));
@@ -81,7 +86,7 @@
         }
         const u = comp.uniforms;
         u.b0.value = lv[0][0].texture; u.b1.value = lv[1][0].texture;
-        u.night.value = state.night; u.wet.value = state.wet; u.time.value = (u.time.value + 0.61) % 100;
+        u.night.value = state.night; u.wet.value = state.wet; u.flash.value = state.flash || 0; u.gold.value = state.gold || 0; u.lens.value = state.lens || 0; u.time.value = (u.time.value + 0.61) % 100;
         u.bloom.value = (0.36 + 0.75 * state.night) * (1 - 0.55 * (LY.altHi || 0));
         pass(comp, null);
       },

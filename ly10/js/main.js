@@ -123,7 +123,8 @@
   const kart = LY.makeKarting({ scene, W, P, ly10, hero, camera, getCam: () => cam, getMis: () => mis, getDrive: () => drive, toast: (m, t) => toast(m, t), isTouch });
   const vie = LY.makeVie({ scene, W, P, ly10, zones, life, eau, hero, camera, getCam: () => cam, getHour: () => (minutes / 60) % 24, getDrive: () => drive, toast: (m, t) => toast(m, t), isTouch });
   const amours = LY.makeAmours({ scene, W, P, life, vie, hero, camera, renderer, getCam: () => cam, getHour: () => (minutes / 60) % 24, getDrive: () => drive, toast: (m, t) => toast(m, t), fade: (f, m) => fade(f, m), isTouch });
-  const meteo = LY.makeMeteo({ scene, camera, W, life });
+  const lensK = () => (P.room || P.ship) ? 0 : Math.min(1, (life.rain || 0) * 1.2);
+  const meteo = LY.makeMeteo({ scene, camera, W, life, P, hemi, amb, sun });
   LY.makeRues({ scene, W });
   const quart = LY.makeQuartiers({ scene, W, P, getAudio: () => ({ AC, master }) });
   const metro = LY.makeMetro({ scene, W, P, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t), getHour: () => (minutes / 60) % 24 });
@@ -306,7 +307,8 @@
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(dest || master); o.start(t); o.stop(t + dur + 0.02);
   }
-  LY.sfx = function (n) {
+  LY.sfx = function (n, v) {
+    if (n === 'thunder' && AC) { const t0 = AC.currentTime, k = v || 0.7; burst(t0, 3.2, 0.5 * k, 'lowpass', 220, 0.8); burst(t0 + 0.15, 2, 0.35 * k, 'lowpass', 90, 0.7); burst(t0 + 0.9, 2.4, 0.28 * k, 'lowpass', 140, 0.7); }
     if (n === 'door') { tone(180, 90, 0.18, 0.25, 'triangle'); tone(900, 600, 0.05, 0.05, 'square'); }
     if (n === 'ui') tone(660, 880, 0.08, 0.08, 'sine');
     if (n === 'check') { tone(880, 880, 0.07, 0.09, 'triangle'); tone(1320, 1320, 0.1, 0.07, 'triangle', AC && AC.currentTime + 0.07); }
@@ -1220,7 +1222,7 @@
     W.update(T, dt);
     if (playing) mis.update(dt, T);
     life.update(T, dt, minutes / 60); if (quart.update) quart.update(dt, T); metro.update(dt, T); marche.update(dt, T); quart.ambience(P.pos.x, P.pos.z); rue.update(dt); meteo.update(T, dt);
-    arche.update(dt, T); ly10.update(dt, T); zones.update(dt, T); voyage.update(dt, T, playing && !paused);
+    arche.update(dt, T); ly10.update(dt, T); zones.update(dt, T); meteo.planet(T, dt); voyage.update(dt, T, playing && !paused);
     failles.tick(T);
     if (playing && !paused) {
       failles.update(dt, T, { fire: !!(keys.KeyF || held.bFire), cycle: cycleReq, slot: slotReq, drive: !!drive || !!P.ship, blocked: voyage.active || LY.outfit.isOpen() || prog.isOpen() || document.body.classList.contains('choosing') });
@@ -1266,7 +1268,7 @@
     if (radioHudT > 0 && (radioHudT -= dt) <= 0) $('radio').classList.remove('fresh');
     if (sayT > 0 && (sayT -= dt) <= 0) { $('say').classList.remove('on'); document.body.classList.remove('saying'); }
     meteo.shake(T, camera);
-    post.render(scene, camera, { night: life.night || 0, wet: life.wet || 0 });
+    post.render(scene, camera, { night: life.night || 0, wet: life.wet || 0, gold: life.gold || 0, flash: (life.mt && life.mt.flash) || 0, lens: lensK(), t: T });
     if (LY.capture) LY.capture.afterRender();
     const rawMs = now - last0; frames++; fpsT += rawMs / 1000; last0 = now;
     if (G.adapt && G.adapt(rawMs)) { renderer.setPixelRatio(G.pr); post.setSize(innerWidth, innerHeight, renderer.getPixelRatio()); }
