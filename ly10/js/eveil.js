@@ -181,7 +181,7 @@
     const TN = 28, tp = new Float32Array(TN * 3); tail.geometry.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tail.frustumCulled = false; scene.add(tail);
     bird.visible = tail.visible = false; scene.add(bird);
 
-    /* ===== le Grand Œil (shader procédural : paupière, iris doré, pupille, cils, rayons) ===== */
+    /* ===== le Grand Œil (shader procédural : œil CIRCULAIRE — disque rond, paupière en arc, iris et pupille ronds, cils, rayons) ===== */
     const eyeMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, depthTest: true, uniforms: { uT: { value: 0 }, uOpen: { value: 1 }, uK: { value: 0 }, uLook: { value: new THREE.Vector2() }, uGlow: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -190,15 +190,16 @@
         'void main(){ vec2 p=(vUv-.5)*2.; float r=length(p), ang=atan(p.y,p.x);',
         ' float rays=pow(abs(sin(ang*14.+uT*.25)),8.)*smoothstep(1.,.5,r)*smoothstep(.55,.72,r);',
         ' float halo=smoothstep(1.,.35,r)*.3*(.7+uGlow*.6); vec3 col=vec3(1.,.5,.12)*(halo+rays*.55); float a=halo+rays*.55;',
-        ' float hw=.62, qx=p.x/hw; float H=.27*uOpen*pow(max(1.-qx*qx,0.),.7); float inEye=step(abs(qx),1.)*smoothstep(H+.012,H-.012,abs(p.y));',
-        ' float edge=step(abs(qx),1.)*smoothstep(.04,.0,abs(abs(p.y)-H));',
-        ' float lash=step(abs(qx),1.)*step(H,abs(p.y))*smoothstep(.2,.0,abs(p.y)-H)*step(.78,fract(p.x*26.))*step(.35,abs(qx)*0.0+.5)*.7*step(.12,uOpen);',
+        ' float R=.6; float chord=uOpen*sqrt(max(R*R-p.x*p.x,0.)); float inEye=smoothstep(R+.012,R-.012,r)*smoothstep(chord+.012,chord-.012,abs(p.y));',
+        ' float rim=smoothstep(.022,.0,abs(r-R)); float edge=rim*smoothstep(chord+.03,chord-.01,abs(p.y))*.9+smoothstep(.025,.0,abs(abs(p.y)-chord))*step(abs(p.x),R)*.9;',
+        ' float arc=smoothstep(.028,.0,abs(r-(R+.055)))*smoothstep(-.25,.15,p.y)*step(.12,uOpen);',
+        ' float lash=step(.5,fract(ang*4.456+.5))*step(R+.075,r)*step(r,R+.14)*smoothstep(-.1,.3,p.y)*.7*step(.12,uOpen);',
         ' vec3 scl=mix(vec3(.55,.16,.06),vec3(1.,.82,.45),1.-r*1.2); col=mix(col,scl,inEye); a=mix(a,1.,inEye);',
-        ' vec2 c=uLook*vec2(.3,.14); vec2 d=p-c; float dr=length(d); float ia=atan(d.y,d.x);',
-        ' float ir=smoothstep(.215,.2,dr); vec3 ic=mix(vec3(.95,.5,.06),vec3(1.,.9,.4),smoothstep(.2,.06,dr)); ic*=.82+.18*sin(ia*38.+uT*.4); ic=mix(ic,vec3(.35,.1,.02),smoothstep(.17,.205,dr));',
-        ' float pu=smoothstep(.085,.07,dr); ic=mix(ic,vec3(.02,0.,0.),pu); ic+=vec3(1.,.6,.2)*smoothstep(.1,.085,dr)*(1.-pu)*.25;',
-        ' col=mix(col,ic,ir*inEye); col+=vec3(1.,.7,.25)*(edge+lash)*(.9+uGlow); a=max(a,(edge+lash)*uK);',
-        ' gl_FragColor=vec4(col,clamp(a,0.,1.)*uK); }'
+        ' vec2 c=uLook*vec2(.26,.2); vec2 d=p-c; float dr=length(d); float ia=atan(d.y,d.x);',
+        ' float ir=smoothstep(.31,.295,dr); vec3 ic=mix(vec3(.95,.5,.06),vec3(1.,.9,.4),smoothstep(.3,.1,dr)); ic*=.82+.18*sin(ia*38.+uT*.4); ic=mix(ic,vec3(.35,.1,.02),smoothstep(.25,.3,dr));',
+        ' float pu=smoothstep(.125,.11,dr); ic=mix(ic,vec3(.02,0.,0.),pu); ic+=vec3(1.,.6,.2)*smoothstep(.15,.125,dr)*(1.-pu)*.25;',
+        ' col=mix(col,ic,ir*inEye); col+=vec3(1.,.7,.25)*(edge+arc+lash)*(.9+uGlow); a=max(a,(edge+arc+lash)*uK);',
+         ' gl_FragColor=vec4(col,clamp(a,0.,1.)*uK); }'
       ].join('\n')
     });
     const eyeG = new THREE.Group(), eyeP = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), eyeMat); eyeP.renderOrder = 2; eyeG.add(eyeP); eyeG.visible = false; scene.add(eyeG);
@@ -406,7 +407,7 @@
     E.restore = function () { const g = mis(); if (g && g.flags && g.flags.eveil && g.flags.eveil.on && !E.on) { E.on = true; document.body.classList.add('eveil'); btn.classList.add('on'); K = 1; startDroneLater = true; } };
     let startDroneLater = false;
     addEventListener('pointerdown', () => { if (startDroneLater && E.on) { startDroneLater = false; startDrone(); } }, { once: false });
-    E.state = () => ({ on: E.on, k: +K.toFixed(2), i: store().i, done: store().done || 0, s: cur ? cur.s : -1, step: cur && stepNow() ? stepNow().k : null, id: cur ? MIS[cur.i].id : null, eye: eyeG.visible, glyphs: scat.count, altars: altarsNow.length, target: cur ? cur.target : null });
+    E.state = () => ({ on: E.on, k: +K.toFixed(2), i: store().i, done: store().done || 0, s: cur ? cur.s : -1, step: cur && stepNow() ? stepNow().k : null, id: cur ? MIS[cur.i].id : null, eye: eyeG.visible, eyeShape: 'rond', glyphs: scat.count, altars: altarsNow.length, target: cur ? cur.target : null });
     E.step = (sec) => { for (let t = 0; t < sec; t += 0.1) E.update(0.1, performance.now() / 1000); };
     E.skip = () => { if (!cur) { wait = 0; noteT = 0; E.update(0.1, 0); } if (cur) endMission(); };
     E.touch = (i) => { const a = altarsNow[i]; if (a) touchAltar(a); };
