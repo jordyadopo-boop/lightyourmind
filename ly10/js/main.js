@@ -107,7 +107,6 @@
   const zones = LY.makeZones({ scene, W, P, hemi, amb, sun, getDrive: () => drive });
   const actes = LY.makeActes({ scene, W, P, getMis: () => mis, failles, zones, getDrive: () => drive });
   const ann = LY.makeAnnexes({ scene, W, P, getMis: () => mis, getDrive: () => drive });
-  const ev = LY.makeEveil({ scene, W, P, camera, sun, hemi, amb, getMis: () => mis, getDrive: () => drive }); LY.eveil = ev;
   const sec = LY.makeSecondaires({ scene, W, P, getMis: () => mis, failles, zones, getDrive: () => drive, enter: (v) => enter(v), VS });
   const act = LY.makeActivites({ scene, W, P, getMis: () => mis, failles, zones, getDrive: () => drive, enter: (v) => enter(v), VS });
   const rue = LY.makeRue({ scene, W, P, life, hero, camera, getMis: () => mis, getDrive: () => drive, getHour: () => (minutes / 60) % 24, getCam: () => cam, enter: (v) => enter(v), fade: (f, m) => fade(f, m) });
@@ -666,7 +665,7 @@
       const lab = (x, z, t) => { const [sx, sy] = toS(x, z); g.font = `600 ${fs(11)}px Jost, sans-serif`; g.lineWidth = fs(3); g.strokeStyle = 'rgba(26,12,5,.9)'; g.fillStyle = '#fff3dd'; g.strokeText(t, sx, sy + fs(17)); g.fillText(t, sx, sy + fs(17)); };
       if (near) for (const p of PLACES) { const [x, z] = p[3](); dot(x, z, p[2], p[1], 9); if (sc > 1.3) lab(x, z, p[0]); }
       if (near) metro.drawMap(g, toS, fs, sc);
-      if (near) for (const mk of mis.marks().concat(avia.marks(), actes.marks(), sec.marks(), ann.marks(), ev.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks(), prog.marks(), metro.marks(), marche.marks())) if ((mk.x > -1e5 && mk.x < 1e5) || mk.far) dot(mk.x, mk.z, mk.col, mk.lbl || '', mk.lbl ? 10 : 6);
+      if (near) for (const mk of mis.marks().concat(avia.marks(), actes.marks(), sec.marks(), ann.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks(), prog.marks(), metro.marks(), marche.marks())) if ((mk.x > -1e5 && mk.x < 1e5) || mk.far) dot(mk.x, mk.z, mk.col, mk.lbl || '', mk.lbl ? 10 : 6);
       for (const mk of mis.marks()) if (mk.lbl === '★' && sc > 1.3) lab(mk.x, mk.z, 'Mission');
       if (rt) { g.lineJoin = 'round'; g.lineCap = 'round'; for (const [w, c] of [[8, '#1a0c05'], [5, '#ffc86b']]) { g.lineWidth = fs(w * Math.max(0.8, Math.min(1.6, sc / 2.2))); g.strokeStyle = c; g.beginPath(); rt.path.forEach((q, i) => { const [sx, sy] = toS(q[0], q[1]); i ? g.lineTo(sx, sy) : g.moveTo(sx, sy); }); g.stroke(); } }
       if (near && sc > 1.5) { g.font = `600 ${fs(10)}px Jost, sans-serif`; g.lineWidth = fs(3); g.strokeStyle = 'rgba(26,12,5,.9)'; g.fillStyle = '#e8a25a';
@@ -714,7 +713,7 @@
       mg.save(); mg.translate(mx, mz); mg.rotate(-(cam.yaw)); mg.fillStyle = '#1a0f0a'; mg.font = 'bold 8px Jost, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText(lbl, 0, 0.5); mg.restore();
     };
     const R0 = h / MZ - 9;
-    for (const k of (P.ly10 ? [] : mis.marks().concat(avia.marks())).concat(actes.marks(), sec.marks(), ann.marks(), ev.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks())) { // objectifs : collés au bord si hors de la carte
+    for (const k of (P.ly10 ? [] : mis.marks().concat(avia.marks())).concat(actes.marks(), sec.marks(), ann.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks())) { // objectifs : collés au bord si hors de la carte
       let mx = MP.X(k.x) - MP.X(P.pos.x), mz = MP.Z(k.z) - MP.Z(P.pos.z); const d = Math.hypot(mx, mz);
       if (k.edge && d > R0) { mx *= R0 / d; mz *= R0 / d; }
       mg.fillStyle = k.col; mg.strokeStyle = '#1a0f0a'; mg.lineWidth = 2; mg.beginPath(); mg.arc(mx, mz, k.lbl ? 7 : 4.5, 0, Math.PI * 2); mg.fill(); mg.stroke();
@@ -1227,7 +1226,6 @@
       actes.update(dt, T);
       sec.update(dt, T);
       ann.update(dt, T);
-      ev.update(dt, T);
       act.update(dt, T); eau.update(dt, T); banc.update(dt, T); avia.update(dt, T); lois.update(dt, T); ciel.update(dt, T); motos.update(dt, T); kart.update(dt, T); vie.update(dt, T); amours.update(dt, T);
     }
     prog.update(dt); if (playing) ar.update(dt);
@@ -1276,6 +1274,6 @@
   let dbgView = null;
   LY.outfit.init({ renderer, scene, W, hero, P, mis, camera, cam });
   LY.wanted.init({ scene, W, P, mis, game: LY.game, getDrive: () => drive });
-  LY.debug = { quart, metro, marche, REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, ann, eveil: ev, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
+  LY.debug = { quart, metro, marche, REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, ann, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
     audio: { get musicVol() { return aud.music; }, get sfxVol() { return aud.sfx; }, setMusicVol: (v) => setVol('music', v), setSfxVol: (v) => setVol('sfx', v), get musicGain() { return musicBus ? musicBus.gain.value : null; }, get sfxGain() { return master ? master.gain.value : null; }, emitters: emitDbg, get score() { return score; }, wheel, wheelOpen, wheelPick, wheelClose, initAudio, occluded, creditsOpen, creditsClose, data: LY.radioData }, trailer };
 })();
