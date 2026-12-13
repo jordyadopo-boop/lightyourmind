@@ -1,5 +1,5 @@
 {
- "version": "cd027959b1db",
+ "version": "2441e9daa22b",
  "files": [
   "./",
   "TOKENS.md",
@@ -21,6 +21,7 @@
   "js/ciel.js",
   "js/compte.js",
   "js/eau.js",
+  "js/eveil.js",
   "js/failles.js",
   "js/gfx.js",
   "js/karting.js",
@@ -48,9 +49,11 @@
   "js/rues.js",
   "js/secondaires.js",
   "js/trailer.js",
+  "js/transport.js",
   "js/util.js",
   "js/vehicles.js",
   "js/vie.js",
+  "js/villes.js",
   "js/voyage.js",
   "js/wanted.js",
   "js/world.js",

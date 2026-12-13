@@ -115,6 +115,7 @@
         const dx = x - v.x, dz = z - v.z; if (Math.abs(dx) > 420 || Math.abs(dz) > 420) continue;
         const w = 1 - sm(180, 400, Math.hypot(dx, dz)); if (w > 0) h = lerp(h, v.base, w);
       }
+      if (R.flatH) h = R.flatH(x, z, h);
       return h;
     }
     R.h = hAt;
@@ -211,6 +212,7 @@
       return b;
     }
     R.cityAt = (x, z, k) => { for (const c of cities) if (!c.cap && Math.hypot(x - c.x, z - c.z) < c.r * (k || 0.85)) return c; return null; };
+    if (LY.villes) LY.villes.attach(R, { hAt, cityBlock, PITCH, coastZ, de, h0 });
     R.villageAt = (x, z) => { for (const v of villages) if (Math.hypot(x - v.x, z - v.z) < v.r + 60) return v; return null; };
     R.zoneName = (x, z) => {
       if (R.inCapital(x, z)) return null;
@@ -463,6 +465,7 @@
         const L = bl.x0 + hw(i), Rr = bl.x1 - hw(i + 1), T = bl.z0 + hw(j), Bt = bl.z1 - hw(j + 1);
         const site = siteAt(c, mx, mz), K = KINDS[site.kind];
         const hr = hash(i, j, c.id);
+        if (LY.villes && LY.villes.reserved(c, i, j)) { flatQuad(B, L, T, Rr, Bt, base + 0.12, ROADC.side); continue; }
         if (site.kind === 'gar') { flatQuad(B, L, T, Rr, Bt, base + 0.12, ROADC.park); if (lod === 0 && cols.trees.length < 400) for (let t = 0; t < 4; t++) cols.trees.push(L + 4 + hash(i, j, t) * (Rr - L - 8), base, T + 4 + hash(j, i, t + 9) * (Bt - T - 8), 0.9 + hash(i, j, t + 4) * 0.5); continue; }
         flatQuad(B, L, T, Rr, Bt, base + 0.12, ROADC.side);
         if (lod === 1) {
@@ -479,9 +482,10 @@
           let hh = K.hMin + (K.hMax - K.hMin) * (site.kind === 'fin' ? Math.max(0.1, 1 - dist * 1.1) * (0.4 + 0.6 * rr) : rr);
           if (site.kind === 'fin') hh = Math.max(hh, 18);
           hh = Math.round(hh / 3) * 3 + 2;
-          const colr = new THREE_.Color(pick(rng(i * 331 + j * 17 + a), K.col)).multiplyScalar(0.9 + rr * 0.2);
+          const colr = new THREE_.Color(pick(rng(i * 331 + j * 17 + a), K.col)).multiplyScalar(0.9 + rr * 0.2); if (LY.villes) colr.multiply(LY.villes.tint(c, site.kind));
           FB.box(lx0, base + 0.12, lz0, lx1, base + hh, lz1, colr, { facade: true, cell: 24, ou: rr, ov: rr * 3, topColor: 0x5e4c3e });
           cols.list.push({ x0: lx0, x1: lx1, y0: base, y1: base + hh, z0: lz0, z1: lz1, on: true, tag: 'region' });
+          if (LY.villes) LY.villes.lot(c, site.kind, lx0, lx1, lz0, lz1, base + hh, rr, FB);
         }
       }
     }
@@ -510,6 +514,7 @@
         if (segs) for (const s of segs) ribbon(B, s, 0, lod === 0 ? 0.28 : 1.1, ROADC[s.kind]);
         if (!inZs) {
           for (const c of cities) { if (c.cap) continue; if (Math.abs(c.x - (x0 + CH / 2)) < c.r + CH && Math.abs(c.z - (z0 + CH / 2)) < c.r + CH) buildCity(c, x0, z0, lod, B, FB, cols); }
+          if (LY.villes) LY.villes.chunk(R, x0, z0, CH, lod, B, FB, cols);
           for (const v of villages) if (Math.abs(v.x - (x0 + CH / 2)) < v.r + CH && Math.abs(v.z - (z0 + CH / 2)) < v.r + CH) buildVillage(v, x0, z0, lod, FB, cols);
           if (lod === 0) {
             // arbres : forêts hors villes, routes et rivages
@@ -518,7 +523,7 @@
               const x = x0 + gx + hash(gx, gz, cx * 31 + cz) * step, z = z0 + gz + hash(gz, gx, cz * 17 + cx) * step;
               if (fbm(x / 700, z / 700, 2, 12) < 0.5) continue;
               const h = hAt(x, z); if (h < 1.2 || h > 140) continue;
-              if (R.cityAt(x, z, 1.15) || R.villageAt(x, z)) continue;
+              if (R.cityAt(x, z, 1.15) || R.villageAt(x, z) || (R.inFlat && R.inFlat(x, z))) continue;
               const nr = R.nearestRoad(x, z); if (nr && nr.d < 14) continue;
               tr.push(x, h, z, 0.8 + hash(gx, gz, 4) * 0.7);
             }
