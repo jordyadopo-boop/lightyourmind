@@ -1160,7 +1160,7 @@
   let last = performance.now(), T = 0, hudT = 0, frames = 0, fpsT = 0, fps = 0;
   function frame(now) {
     requestAnimationFrame(frame);
-    let dt = Math.min(0.05, (now - last) / 1000); last = now;
+    let dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; // jamais négatif (1re image : rAF < performance.now)
     man.update(dt);
     if (paused) dt = 0;
     if (playing) LY.compte.tick(dt);
@@ -1245,7 +1245,7 @@
     sun.target.position.set(sx, 0, sz);
     sun.position.set(sx + LY.SUN_DIR.x * 120, LY.SUN_DIR.y * 120 + 40, sz + LY.SUN_DIR.z * 120);
     // en intérieur : le soleil s'efface (pas d'ombres extérieures qui traversent les murs)
-    const sunK = 1 - Math.exp(-dt * 6);
+    const sunK = Math.min(1, Math.max(0, 1 - Math.exp(-dt * 6)));
     sun.intensity += ((ly10.active || ly10.prev ? 1.5 : arche.cine || arche.prev ? 1.7 : playing && P.room ? 0.08 : life.sunI) - sun.intensity) * sunK;
     if (!arche.aboard && !arche.cine && !voyage.active && !trailer.on && camera.fov !== 62 && !drive) { camera.fov = 62; camera.updateProjectionMatrix(); }
     W.sky.position.copy(camera.position); W.sky.scale.setScalar(Math.min(1, camera.far * 0.92 / 450));
