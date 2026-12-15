@@ -53,7 +53,21 @@
         plain.box(b.x0, G, b.z0, b.x1, G + 0.03, b.z1, 0x9a8878, {});
       } else if (k === 'musee') {
         const x0 = b.x0 + 3, x1 = b.x1 - 3, z0 = b.z0 + 4, z1 = b.z1 - 3;
-        solidBox(x0, G, z0, x1, 12, z1, 0xe8dcc4, {}); fp(x0, z0, x1, z1, 12);
+        solidBox(x0, G, z0, x1, 12, z1, 0xdcc8a6, {}); fp(x0, z0, x1, z1, 12);
+        // modénature sur les quatre faces : socle, pilastres, bandeau, hautes fenêtres à encadrement (pas de mur nu)
+        plain.box(x0 - 0.15, G, z0 - 0.15, x1 + 0.15, 1.1, z1 + 0.15, 0xb8a284, {});
+        plain.box(x0 - 0.12, 6.6, z0 - 0.12, x1 + 0.12, 7.0, z1 + 0.12, 0xc8b496, {});
+        const faces = [[x0, z0, x0, z1, -1, 0], [x1, z0, x1, z1, 1, 0], [x0, z1, x1, z1, 0, 1]];
+        for (const [ax, az, bx, bz, nx, nz] of faces) {
+          const L = Math.hypot(bx - ax, bz - az), n = Math.max(2, Math.floor(L / 4)), st = L / n, ux = (bx - ax) / L, uz = (bz - az) / L;
+          const bx3 = (u0, u1, y0, y1, d0, d1, col, g) => { const xa = ax + ux * u0 + nx * d0, xb = ax + ux * u1 + nx * d1, za = az + uz * u0 + nz * d0, zb = az + uz * u1 + nz * d1;
+            (g || plain).box(Math.min(xa, xb), y0, Math.min(za, zb), Math.max(xa, xb), y1, Math.max(za, zb), g ? C(col) : col, {}); };
+          for (let i = 0; i <= n; i++) bx3(i * st - 0.35, i * st + 0.35, 1.1, 11.6, 0, 0.18, 0xe4d4b6);          // pilastres
+          for (let i = 0; i < n; i++) { const u = (i + 0.5) * st;
+            bx3(u - 0.85, u + 0.85, 2.0, 5.6, -0.02, 0.12, 0xb09a7c); bx3(u - 0.7, u + 0.7, 2.15, 5.45, 0, 0.04, 0x2c2a28);   // encadrement + vitrage sombre
+            bx3(u - 0.95, u + 0.95, 5.6, 5.85, 0, 0.2, 0xd8c6a6);                                                   // linteau
+            bx3(u - 0.55, u + 0.55, 8.0, 10.6, -0.02, 0.1, 0xb09a7c); bx3(u - 0.42, u + 0.42, 8.15, 10.45, 0, 0.03, 0xffd9a0, glow); }
+        }
         plain.box(x0 - 0.5, 12, z0 - 0.5, x1 + 0.5, 12.8, z1 + 0.5, 0xb8a888, {});
         for (let x = x0 + 2; x < x1 - 1; x += 4) plain.box(x, G, z0 - 3, x + 0.8, 11, z0 - 2.2, 0xf4ece0, {}); // colonnade
         plain.box(x0 - 1, 11, z0 - 3.2, x1 + 1, 12.4, z0 - 1.8, 0xd8c8a8, {});

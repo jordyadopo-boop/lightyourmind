@@ -9,58 +9,59 @@
   const v3 = (r, g, b) => new V3(r, g, b);
   const rnd = Math.random, rr = (a, b) => a + rnd() * (b - a), pick = (a) => a[Math.floor(rnd() * a.length)];
 
-  /* ---------- Ambiances (palette chaude, jamais de bleu) ---------- */
+  /* ---------- Ambiances réalistes : ciel bleu (seul élément bleu), brume neutre, chaleur réservée au soleil bas ---------- */
   const P_DAY = {
-    zen: v3(0.80, 0.56, 0.44), mid: v3(0.93, 0.72, 0.55), hor: v3(1.0, 0.86, 0.68), low: v3(0.86, 0.68, 0.52),
-    glow: v3(1, 0.85, 0.6), disc: v3(1, 0.97, 0.88), cloud: v3(1, 0.95, 0.88),
-    deep: v3(0.30, 0.18, 0.12), skyA: v3(1, 0.85, 0.66), skyB: v3(0.86, 0.62, 0.48),
-    fog: new C3(0xe2b48e), sun: new C3(0xfff0dc), hs: new C3(0xffe2c4), hg: new C3(0x5a3a28), am: new C3(0x5a3a2c),
-    sunI: 1.4, hI: 0.72, aI: 0.25, den: 0.0040
+    zen: v3(0.22, 0.42, 0.76), mid: v3(0.42, 0.61, 0.87), hor: v3(0.80, 0.84, 0.88), low: v3(0.62, 0.61, 0.59),
+    glow: v3(1, 0.93, 0.8), disc: v3(1, 0.98, 0.93), cloud: v3(1, 0.99, 0.97),
+    deep: v3(0.26, 0.24, 0.22), skyA: v3(0.80, 0.85, 0.90), skyB: v3(0.42, 0.58, 0.80),
+    fog: new C3(0xcac9c5), sun: new C3(0xfff6ea), hs: new C3(0xe4e4e2), hg: new C3(0x564c42), am: new C3(0x4a4642),
+    sunI: 1.6, hI: 0.56, aI: 0.18, den: 0.0030
   };
   const P_GOLD = {
-    zen: v3(0.36, 0.09, 0.20), mid: v3(0.88, 0.36, 0.40), hor: v3(1.0, 0.70, 0.34), low: v3(0.92, 0.56, 0.32),
-    glow: v3(1, 0.62, 0.3), disc: v3(1, 0.93, 0.75), cloud: v3(1, 0.55, 0.42),
-    deep: v3(0.17, 0.08, 0.07), skyA: v3(0.95, 0.6, 0.36), skyB: v3(0.55, 0.22, 0.26),
-    fog: new C3(0xd88a62), sun: new C3(0xffa868), hs: new C3(0xffb48a), hg: new C3(0x3a2018), am: new C3(0x4a2a24),
-    sunI: 1.25, hI: 0.62, aI: 0.25, den: 0.0042
+    zen: v3(0.17, 0.25, 0.46), mid: v3(0.52, 0.52, 0.62), hor: v3(1.0, 0.76, 0.52), low: v3(0.72, 0.58, 0.47),
+    glow: v3(1, 0.7, 0.42), disc: v3(1, 0.94, 0.8), cloud: v3(1, 0.74, 0.6),
+    deep: v3(0.17, 0.12, 0.1), skyA: v3(0.95, 0.72, 0.52), skyB: v3(0.32, 0.38, 0.56),
+    fog: new C3(0xc4a68e), sun: new C3(0xffb878), hs: new C3(0xd8c4b4), hg: new C3(0x3a2a20), am: new C3(0x4a3a32),
+    sunI: 1.25, hI: 0.62, aI: 0.25, den: 0.0030
   };
   const P_NIGHT = {
-    zen: v3(0.028, 0.012, 0.024), mid: v3(0.07, 0.03, 0.04), hor: v3(0.21, 0.09, 0.07), low: v3(0.12, 0.05, 0.04),
-    glow: v3(0.5, 0.42, 0.32), disc: v3(1, 0.92, 0.76), cloud: v3(0.17, 0.085, 0.07),
-    deep: v3(0.03, 0.016, 0.014), skyA: v3(0.24, 0.11, 0.08), skyB: v3(0.08, 0.035, 0.04),
-    fog: new C3(0x2c1610), sun: new C3(0xffd8a8), hs: new C3(0x6a3a3a), hg: new C3(0x1e100c), am: new C3(0x3a2018),
+    zen: v3(0.008, 0.012, 0.03), mid: v3(0.025, 0.028, 0.048), hor: v3(0.15, 0.10, 0.08), low: v3(0.09, 0.065, 0.05),
+    glow: v3(0.5, 0.46, 0.4), disc: v3(1, 0.96, 0.86), cloud: v3(0.15, 0.10, 0.085),
+    deep: v3(0.02, 0.018, 0.016), skyA: v3(0.2, 0.13, 0.1), skyB: v3(0.04, 0.045, 0.07),
+    fog: new C3(0x1e1714), sun: new C3(0xdfe4f0), hs: new C3(0x3a3a48), hg: new C3(0x1a1410), am: new C3(0x2e2420),
     sunI: 0.32, hI: 0.42, aI: 0.32, den: 0.0052
   };
   const P_RAIN_D = {
-    zen: v3(0.50, 0.42, 0.38), mid: v3(0.58, 0.48, 0.42), hor: v3(0.68, 0.55, 0.46), low: v3(0.55, 0.45, 0.38),
-    glow: v3(0.6, 0.5, 0.4), disc: v3(0.9, 0.82, 0.7), cloud: v3(0.52, 0.44, 0.4),
-    deep: v3(0.16, 0.12, 0.1), skyA: v3(0.62, 0.52, 0.44), skyB: v3(0.48, 0.4, 0.36),
-    fog: new C3(0x8a7060), sun: new C3(0xe8d0b8), hs: new C3(0xc8a890), hg: new C3(0x3a2a22), am: new C3(0x4a3a30),
-    sunI: 0.45, hI: 0.7, aI: 0.3, den: 0.0125
+    zen: v3(0.40, 0.42, 0.45), mid: v3(0.48, 0.50, 0.52), hor: v3(0.60, 0.60, 0.60), low: v3(0.46, 0.45, 0.44),
+    glow: v3(0.6, 0.58, 0.55), disc: v3(0.9, 0.88, 0.84), cloud: v3(0.44, 0.44, 0.45),
+    deep: v3(0.14, 0.135, 0.13), skyA: v3(0.6, 0.6, 0.6), skyB: v3(0.46, 0.47, 0.49),
+    fog: new C3(0x767472), sun: new C3(0xe6e4de), hs: new C3(0xb2b2b0), hg: new C3(0x2e2a26), am: new C3(0x3a3836),
+    sunI: 0.5, hI: 0.62, aI: 0.24, den: 0.0088
   };
   const P_RAIN_N = {
-    zen: v3(0.04, 0.022, 0.02), mid: v3(0.08, 0.045, 0.038), hor: v3(0.17, 0.085, 0.06), low: v3(0.1, 0.05, 0.04),
-    glow: v3(0.3, 0.22, 0.18), disc: v3(0.5, 0.42, 0.34), cloud: v3(0.12, 0.07, 0.055),
-    deep: v3(0.025, 0.014, 0.012), skyA: v3(0.18, 0.09, 0.06), skyB: v3(0.07, 0.04, 0.035),
-    fog: new C3(0x24140e), sun: new C3(0xd8b898), hs: new C3(0x5a3830), hg: new C3(0x1a0e0a), am: new C3(0x3a2018),
+    zen: v3(0.03, 0.03, 0.035), mid: v3(0.06, 0.055, 0.055), hor: v3(0.15, 0.10, 0.08), low: v3(0.09, 0.065, 0.055),
+    glow: v3(0.3, 0.26, 0.22), disc: v3(0.5, 0.46, 0.4), cloud: v3(0.11, 0.085, 0.075),
+    deep: v3(0.02, 0.018, 0.016), skyA: v3(0.16, 0.11, 0.08), skyB: v3(0.06, 0.055, 0.055),
+    fog: new C3(0x1c1714), sun: new C3(0xd8d0c4), hs: new C3(0x46403e), hg: new C3(0x18120e), am: new C3(0x302824),
     sunI: 0.12, hI: 0.4, aI: 0.32, den: 0.0115
   };
-  // orage : ambre-gris très sombre (jour), violet profond (nuit) — jamais de bleu
+  // orage : gris ardoise très sombre (jour), presque noir éclairé par la ville (nuit)
   const P_STORM_D = {
-    zen: v3(0.16, 0.12, 0.11), mid: v3(0.24, 0.17, 0.14), hor: v3(0.36, 0.26, 0.19), low: v3(0.28, 0.2, 0.15),
-    glow: v3(0.3, 0.2, 0.12), disc: v3(0.5, 0.4, 0.3), cloud: v3(0.2, 0.15, 0.13),
-    deep: v3(0.07, 0.055, 0.045), skyA: v3(0.3, 0.22, 0.17), skyB: v3(0.2, 0.15, 0.13),
-    fog: new C3(0x4e4034), sun: new C3(0xc8a888), hs: new C3(0x8a7050), hg: new C3(0x2a2018), am: new C3(0x3a2e24),
-    sunI: 0.2, hI: 0.5, aI: 0.28, den: 0.016
+    zen: v3(0.15, 0.155, 0.165), mid: v3(0.21, 0.21, 0.215), hor: v3(0.32, 0.30, 0.28), low: v3(0.25, 0.235, 0.22),
+    glow: v3(0.3, 0.27, 0.22), disc: v3(0.5, 0.46, 0.4), cloud: v3(0.19, 0.185, 0.185),
+    deep: v3(0.06, 0.058, 0.055), skyA: v3(0.29, 0.27, 0.25), skyB: v3(0.19, 0.19, 0.2),
+    fog: new C3(0x34312e), sun: new C3(0xb8ad9e), hs: new C3(0x6c6660), hg: new C3(0x201c18), am: new C3(0x2c2824),
+    sunI: 0.16, hI: 0.4, aI: 0.2, den: 0.0095
   };
   const P_STORM_N = {
-    zen: v3(0.035, 0.016, 0.03), mid: v3(0.06, 0.03, 0.05), hor: v3(0.13, 0.06, 0.07), low: v3(0.08, 0.04, 0.05),
-    glow: v3(0.22, 0.14, 0.14), disc: v3(0.4, 0.32, 0.28), cloud: v3(0.1, 0.05, 0.07),
-    deep: v3(0.02, 0.01, 0.015), skyA: v3(0.14, 0.07, 0.07), skyB: v3(0.06, 0.03, 0.04),
-    fog: new C3(0x1c1016), sun: new C3(0xb89a88), hs: new C3(0x4a2c34), hg: new C3(0x140a0c), am: new C3(0x2e1a24),
+    zen: v3(0.025, 0.025, 0.032), mid: v3(0.045, 0.04, 0.045), hor: v3(0.12, 0.08, 0.07), low: v3(0.07, 0.05, 0.045),
+    glow: v3(0.22, 0.18, 0.16), disc: v3(0.4, 0.36, 0.32), cloud: v3(0.09, 0.07, 0.065),
+    deep: v3(0.018, 0.015, 0.014), skyA: v3(0.13, 0.09, 0.07), skyB: v3(0.05, 0.045, 0.05),
+    fog: new C3(0x1a1513), sun: new C3(0xb8b0a8), hs: new C3(0x403a3a), hg: new C3(0x14100c), am: new C3(0x2a2220),
     sunI: 0.08, hI: 0.34, aI: 0.3, den: 0.016
   };
   const FL = new C3(0xffe8c8);
+  const FLv = v3(FL.r, FL.g, FL.b); // même teinte en Vector3 (les couleurs du ciel sont des V3)
   function cloneP(p) { const o = {}; for (const k in p) o[k] = typeof p[k] === 'number' ? p[k] : p[k].clone(); return o; }
   function mixP(a, b, t, out) {
     for (const k in a) {
@@ -79,7 +80,7 @@
       clubDist: (p) => Math.hypot(p.x - 79, p.z - 20)
     };
     const A = cloneP(P_GOLD), B = cloneP(P_GOLD), RN = cloneP(P_RAIN_D), OUT = cloneP(P_GOLD), ST = cloneP(P_STORM_D);
-    L.mt = { storm: 0, fog: 0, wind: 0, sea: 0, flash: 0 };
+    L.mt = { storm: 0, fog: 0, wind: 0, sea: 0, flash: 0, cloud: 0 };
     const sunDir = new V3(), moonDir = new V3(0.42, 0.62, 0.66).normalize();
     const glowTex = LY.glowTexture('rgba(255,225,170,1)', 'rgba(255,170,90,0.5)');
 
@@ -106,7 +107,7 @@
     }
 
     /* ---------- Pluie : traits autour de la caméra ---------- */
-    const NR = LY.gfx.rain, RR = 28;
+    const NR = 2800, RR = 28; // tampon max ; le nombre actif suit LY.gfx.rain en direct
     const rp = new Float32Array(NR * 6);
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3));
     const rainMat = new THREE.LineBasicMaterial({ color: 0xe8c8a6, transparent: true, opacity: 0.4, depthWrite: false });
@@ -119,7 +120,7 @@
     }
     function stepRain(dt) {
       const cx = cam.position.x, cz = cam.position.z, cy = cam.position.y, fall = 26 * dt, wind = (2.0 + 16 * Math.pow(L.mt ? L.mt.wind : 0, 2)) * dt;
-      const n = Math.floor(NR * clamp(L.rain, 0, 1));
+      const n = Math.min(NR, Math.floor((LY.gfx.rain || 700) * (1 + 0.6 * (L.mt ? L.mt.storm : 0)) * clamp(L.rain, 0, 1)));
       for (let i = 0; i < n; i++) {
         const o = i * 6;
         rp[o + 1] -= fall; rp[o + 4] -= fall; rp[o] += wind; rp[o + 3] += wind;
@@ -446,7 +447,7 @@
       const c = LY.makeCharacter(look()); c.root.position.set(bar.doorX - 2.2 - i * 0.85, 0.16, qz + rr(-0.15, 0.15));
       c.root.rotation.y = Math.PI / 2 + rr(-0.3, 0.3); c.idle = true; club.add(c.root); crowd.push(c);
     }
-    const bouncer = LY.makeCharacter({ top: 0x1e1612, pants: 0x1e1612, hair: 0x1a0e0a, skin: 0x6a4028, shadow: false });
+    const bouncer = LY.makeCharacter({ top: 0x1e1612, pants: 0x1e1612, hair: 0x1a0e0a, skin: 0x6a4028, lunettes: true, shadow: false });
     bouncer.root.position.set(bar.doorX + 1.5, 0.16, qz - 0.4); bouncer.root.rotation.y = -0.4; bouncer.idle = true; club.add(bouncer.root); crowd.push(bouncer);
 
     function stepClub(t, dt, h) {
@@ -475,6 +476,7 @@
     /* ---------- Mise à jour globale ---------- */
     L.autoWeather = function () { weatherT = rr(140, 320); };
     L.setRain = function (x) { rainTarget = L.rain = x; L.wet = x > 0.15 ? 1 : 0; weatherT = 1e9; };
+    L.setWet = function (x) { L.wet = x; };
     L.driveRain = function (x) { rainTarget = L.rain = x; L.mtDrive = true; };
     L.update = function (t, dt, hRaw) {
       const h = ((hRaw % 24) + 24) % 24; L.hour = h;
@@ -482,7 +484,7 @@
       if (!L.mtDrive && (weatherT -= dt) <= 0) { weatherT = rr(140, 320); rainTarget = rnd() < 0.35 ? rr(0.55, 1) : 0; }
       L.rain += clamp(rainTarget - L.rain, -dt * 0.06, dt * 0.06);
       const wetT = L.rain > 0.15 ? 1 : 0;
-      L.wet += (wetT - L.wet) * (1 - Math.exp(-dt / (wetT ? 25 : 90)));
+      L.wet += (wetT - L.wet) * (1 - Math.exp(-dt / (wetT ? 12 : 90)));
       // soleil
       let el;
       if (h >= 6.5 && h <= 20.5) el = Math.sin(Math.PI * (h - 6.5) / 14);
@@ -500,13 +502,13 @@
       OUT.den *= 1 + 0.35 * g * (1 - n) * (1 - clamp(L.rain, 0, 1)); // brume dorée à l'approche du couchant
       OUT.den = Math.min(0.1, OUT.den * (1 + mt.fog * 3.2 + mt.wind * mt.wind * 2.2));
       if (mt.flash > 0.005) {
-        const f = mt.flash; OUT.zen.lerp(FL, f * 0.5); OUT.mid.lerp(FL, f * 0.6); OUT.hor.lerp(FL, f * 0.65); OUT.cloud.lerp(FL, f * 0.8);
-        OUT.fog.lerp(FL, f * 0.45); OUT.hI += f * 1.5; OUT.aI += f * 0.7; OUT.sunI += f * 0.9;
+        const f = mt.flash; OUT.zen.lerp(FLv, f * 0.14); OUT.mid.lerp(FLv, f * 0.18); OUT.hor.lerp(FLv, f * 0.2); OUT.cloud.lerp(FLv, f * 0.3);
+        OUT.fog.lerp(FL, f * 0.12); OUT.hI += f * 0.75; OUT.aI += f * 0.3; OUT.sunI += f * 0.35; OUT.den *= 1 - f * 0.1;
       }
       const u = W.sky.material.uniforms;
       u.uZen.value.copy(OUT.zen); u.uMid.value.copy(OUT.mid); u.uHor.value.copy(OUT.hor); u.uLow.value.copy(OUT.low);
       u.uGlow.value.copy(OUT.glow); u.uDisc.value.copy(OUT.disc); u.uCloud.value.copy(OUT.cloud);
-      u.uCov.value = clamp(L.rain * 1.2 + mt.storm * 1.1, 0, 1); u.uStars.value = n * (1 - clamp(L.rain + mt.storm, 0, 1)); u.uSunK.value = 1 - n * 0.8;
+      u.uCov.value = clamp(0.32 + L.rain * 0.9 + mt.storm * 1.1 + (mt.cloud || 0) * 0.35, 0, 1); u.uDark.value = clamp(mt.storm * 1.05 + L.rain * 0.55, 0, 1); u.uFlash.value = mt.flash; u.uNight.value = n; u.uOct.value = [3, 4, 5, 6][LY.gfx.lod] || 4; u.uStars.value = n * (1 - clamp(L.rain + mt.storm, 0, 1)); u.uSunK.value = 1 - n * 0.8;
       const wu = W.water.material.uniforms;
       wu.uDeep.value.copy(OUT.deep); wu.uSkyA.value.copy(OUT.skyA); wu.uSkyB.value.copy(OUT.skyB);
       wu.uSunK.value = (1 - n * 0.75) * (1 - L.rain * 0.8); wu.uDen.value = OUT.den * LY.gfx.fog / 0.0068; wu.uNight.value = n;
@@ -525,14 +527,14 @@
       headMat.opacity = lamps * (0.5 + 0.4 * mt.storm * L.rain);
       const w = L.wet;
       W.plainMat.shininess = 2 + 70 * w; W.plainMat.specular.setRGB(0.32 * w, 0.24 * w, 0.18 * w);
-      W.plainMat.color.setScalar(1 - 0.22 * w);
+      W.plainMat.color.setScalar(1 - 0.4 * w);
       if (W.wetU) {
-        W.wetU.uWet.value = w; W.wetU.uNeon.value = n; W.wetU.uSky.value.copy(scene.fog ? scene.fog.color : LY.FOG);
-        W.wetU.uGlow.value.setRGB(0.22, 0.12, 0.05).multiplyScalar(lamps);
+        W.wetU.uWet.value = w; W.wetU.uNeon.value = Math.max(n, w * (0.1 + 0.3 * mt.storm)); W.wetU.uSky.value.setRGB(OUT.hor.x, OUT.hor.y, OUT.hor.z).lerp(OUT.fog, 0.35).multiplyScalar(1 + 0.25 * mt.flash);
+        W.wetU.uGlow.value.setRGB(0.3, 0.16, 0.06).multiplyScalar(lamps);
       }
       // pluie
       rainL.visible = L.rain > 0.02 && !inside;
-      rainMat.opacity = 0.25 + 0.2 * (1 - n);
+      rainMat.opacity = 0.26 + 0.08 * (1 - n) + 0.2 * mt.flash;
       if (rainL.visible) stepRain(dt);
       stepDrops(dt, inside ? 0 : clamp((L.rain - 0.3) * 1.2, 0, 0.85));
       // vie

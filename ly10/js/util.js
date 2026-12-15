@@ -9,7 +9,7 @@
     sunset: 0xe8a25a, roof: 0xc94f2c, facade: 0xf4e2c8, amber: 0xffb347,
     copper: 0xc8782a, rose: 0xff4fd8, green: 0xc8ff6a, gold: 0xffc86b
   };
-  LY.FACADES = [0xf4e2c8, 0xe8c9a0, 0xd9a77a, 0xc98a5e, 0xefd5b0, 0xb86a48, 0xe3b48a, 0xd08c6a];
+  LY.FACADES = [0xe6d8c0, 0xd8bf98, 0xc9a27a, 0xdcc4b0, 0xb89a7c, 0xa85a40, 0x8e4c38, 0xb46a4c, 0xd6cec2, 0xcbc4b8, 0x9e9a94, 0x8a8580];   // enduits/crépis, briques, pierres, bétons (teintes réelles)
 
   LY.rand = (function () {
     let s = 1077;
@@ -60,11 +60,11 @@
       const col = color instanceof THREE.Color ? color : new THREE.Color(color);
       const ng = (g.index ? g.toNonIndexed() : g.clone());
       ng.applyMatrix4(m);
-      ng.computeVertexNormals();
-      const P = ng.attributes.position.array, N = ng.attributes.normal.array;
+      if (!g.userData.lisse) ng.computeVertexNormals();   // lisse : garde les normales d'origine (feuillage sans facettes)
+      const P = ng.attributes.position.array, N = ng.attributes.normal.array, K = ng.attributes.ombre ? ng.attributes.ombre.array : null;   // ombre : facteur de teinte par sommet (creux plus sombres)
       for (let i = 0; i < P.length; i += 3) {
         this.p.push(P[i], P[i + 1], P[i + 2]); this.n.push(N[i], N[i + 1], N[i + 2]);
-        this.c.push(col.r, col.g, col.b); this.uv.push(0.01, 0.01);
+        if (K) { const k = K[i / 3]; this.c.push(col.r * k, col.g * k, col.b * k); } else this.c.push(col.r, col.g, col.b); this.uv.push(0.01, 0.01);
       }
     }
     // Toit à deux pans le long de l'axe le plus long
@@ -93,6 +93,21 @@
       g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
       g.computeBoundingSphere();
       return new THREE.Mesh(g, material);
+    }
+    /* Même maillage découpé en cellules carrées (taille size) : chaque morceau est écarté hors champ et au-delà de la distance d'affichage (LY.cellMeshes). */
+    meshCells(material, size, name) {
+      size = size || 96; const P = this.p, n = P.length / 9, cells = new Map();
+      for (let t = 0; t < n; t++) { const o = t * 9, k = Math.floor((P[o] + P[o + 3] + P[o + 6]) / 3 / size) + ',' + Math.floor((P[o + 2] + P[o + 5] + P[o + 8]) / 3 / size);
+        let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(t); }
+      const grp = new THREE.Group(); grp.name = name || ''; grp.material = material;
+      const src = [[this.p, 3, 'position'], [this.n, 3, 'normal'], [this.c, 3, 'color'], [this.uv, 2, 'uv']];
+      for (const tl of cells.values()) {
+        const g = new THREE.BufferGeometry();
+        for (const [A, k, nm] of src) { const d = new Float32Array(tl.length * 3 * k); tl.forEach((t, i) => { for (let e = 0; e < 3 * k; e++) d[i * 3 * k + e] = A[t * 3 * k + e]; }); g.setAttribute(nm, new THREE.BufferAttribute(d, k)); }
+        g.computeBoundingSphere(); const m = new THREE.Mesh(g, material); m.name = grp.name; grp.add(m);
+        (LY.cellMeshes = LY.cellMeshes || []).push(m);
+      }
+      return grp;
     }
   }
   LY.Builder = Builder;

@@ -10,9 +10,9 @@
   // cibles : nuages sombres, brume, pluie, houle, vent, orage (assombrissement), cadence d'éclairs (/s)
   const STATES = {
     clear:      { cloud: 0.0, fog: 0.0, rain: 0.0, sea: 0.0,  wind: 0.08, storm: 0.0,  bolt: 0 },
-    storm:      { cloud: 1.0, fog: 0.0, rain: 0.0, sea: 0.12, wind: 0.35, storm: 0.55, bolt: 0.03 },
+    storm:      { cloud: 1.0, fog: 0.2, rain: 0.85, sea: 0.2, wind: 0.5, storm: 0.85, bolt: 0.14 },
     fog:        { cloud: 0.5, fog: 1.0, rain: 0.0, sea: 0.08, wind: 0.08, storm: 0.3,  bolt: 0 },
-    rain:       { cloud: 0.9, fog: 0.3, rain: 0.8, sea: 0.4,  wind: 0.4,  storm: 0.6,  bolt: 0.02 },
+    rain:       { cloud: 0.9, fog: 0.3, rain: 0.85, sea: 0.4, wind: 0.4,  storm: 0.5,  bolt: 0.02 },
     rough:      { cloud: 1.0, fog: 0.3, rain: 0.9, sea: 0.85, wind: 0.65, storm: 0.8,  bolt: 0.1 },
     nightstorm: { cloud: 1.0, fog: 0.35, rain: 1.0, sea: 0.9, wind: 0.7,  storm: 0.85, bolt: 0.16 },
     hurricane:  { cloud: 1.0, fog: 0.75, rain: 1.0, sea: 1.0, wind: 1.0,  storm: 1.0,  bolt: 0.2 }
@@ -30,7 +30,7 @@
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     const M = {
       state: 'clear', cur: { cloud: 0, fog: 0, rain: 0, sea: 0, wind: 0.08, storm: 0 }, flash: 0, bolts: 0,
-      auto: !navigator.webdriver, speed: 1 / 40, rust: 0, mag: 0, thunders: 0, cycleI: 0, hold: 90 + rnd() * 60, active: false
+      auto: !navigator.webdriver, speed: 1 / 24, rust: 0, mag: 0, thunders: 0, cycleI: 0, hold: 90 + rnd() * 60, active: false
     };
     life.mt = life.mt || { storm: 0, fog: 0, wind: 0, sea: 0, flash: 0 };
 
@@ -62,22 +62,84 @@
       }
     }
     buildClouds();
+
+    /* ---------- Nuages bas déchirés + brume au sol et entre les immeubles ----------
+       Sprites testés en profondeur (les immeubles les découpent), teinte = couleur de la brume. */
+    function tornTex(seed) {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d');
+      for (let i = 0; i < 26; i++) {
+        const x = 14 + rnd() * 100, y = 20 + rnd() * 26 + Math.sin(i + seed) * 4, r = 6 + rnd() * 16;
+        const gr = g.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, 'rgba(255,255,255,0.42)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.16)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = gr; g.fillRect(0, 0, 128, 64);
+      }
+      // déchirures : on gomme quelques trous
+      g.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < 7; i++) { const x = rnd() * 128, y = 18 + rnd() * 30, r = 4 + rnd() * 9; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(0,0,0,0.8)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 64); }
+      return new THREE.CanvasTexture(c);
+    }
+    const lowTex = [tornTex(1), tornTex(2), tornTex(3)];
+    const lowG = new THREE.Group(); lowG.visible = false; scene.add(lowG);
+    const lows = [], NLOW = [6, 12, 20, 28], NMIST = [6, 12, 18, 26];
+    function buildLow() {
+      for (const q of lows) { lowG.remove(q.s); q.s.material.dispose(); }
+      lows.length = 0;
+      const nl = NLOW[lod()], nm = NMIST[lod()];
+      for (let i = 0; i < nl + nm; i++) {
+        const mist = i >= nl;
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: lowTex[i % 3], transparent: true, depthWrite: false, fog: false, opacity: 0 }));
+        const w = mist ? 26 + rnd() * 30 : 70 + rnd() * 90; s.scale.set(w, w * (mist ? 0.22 : 0.3), 1);
+        const a = rnd() * Math.PI * 2, d = mist ? 14 + rnd() * 70 : 60 + rnd() * 220;
+        lows.push({ s, mist, a, d, y: mist ? 1.5 + rnd() * 5 : 26 + rnd() * 34, k: 0.55 + rnd() * 0.45, sp: 0.4 + rnd() * 0.8, ox: 0 });
+        s.renderOrder = 1; lowG.add(s);
+      }
+    }
+    buildLow();
+    const lowC = new THREE.Color();
     const cTint = new THREE.Color(), cDark = new THREE.Color(0.34, 0.27, 0.23), cNight = new THREE.Color(0.16, 0.1, 0.13), cFl = new THREE.Color(1, 0.88, 0.7), cBright = new THREE.Color(1, 0.9, 0.76), cRim = new THREE.Color(1, 0.72, 0.38), cT2 = new THREE.Color();
     let boltA = 0; const thunderQ = []; M.thunderPending = () => thunderQ.length;
 
-    /* ---------- Éclairs : zigzag chaud, lointain ---------- */
-    const boltMat = new THREE.LineBasicMaterial({ color: 0xffe2b8, transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending });
-    const boltGeo = new THREE.BufferGeometry(); boltGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(3 * 2 * 16), 3));
-    const bolt = new THREE.LineSegments(boltGeo, boltMat); bolt.frustumCulled = false; bolt.visible = false; scene.add(bolt);
+    /* ---------- Éclairs ramifiés : rubans additifs (cœur + halo) tournés vers la caméra ---------- */
+    const BSEG = 90; // segments max (canal principal + branches)
+    function boltMesh(op) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(BSEG * 18), 3));
+      g.setDrawRange(0, 0);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: op.c, transparent: true, opacity: 0, fog: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+      m.frustumCulled = false; m.visible = false; m.renderOrder = 2; scene.add(m); return m;
+    }
+    const boltCore = boltMesh({ c: 0xfff1dc }), boltGlow = boltMesh({ c: 0xffb070 });
+    const boltMat = boltCore.material, bolt = boltCore;
     let boltT = 0, nextBolt = 6;
-    function strike() {
-      const a = rnd() * Math.PI * 2, d = 140 + rnd() * 320, cx = camera.position.x + Math.cos(a) * d, cz = camera.position.z + Math.sin(a) * d;
-      const p = boltGeo.attributes.position.array; let x = cx, y = 150 + rnd() * 40, z = cz;
-      for (let i = 0; i < 16; i++) {
-        const nx = x + (rnd() - 0.5) * 22, ny = y - 11 - rnd() * 3, nz = z + (rnd() - 0.5) * 22;
-        p.set([x, y, z, nx, ny, nz], i * 6); x = nx; y = ny; z = nz;
+    const bv = new THREE.Vector3(), bs = new THREE.Vector3();
+    function buildBolt(cx, cz) {
+      const segs = []; // [x0,y0,z0,x1,y1,z1,largeur]
+      function chan(x, y, z, n, w, dx, dz, depth) {
+        for (let i = 0; i < n && segs.length < BSEG; i++) {
+          const nx = x + dx + (rnd() - 0.5) * 16, ny = y - 7 - rnd() * 6, nz = z + dz + (rnd() - 0.5) * 16;
+          segs.push([x, y, z, nx, ny, nz, w]);
+          if (depth < 2 && rnd() < (depth ? 0.12 : 0.28) && ny > 25) chan(nx, ny, nz, 3 + ((rnd() * 7) | 0), w * 0.5, (rnd() - 0.5) * 14, (rnd() - 0.5) * 14, depth + 1);
+          x = nx; y = ny; z = nz; if (y <= 0) break; w *= 0.985;
+        }
       }
-      boltGeo.attributes.position.needsUpdate = true; boltT = 0.32; M.bolts++;
+      chan(cx, 150 + rnd() * 30, cz, 26, 3.4, 0, 0, 0);
+      bs.set(cx, 70, cz).sub(camera.position); bs.y = 0; bs.normalize(); bv.set(-bs.z, 0, bs.x); // perpendiculaire horizontale
+      for (const [m, k] of [[boltCore, 1], [boltGlow, 5]]) {
+        const p = m.geometry.attributes.position.array; let o = 0;
+        for (const q of segs) {
+          const w = q[6] * k * 0.5, ax = bv.x * w, az = bv.z * w;
+          p.set([q[0] - ax, q[1], q[2] - az, q[0] + ax, q[1], q[2] + az, q[3] + ax, q[4], q[5] + az,
+            q[0] - ax, q[1], q[2] - az, q[3] + ax, q[4], q[5] + az, q[3] - ax, q[4], q[5] - az], o); o += 18;
+        }
+        m.geometry.setDrawRange(0, segs.length * 6); m.geometry.attributes.position.needsUpdate = true;
+      }
+    }
+    const camFwd = new THREE.Vector3();
+    function strike(front) {
+      // 2 éclairs sur 3 dans le champ de vision : l'éclair ramifié doit se voir, pas seulement sa lueur
+      camera.getWorldDirection(camFwd); const fa = Math.atan2(camFwd.z, camFwd.x);
+      const a = front || rnd() < 0.66 ? fa + (rnd() - 0.5) * 1.1 : rnd() * Math.PI * 2, d = (front ? 160 : 110) + rnd() * 260, cx = camera.position.x + Math.cos(a) * d, cz = camera.position.z + Math.sin(a) * d;
+      buildBolt(cx, cz); boltT = 0.62; M.bolts++;
+      if (W.sky) { const dy = 150 - camera.position.y, l = Math.hypot(cx - camera.position.x, dy, cz - camera.position.z), hy = dy / l; W.sky.material.uniforms.uFlashP.value.set((cx - camera.position.x) / l / (hy + 0.3), (cz - camera.position.z) / l / (hy + 0.3)); }
       boltA = Math.atan2(cz - camera.position.z, cx - camera.position.x); thunderQ.push({ t: 0.5 + d / 150, v: clamp(1.2 - d / 480, 0.3, 1) });
     }
 
@@ -161,14 +223,14 @@
       if (spl) { scene.remove(spl); spl.geometry.dispose(); spl.material.dispose(); spl = null; }
       splN = NSP[lod()]; if (!splN) return;
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(splN * 3), 3));
-      spl = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xf0dcc4, size: 0.22, transparent: true, opacity: 0, depthWrite: false }));
-      spl.frustumCulled = false; spl.visible = false; scene.add(spl);
+      spl = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xd8c4ac, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false }));
+      spl.userData.splash = true; spl.frustumCulled = false; spl.visible = false; scene.add(spl);
     }
     buildSplash();
     let splT = 0;
     function stepSplash(dt) {
       const r = life.rain; if (!spl) return; spl.visible = r > 0.25 && !M.inside; if (!spl.visible) return;
-      spl.material.opacity = clamp(r * 0.7, 0, 0.7);
+      spl.material.opacity = clamp(r * 0.5, 0, 0.45) * (1 - life.night * 0.4);
       splT -= dt; if (splT > 0) return; splT = 0.06; // ~16 renouvellements / s : picots qui « rebondissent »
       const pa = spl.geometry.attributes.position.array, n = Math.floor(splN * clamp(r, 0, 1)), px = P ? P.pos.x : camera.position.x, pz = P ? P.pos.z : camera.position.z, gy = P ? P.pos.y + 0.04 : 0.04;
       for (let i = 0; i < splN; i++) {
@@ -233,6 +295,8 @@
       M.rust += ((M.pTarget === 'rust' ? 1 : 0) - M.rust) * kk; M.mag += ((M.pTarget === 'magnetic' ? 1 : 0) - M.mag) * kk;
       if (M.rust < 0.003) M.rust = 0; if (M.mag < 0.003) M.mag = 0;
       const mg = M.mag, ru = M.rust;
+      // ciel bleu de la ville : jamais visible sous une tempête de LY10 (on le rend ensuite s'il a été masqué ici)
+      if (W.sky) { const hide = onP && (ru > 0.02 || mg > 0.02); if (hide && W.sky.visible) { W.sky.visible = false; M.skyHid = true; } else if (!hide && M.skyHid) { M.skyHid = false; if (!onP) W.sky.visible = true; } }
       if (rust) {
         rust.visible = onP && ru > 0.02; rust.material.opacity = clamp(ru * 0.8, 0, 0.8);
         if (rust.visible) {
@@ -254,7 +318,7 @@
         const { hemi, amb, sun } = ctx;
         if (onP) {
           const fl = 1 - mg * 0.4 * (0.5 + 0.5 * Math.sin(t * 7.3) * Math.sin(t * 2.9 + 1)); // lumière qui pulse avec les arcs
-          if (ru > 0) { scene.fog.color.lerp(tmpC.setHex(0x6a2c14), ru * 0.5); scene.background.copy(scene.fog.color); scene.fog.density *= 1 + ru * 1.4; hemi.intensity *= 1 - ru * 0.25; sun.intensity *= 1 - ru * 0.35; }
+          if (ru > 0) { scene.fog.color.lerp(tmpC.setHex(0x5e5a56), ru * 0.5); scene.background.copy(scene.fog.color); scene.fog.density *= 1 + ru * 1.4; hemi.intensity *= 1 - ru * 0.25; sun.intensity *= 1 - ru * 0.35; }
           if (mg > 0) { scene.fog.color.lerp(fogT, mg * 0.45); scene.background.copy(scene.fog.color); hemi.intensity *= fl; amb.intensity *= fl; hemi.color.lerp(tmpC.setHex(0xff9ac8), mg * 0.25 * (1 - fl + 0.2)); }
         } else if (mg > 0.02) { // Arche : lumières intérieures qui vacillent pendant la tempête
           const j = Math.sin(t * 17.1) * Math.sin(t * 5.3 + 2) > 0.55 ? 0.55 : 1; hemi.intensity *= 1 - mg * (1 - j); amb.intensity *= 1 - mg * (1 - j);
@@ -263,9 +327,10 @@
     };
 
     /* ---------- API ---------- */
+    M.debugStrike = () => strike(true); // test/captures : déclenche un éclair immédiat
     M.set = function (name, instant) {
       if (!STATES[name]) return; M.state = name; if (STATES[name].bolt > 0.05) nextBolt = Math.min(nextBolt, 1 + rnd() * 2); M.hold = 90 + rnd() * 90;
-      if (instant) { for (const k of KEYS) M.cur[k] = STATES[name][k]; apply(0, true); }
+      if (instant) { for (const k of KEYS) M.cur[k] = STATES[name][k]; apply(0, true); if (life.setWet) life.setWet(M.cur.rain > 0.15 ? 1 : 0); }
     };
     M.next = function () { M.cycleI = (M.cycleI + 1) % CYCLE.length; let s = CYCLE[M.cycleI]; if ((s === 'rough') && life.night > 0.5) s = 'nightstorm'; M.set(s); };
     M.visibility = () => 1 / Math.max(0.0001, life.mt.fog * 0 + (scene.fog ? scene.fog.density : 0.005));
@@ -273,15 +338,15 @@
     function apply(dt, force) {
       const tg = STATES[M.state], c = M.cur, k = force ? 1 : 1 - Math.exp(-dt * M.speed * 1.6);
       for (const key of KEYS) c[key] += (tg[key] - c[key]) * k;
-      const mt = life.mt; mt.storm = c.storm; mt.fog = c.fog; mt.wind = c.wind; mt.sea = c.sea;
+      const mt = life.mt; mt.cloud = c.cloud; mt.storm = c.storm; mt.fog = c.fog; mt.wind = c.wind; mt.sea = c.sea;
       M.active = c.storm > 0.01 || c.rain > 0.01 || c.fog > 0.01 || M.state !== 'clear';
-      life.mtDrive = M.active; if (M.active) life.driveRain(c.rain);
+      const was = life.mtDrive; life.mtDrive = M.active; if (M.active) life.driveRain(c.rain); else if (was) { life.driveRain(0); life.mtDrive = false; }
       if (W.wetU) W.wetU.uWind.value = c.wind;
       if (W.water) W.water.material.uniforms.uSwell.value = c.sea;
     }
 
     M.update = function (t, dt) {
-      if (lod() !== lastLod) { lastLod = lod(); buildClouds(); buildSpray(); buildCables(); buildDebris(); buildSplash(); buildRocks(); buildRust(); }
+      if (lod() !== lastLod) { lastLod = lod(); buildClouds(); buildLow(); buildSpray(); buildCables(); buildDebris(); buildSplash(); buildRocks(); buildRust(); }
       if (M.auto && (M.hold -= dt) <= 0) M.next();
       apply(dt, false);
       const c = M.cur, mt = life.mt;
@@ -305,16 +370,32 @@
           q.s.material.opacity = clamp((c.cloud * 0.85 * (1 - c.fog * 0.5) + base) * q.k, 0, 0.9);
         }
       }
+      // nuages bas et brume : pluie, orage, brume ; les nappes au sol restent proches, celles du haut défilent au vent
+      const lowK = clamp(Math.max(c.fog * 1.1, c.storm * 0.85, c.rain * 0.7), 0, 1);
+      lowG.visible = lowK > 0.03 && !(P && (P.room || P.ship));
+      if (lowG.visible) {
+        lowG.position.set(camera.position.x, 0, camera.position.z);
+        lowC.copy(scene.fog.color).multiplyScalar(1.12 + mt.flash * 0.25);
+        for (const q of lows) {
+          q.ox = (q.ox + dt * q.sp * (1 + c.wind * 5)) % 400;
+          const a = q.a, x = Math.cos(a) * q.d + (q.mist ? 0 : q.ox - 200) * 0.4, z = Math.sin(a) * q.d;
+          q.s.position.set(x, q.y + (q.mist ? 0 : Math.sin(t * 0.05 + q.a) * 3), z);
+          q.s.material.color.copy(lowC);
+          const near = q.mist ? clamp((q.d - 8) / 16, 0, 1) : 1; // pas de nappe collée à la caméra
+          q.s.material.opacity = lowK * q.k * near * (q.mist ? 0.55 + c.fog * 0.3 : 0.75);
+        }
+      }
       // tonnerre décalé : le son arrive après la lumière (≈ distance / 150)
       for (let i = thunderQ.length - 1; i >= 0; i--) { const th = thunderQ[i]; if ((th.t -= dt) <= 0) { thunderQ.splice(i, 1); M.thunders++; if (LY.sfx) LY.sfx('thunder', th.v); } }
       // éclairs : surtout quand l'orage est installé ; double impulsion de lumière
       const rate = STATES[M.state].bolt * clamp((c.cloud - 0.6) * 2.5, 0, 1);
       if (rate > 0 && (nextBolt -= dt) <= 0) { nextBolt = (0.4 + rnd() * 1.6) / rate; strike(); }
       if (boltT > 0) {
-        boltT -= dt; const e = boltT / 0.32;
-        mt.flash = clamp((e > 0.55 ? 1 : e > 0.4 ? 0.2 : e > 0.2 ? 0.8 : e * 2) * 0.9, 0, 1);
-        bolt.visible = e > 0.15; boltMat.opacity = e > 0.55 ? 1 : e > 0.4 ? 0.15 : 0.7;
-      } else { mt.flash = 0; bolt.visible = false; }
+        boltT -= dt; const e = boltT / 0.62, k = clamp(life.night * 0.4 + 0.6, 0, 1);
+        mt.flash = clamp((e > 0.8 ? 1 : e > 0.7 ? 0.25 : e > 0.5 ? 0.8 : e * 1.6) * 0.8, 0, 1);
+        const op = e > 0.8 ? 1 : e > 0.7 ? 0.3 : e > 0.3 ? 0.9 : e * 3;
+        boltCore.visible = boltGlow.visible = op > 0; boltMat.opacity = op; boltGlow.material.opacity = op * 0.32 * k;
+      } else { mt.flash = 0; boltCore.visible = boltGlow.visible = false; }
       // embruns
       if (spray) {
         const act = c.sea > 0.35; spray.visible = act; spray.material.opacity = clamp((c.sea - 0.35) * 1.4, 0, 0.7) * (1 - life.night * 0.4);

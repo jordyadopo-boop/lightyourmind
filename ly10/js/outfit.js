@@ -117,6 +117,8 @@
       const bi = sk.bones.findIndex((b) => b.name === boneName); if (bi < 0) return;
       const grp = new THREE.Group(); meshes.forEach((m) => grp.add(m));
       grp.position.set(x, y, z); if (rot) grp.rotation.set(rot[0], rot[1], rot[2]);
+      const A = G.viv && G.viv.ancre(boneName, B[boneName]);
+      if (A) { grp.position.add(A.decal); A.g.add(grp); c._acc.push(grp); return; } // nouveau maillage : suit l'os équivalent
       grp.updateMatrix();
       grp.matrixAutoUpdate = false; grp.matrix.multiplyMatrices(sk.boneInverses[bi], grp.matrix);
       sk.bones[bi].add(grp); c._acc.push(grp);
@@ -157,6 +159,8 @@
       u.uBtn.value = /^t_(shirt|sana)$/.test(top.id) ? 1 : 0; u.uBelt.value = 1;
       u.uJk.value = jk ? 1 : 0; if (jk) u.uJacket.value.setHex(jk.col);
       c.opts.top = top.col;
+      if (c.gltf.viv) { c.opts.pants = bot.col; const ST = { s_snk: [0, 0x1a1a1c], s_boot: [5, 0x1e1410], s_mocas: [3, 0x140c08] }[sh.id] || [0, 0x1a1a1c];
+        c.gltf.viv.H.couleurs(jk ? jk.col : top.col, bot.col, { type: ST[0], col: sh.col, acc: ST[1] }); }
       gltfAcc(c, look);
       c._dressedG = c.gltf;
     } else {

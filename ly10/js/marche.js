@@ -24,7 +24,22 @@
     });
     for (const m of [legs, torso, head]) { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = false; out.root.add(m); }
     const d = new THREE.Object3D();
+    let F = null;
     out.update = (T) => {
+      if (!F && LY.Glb && LY.Glb.ready && LY.Glb.foule) { F = LY.Glb.foule(n, { shadow: false }); if (F) { out.root.add(F.group); legs.visible = torso.visible = head.visible = false; } }
+      if (F) { // passants GLB arrondis : 8 morphologies tirées par hachage (déterministe)
+        F.begin();
+        for (let i = 0; i < n; i++) {
+          const o = list[i]; let x = o.ax, z = o.az, rot = (o.ang || 0) - Math.PI / 2, sw = 0, y = o.y, ph = null;
+          if (o.walk) {
+            const L = Math.hypot(o.bx - o.ax, o.bz - o.az) || 1, s = (((T * o.sp + o.ph * L) % (2 * L)) + 2 * L) % (2 * L), f = s < L ? s / L : 2 - s / L, sg = s < L ? 1 : -1;
+            x = o.ax + (o.bx - o.ax) * f; z = o.az + (o.bz - o.az) * f; rot = Math.atan2(-(o.bz - o.az) * sg, (o.bx - o.ax) * sg);
+            ph = T * o.sp * 4.3 + i; sw = Math.sin(ph) * 0.5;
+          }
+          F.add(Math.floor(hash(o.seed, 5, 6) * 12), x, y, z, rot, 0.92 + hash(o.seed, 7, 8) * 0.14, SHIRT[Math.floor(hash(o.seed, 2, 3) * SHIRT.length)], PANTS[Math.floor(hash(o.seed, 1, 2) * PANTS.length)], sw, -sw * 0.8, sw * 0.8, ph);
+        }
+        F.end(); return;
+      }
       for (let i = 0; i < n; i++) {
         const o = list[i]; let x = o.ax, z = o.az, ang = o.ang || 0, bob = 0;
         if (o.walk) {

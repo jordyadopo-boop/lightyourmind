@@ -8,10 +8,15 @@
   const ZS = [-135, -90, -45, 0, 40];
   const RW = 5, WALK = 3, QUAY_Z = 62, WATER_Y = -1.3;
   LY.SUN_DIR = new THREE.Vector3(-0.5, 0.13, 0.86).normalize();
-  LY.FOG = new THREE.Color(0xd8895a);
+  LY.FOG = new THREE.Color(0xc9c6c0);
 
   LY.buildWorld = function (scene, quality) {
-    const ico = new THREE.IcosahedronGeometry(1, 0), cyl = new THREE.CylinderGeometry(0.12, 0.16, 1, 6);
+    const ico = new THREE.IcosahedronGeometry(1, 0), icoL = (() => {   // massif feuillu : sphère fine bosselée (bruit radial cohérent), pas une boule à facettes
+      const g = new THREE.IcosahedronGeometry(1, LY.gfx && LY.gfx.lod >= 2 ? 3 : 2), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.09 * Math.sin(x * 7.1 + y * 3.3) * Math.cos(z * 6.3 - x * 2.1) + 0.05 * Math.sin(y * 13 + z * 11); p.setXYZ(i, x * k, y * k, z * k); }
+      g.computeVertexNormals(); const n = g.attributes.normal;   // normales lissées (sphère) : éclairage doux
+      for (let i = 0; i < n.count; i++) { const v3 = new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)).normalize(); n.setXYZ(i, v3.x, v3.y, v3.z); }
+      { const o = new Float32Array(p.count); for (let i = 0; i < p.count; i++) { const l = Math.hypot(p.getX(i), p.getY(i), p.getZ(i)), y = p.getY(i) / l; o[i] = (0.62 + (l - 0.86) * 1.9) * (0.82 + 0.25 * y) * (0.9 + 0.1 * Math.sin(p.getX(i) * 23 + p.getZ(i) * 17)); } g.setAttribute('ombre', new THREE.BufferAttribute(o, 1)); } g.userData.lisse = true; return g; })(), cyl = new THREE.CylinderGeometry(0.12, 0.16, 1, 6);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
     const W = {
       colliders: [], interactions: [], rooms: [], doors: [], footprints: [], updaters: [], residents: [],
@@ -31,6 +36,9 @@
     function solidBox(x0, y0, z0, x1, y1, z1, col, opts) { plain.box(x0, y0, z0, x1, y1, z1, col, opts); return collider(x0, y0, z0, x1, y1, z1); }
 
     /* ---------- Ciel ---------- */
+    // Ciel volumétrique (générique : Solène, toutes les villes, Ylmara) : cumulus fbm projetés sur une
+    // couche plane, ombrés par échantillonnage décalé vers le soleil (auto-ombre), liseré argenté,
+    // halo solaire et rayons dans les trouées. Octaves selon LY.gfx (uOct), orage = uDark, éclair = uFlash.
     const sky = new THREE.Mesh(new THREE.SphereGeometry(450, 32, 16), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
@@ -38,22 +46,49 @@
         uZen: { value: new THREE.Vector3(0.20, 0.07, 0.16) }, uMid: { value: new THREE.Vector3(0.78, 0.33, 0.36) },
         uHor: { value: new THREE.Vector3(0.96, 0.62, 0.36) }, uLow: { value: new THREE.Vector3(0.85, 0.54, 0.35) },
         uGlow: { value: new THREE.Vector3(1, 0.62, 0.3) }, uDisc: { value: new THREE.Vector3(1, 0.93, 0.75) },
-        uCloud: { value: new THREE.Vector3(1, 0.55, 0.42) }, uCov: { value: 0 }, uStars: { value: 0 }, uSunK: { value: 1 }
+        uCloud: { value: new THREE.Vector3(1, 0.55, 0.42) }, uCov: { value: 0 }, uStars: { value: 0 }, uSunK: { value: 1 },
+        uDark: { value: 0 }, uFlash: { value: 0 }, uFlashP: { value: new THREE.Vector2(0.3, 0.2) }, uOct: { value: 4 }, uNight: { value: 0 }
       },
       vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: [
-        'uniform vec3 uSun, uZen, uMid, uHor, uLow, uGlow, uDisc, uCloud; uniform float uT, uCov, uStars, uSunK; varying vec3 vD;',
+        'uniform vec3 uSun, uZen, uMid, uHor, uLow, uGlow, uDisc, uCloud; uniform float uT, uCov, uStars, uSunK, uDark, uFlash, uOct, uNight; uniform vec2 uFlashP; varying vec3 vD;',
+        'float hs(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }',
+        'float ns(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hs(i),hs(i+vec2(1.,0.)),f.x), mix(hs(i+vec2(0.,1.)),hs(i+vec2(1.,1.)),f.x), f.y); }',
+        'float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<6;i++){ if(float(i)>=uOct) break; v+=a*ns(p); p=p*2.07+vec2(1.7,9.2); a*=.5; } return v; }',
+        'float dens(vec2 p, float thr){ float b = fbm(p*0.35); float d = fbm(p + vec2(b*1.6, b)); return smoothstep(thr, thr+0.17, d*0.75 + b*0.45); }',
         'void main(){ vec3 d = normalize(vD); float h = d.y;',
         ' vec3 c = h > 0. ? mix(uHor, uMid, smoothstep(0.02,0.22,h)) : uLow;',
         ' c = mix(c, uZen, smoothstep(0.18,0.75,h));',
         ' float st = fract(sin(dot(floor(d*180.), vec3(12.9898,78.233,37.719)))*43758.5453);',
         ' c += vec3(1.,0.88,0.7)*step(0.9975,st)*uStars*smoothstep(0.08,0.35,h)*(0.6+0.4*sin(uT*3.+st*90.));',
         ' float s = max(dot(d,uSun),0.);',
-        ' c += (uGlow*pow(s,6.)*0.45 + vec3(1.,0.8,0.5)*pow(s,60.)*0.6)*uSunK*(1.-uCov*0.8);',
-        ' c = mix(c, uDisc, smoothstep(0.9993,0.9997,s)*(1.-uCov*0.9));',
-        // nuages étirés, en bandes, éclairés par en dessous
-        ' float cl = sin(d.x*9.+uT*0.01)*sin(d.z*13.+d.x*4.)*0.5+0.5; cl *= smoothstep(0.05,0.12,h)*(1.-smoothstep(0.16+uCov*0.4,0.32+uCov*0.6,h));',
-        ' c = mix(c, uCloud*(0.8+0.4*s*uSunK), clamp(cl*(0.35+uCov*0.5)+uCov*0.35,0.,1.));',
+        ' float cov = clamp(uCov,0.,1.);',
+        ' c += (uGlow*(pow(s,4.)*0.35 + pow(s,12.)*0.35) + vec3(1.,0.8,0.5)*pow(s,80.)*0.7)*uSunK*(1.-cov*0.85);',
+        ' c *= mix(1., 0.8, smoothstep(0.72, 1.05, dot(c, vec3(0.3,0.5,0.2))));',
+' c = mix(c, uDisc, smoothstep(0.9993,0.9997,s)*(1.-cov*0.95));',
+        // couche de cumulus : projection plane (horizon = loin), vent lent
+        ' float hc = max(h, 0.0); vec2 uv = d.xz/(hc+0.18)*3.0 + vec2(uT*0.012, uT*0.005);',
+        ' float thr = mix(0.5, 0.14, cov);',
+        ' float cd = dens(uv, thr);',
+        ' vec2 sd = normalize(uSun.xz+1e-4)*0.22; float sh = dens(uv + sd, thr) * 0.6 + dens(uv + sd*2.2, thr) * 0.4;',
+        ' float lit = clamp(1. - sh*1.1, 0., 1.);',
+        ' vec3 cTop = uCloud*mix(1.4, 0.55, uDark) + uGlow*0.25*uSunK*(1.-uDark);',
+        ' vec3 cSh = mix(uCloud*0.6, uLow*0.75, 0.4)*mix(1., 0.45, uDark);',
+        ' vec3 cc = mix(cSh, cTop, lit);',
+        ' cc += uDisc*pow(s,10.)*(1.-cd)*2.2*uSunK*(1.-uDark);',  // liseré argenté autour du soleil
+        ' float base = smoothstep(0.55, 1., cd); cc *= mix(1., 0.72, base*(0.4+uDark*0.6));',  // ventres sombres
+        ' float far = smoothstep(0.0, 0.16, h); cd *= far; cc = mix(uHor*0.9, cc, smoothstep(0.0,0.3,h));',
+        ' float fl = uFlash * (0.35 + 0.65*exp(-6.*length(d.xz/(hc+0.3) - uFlashP)));',
+        ' cc += vec3(1.,0.86,0.7)*fl*(0.5+cd)*0.7;',
+        ' c = mix(c, cc, clamp(cd*(0.92+cov*0.08),0.,1.));',
+        // voile d'orage / pluie (nuages bas uniformes, sombres)
+        ' float veil = clamp(uDark*1.1, 0., 1.) * smoothstep(-0.05, 0.12, h); float vn = fbm(uv*0.6+uT*0.01), vn2 = fbm(uv*1.9-vec2(uT*0.025,uT*0.008));',
+        ' float vm = smoothstep(0.2, 0.8, vn*0.75 + vn2*0.45 - h*0.55 + 0.05);',  // masses sombres et déchirures plus claires
+        ' vec3 vc = mix(uCloud*0.2, uHor*0.8, vm) * (0.85 + 0.3*vn2) + vec3(1.,0.86,0.7)*fl*(0.25+0.5*vm);',
+        ' c = mix(c, vc, veil*0.9);',
+        // rayons de lumière dans les trouées (jour)
+        ' float ang = atan(d.x - uSun.x, d.z - uSun.z); float rays = ns(vec2(ang*14., uT*0.03))*ns(vec2(ang*31., 3.));',
+        ' c += uGlow*rays*pow(s,3.)*0.28*(1.-cd)*uSunK*(1.-cov)*(1.-uNight)*smoothstep(-0.02,0.1,h);',
         ' gl_FragColor = vec4(c,1.); }'
       ].join('\n')
     }));
@@ -97,8 +132,15 @@
       const bx0 = XS[ix] + RW, bx1 = XS[ix + 1] - RW, bz0 = ZS[iz] + RW, bz1 = ZS[iz + 1] - RW;
       solidBox(bx0, 0, bz0, bx1, 0.16, bz1, C.walk, { topColor: 0x86664e });
       // bordure
-      plain.box(bx0 - 0.15, 0, bz0 - 0.15, bx1 + 0.15, 0.17, bz0, C.curb, {});
-      plain.box(bx0 - 0.15, 0, bz1, bx1 + 0.15, 0.17, bz1 + 0.15, C.curb, {});
+      // bordure continue sur les 4 côtés, arase au niveau du trottoir (plus de marche), chanfrein côté chaussée
+      plain.box(bx0 - 0.15, 0, bz0 - 0.15, bx1 + 0.15, 0.165, bz0, C.curb, {});
+      plain.box(bx0 - 0.15, 0, bz1, bx1 + 0.15, 0.165, bz1 + 0.15, C.curb, {});
+      plain.box(bx0 - 0.15, 0, bz0, bx0, 0.165, bz1, C.curb, {});
+      plain.box(bx1, 0, bz0, bx1 + 0.15, 0.165, bz1, C.curb, {});
+      plain.box(bx0 - 0.19, 0, bz0 - 0.19, bx1 + 0.19, 0.12, bz0 - 0.15, C.curb, {});
+      plain.box(bx0 - 0.19, 0, bz1 + 0.15, bx1 + 0.19, 0.12, bz1 + 0.19, C.curb, {});
+      plain.box(bx0 - 0.19, 0, bz0 - 0.15, bx0 - 0.15, 0.12, bz1 + 0.15, C.curb, {});
+      plain.box(bx1 + 0.15, 0, bz0 - 0.15, bx1 + 0.19, 0.12, bz1 + 0.15, C.curb, {});
       // lampadaires sur le pourtour
       for (let x = bx0 + 4; x < bx1 - 2; x += 14) { lampPos.push([x, bz0 + 0.6, 0]); lampPos.push([x + 7, bz1 - 0.6, Math.PI]); }
       for (let z = bz0 + 9; z < bz1 - 4; z += 14) { lampPos.push([bx0 + 0.6, z, Math.PI / 2]); lampPos.push([bx1 - 0.6, z + 5, -Math.PI / 2]); }
@@ -205,11 +247,11 @@
       } else {
         const r = rr(1.3, 1.9);
         q.setFromEuler(new THREE.Euler(rand(), rand(), 0));
-        m4.compose(v.set(x, 0.16 + h + r * 0.4, z), q, s.set(r, r * 1.1, r)); fbP.geom(ico, m4, pick([0x4a5a22, 0x5a6626, 0x6a6a2a]));
+        m4.compose(v.set(x, 0.16 + h + r * 0.4, z), q, s.set(r, r * 1.1, r)); fbP.geom(icoL, m4, pick([0x4a5a22, 0x5a6626, 0x6a6a2a]));
         // masses secondaires : feuillage plus épais, tons variés (hachage de position)
         const hs = Math.abs(Math.sin(x * 12.9898 + z * 78.233)), a2 = hs * 6.28;
-        m4.compose(v.set(x + Math.sin(a2) * r * 0.6, 0.16 + h + r * 0.15, z + Math.cos(a2) * r * 0.6), q.identity(), s.set(r * 0.65, r * 0.65, r * 0.65)); fbP.geom(ico, m4, hs > 0.5 ? 0x6e6a2c : 0x52642a);
-        m4.compose(v.set(x - Math.sin(a2) * r * 0.5, 0.16 + h + r * 0.75, z - Math.cos(a2) * r * 0.5), q, s.set(r * 0.55, r * 0.55, r * 0.55)); fbP.geom(ico, m4, 0x5f6e2e);
+        m4.compose(v.set(x + Math.sin(a2) * r * 0.6, 0.16 + h + r * 0.15, z + Math.cos(a2) * r * 0.6), q.identity(), s.set(r * 0.65, r * 0.65, r * 0.65)); fbP.geom(icoL, m4, hs > 0.5 ? 0x6e6a2c : 0x52642a);
+        m4.compose(v.set(x - Math.sin(a2) * r * 0.5, 0.16 + h + r * 0.75, z - Math.cos(a2) * r * 0.5), q, s.set(r * 0.55, r * 0.55, r * 0.55)); fbP.geom(icoL, m4, 0x5f6e2e);
       }
     }
     function bench(x, z, rot) {
@@ -1004,10 +1046,10 @@
 
     /* ---------- Matériaux + ajout à la scène ---------- */
     const ftx = LY.facadeTextures();
-    const facadeMesh = facade.mesh(new THREE.MeshPhongMaterial({ shininess: 26, specular: 0x3a2a1e,  map: ftx.map, emissiveMap: ftx.emissive, emissive: 0xffffff, vertexColors: true }));
-    const plainMesh = plain.mesh(new THREE.MeshPhongMaterial({ shininess: 0, specular: 0,  vertexColors: true }));
+    const facadeMesh = facade.meshCells(new THREE.MeshPhongMaterial({ shininess: 26, specular: 0x3a2a1e,  map: ftx.map, emissiveMap: ftx.emissive, emissive: 0xffffff, vertexColors: true }), 64, 'facades');
+    const plainMesh = plain.meshCells(new THREE.MeshPhongMaterial({ shininess: 0, specular: 0,  vertexColors: true }), 64, 'ville');
     const glowMesh = glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }));
-    for (const m of [facadeMesh, plainMesh]) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
+    for (const g of [facadeMesh, plainMesh]) { for (const m of g.children) { m.castShadow = true; m.receiveShadow = true; } scene.add(g); }
     glowMesh.frustumCulled = false; scene.add(glowMesh);
     // Repli (formes simples) : visible seulement si les GLB ne se chargent pas.
     const fbPM = fbP.mesh(new THREE.MeshPhongMaterial({ shininess: 0, specular: 0, vertexColors: true })), fbGM = fbG.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }));
@@ -1025,12 +1067,14 @@
         const carTint = [0xc94f2c, 0xe8a25a, 0xf4e2c8, 0x9a3a4a, 0x7a8a3a, 0x4a3a30, 0xb87a3a];
         const add = (g) => W.glbGroup.add(g);
         add(Gb.place('lampadaire', lampPos.map(([x, z, rot]) => ({ x, y: 0.16, z, rot: rot - Math.PI / 2 }))));
-        add(Gb.place('arbre', GL.trees.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: hash(o.x, o.z) * 6.28, s: o.h / 3.4 }))));
-        add(Gb.place('palmier', GL.palms.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: hash(o.x, o.z) * 6.28, s: o.h / 6 }))));
+        add(Gb.placeTrees(GL.trees.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: hash(o.x, o.z) * 6.28, s: o.h / 5.2 })), { wind: true }));
+        add(Gb.place('palmier', GL.palms.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: hash(o.x, o.z) * 6.28, s: o.h / 6 })), { wind: true }));
         add(Gb.place('banc', GL.benches.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: o.rot }))));
-        const cars = { a: [], b: [] };
-        GL.cars.forEach((o, i) => (i % 2 ? cars.b : cars.a).push({ x: o.x, y: 0, z: o.z, rot: (o.alongX ? 0 : Math.PI / 2) + (hash(o.x, o.z) < 0.5 ? 0 : up), col: o.col }));
-        add(Gb.place('voiture_a', cars.a, { shiny: true })); add(Gb.place('voiture_b', cars.b, { shiny: true }));
+        // voitures garées : 6 modèles (taxi en livrée), niveau lointain L2 pour les cellules éloignées
+        const cars = Gb.CARS.map(() => []);
+        GL.cars.forEach((o, i) => { const t = (i * 7 + ((hash(o.z, o.x) * 6) | 0)) % 6;
+          cars[t].push({ x: o.x, y: 0, z: o.z, rot: (o.alongX ? 0 : Math.PI / 2) + (hash(o.x, o.z) < 0.5 ? 0 : up), col: t === 5 ? 0xd8a030 : o.col }); });
+        cars.forEach((l, t) => { if (l.length) add(Gb.place(Gb.car(t, 1), l, { shiny: true, lo: Gb.car(t, 2), cell: 20 })); });
         // Nouveau mobilier urbain (avec collisions) : poubelles, panneaux, feux tricolores aux carrefours
         const bins = [], signs = [], lights = [];
         for (const o of GL.benches) { const dx = Math.abs(Math.sin(o.rot)) > 0.5 ? 0 : 1.5, dz = dx ? 0 : 1.5; bins.push({ x: o.x + dx, y: 0.16, z: o.z + dz, rot: 0 }); collider(o.x + dx - 0.25, 0, o.z + dz - 0.25, o.x + dx + 0.25, 0.9, o.z + dz + 0.25); }
@@ -1041,7 +1085,7 @@
           for (const l of [[cx, cz], [ox, oz]]) collider(l[0] - 0.15, 0, l[1] - 0.15, l[0] + 0.15, 4.2, l[1] + 0.15);
           collider(ox - 0.12, 0, cz - 0.12, ox + 0.12, 2.5, cz + 0.12);
         }
-        add(Gb.place('poubelle', bins)); add(Gb.place('panneau', signs)); add(Gb.place('feux', lights));
+        add(Gb.place('poubelle', bins)); add(Gb.place('panneau', signs)); add(Gb.place('feux', lights)); W.glbFeux = lights;
         // AO de contact au sol (réglée par LY.gfx.ao)
         const ao = [];
         for (const o of GL.cars) ao.push({ x: o.x, z: o.z, y: 0.01, rx: o.alongX ? 3.0 : 1.5, rz: o.alongX ? 1.5 : 3.0 });
@@ -1062,6 +1106,7 @@
     const signMesh = LY.Bat.sign.mesh(LY.Bat.signMaterial()); signMesh.frustumCulled = false; scene.add(signMesh);
     W.signMat = signMesh.material;
     W.lampPts = pts; W.lampHeads = glowPts; W.facadeMat = facadeMesh.material; W.plainMat = plainMesh.material;
+    if (LY.Mat) { LY.Mat.apply(W.facadeMat, 'facade'); }
     // Sol : reflet de Fresnel (ciel/brume) + flaques procédurales quand c'est mouillé
     W.wetU = { uWet: { value: 0 }, uSky: { value: new THREE.Color(0xd8895a) }, uGlow: { value: new THREE.Color(0) }, uNeon: { value: 0 }, uWind: { value: 0 }, uWT: { value: 0 } };
     plainMesh.material.onBeforeCompile = (sh) => {
@@ -1080,7 +1125,9 @@
          float fr = pow(1.0 - clamp(V.y, 0.0, 1.0), 5.0);
          float pud = smoothstep(0.45, 0.7, wn(vWP.xz * 0.11) * 0.7 + wn(vWP.xz * 0.5) * 0.3);
          float k = up * (0.16 + uWet * (0.45 + 0.5 * pud));
-         gl_FragColor.rgb = mix(gl_FragColor.rgb, uSky, clamp(fr * k * 1.6, 0.0, 0.85));
+         // sol mouillé : l'eau assombrit le matériau (albédo ×0.55) puis reflète le ciel surtout en incidence rasante et dans les flaques
+         gl_FragColor.rgb *= 1.0 - up * uWet * (0.38 + 0.12 * pud);
+         gl_FragColor.rgb = mix(gl_FragColor.rgb, uSky * (0.55 + 0.3 * pud), clamp(fr * k * (1.0 + 0.6 * pud), 0.0, 0.25 + 0.45 * pud));
          gl_FragColor.rgb += uGlow * up * uWet * pud * (0.4 + fr);
          // reflets de néons étirés vers la caméra (rose / ambre / magenta)
          vec2 dv = normalize(V.xz + 1e-4); float lat = dot(vWP.xz, vec2(-dv.y, dv.x)); float lon = dot(vWP.xz, dv);
@@ -1092,6 +1139,7 @@
          gl_FragColor.rgb += nc * band * rip * wetK * 0.55 * smoothstep(90.0, 8.0, length(cameraPosition.xz - vWP.xz));
          #include <fog_fragment>`);
     };
+    if (LY.Mat) LY.Mat.apply(plainMesh.material, 'sol');
 
     /* ---------- Eau ---------- */
     const water = new THREE.Mesh(new THREE.PlaneGeometry(1400, 700, 1, 1), new THREE.ShaderMaterial({
@@ -1135,6 +1183,14 @@
         ' c += Lr * (0.35 + fr);',
         ' c = mix(c, vec3(0.95, 0.86, 0.74) * (0.35 + 0.65*(1.-uNight*0.7)), clamp(wk, 0., 1.) * 0.75);',
         ' float foam = smoothstep(1.6, 2.6, sw*uSwell*1.5 + a*0.35 + hh(floor(vW.xz*2.))*0.5) * uSwell * e1; c = mix(c, vec3(0.9, 0.82, 0.7) * (0.3 + 0.7*(1.-uNight*0.75)), clamp(foam, 0., 0.8));',
+        // étape 4 : corps d'eau turquoise chaud (jade, jamais bleu) visible de près / à la verticale, écume de quai, paillettes
+        ' float vert = clamp(V.y, 0., 1.), eb = exp(-dd*0.0032); vec3 body = mix(vec3(0.07, 0.36, 0.31), vec3(0.2, 0.62, 0.48), vert) * (0.3 + 0.7*(1.-uNight*0.85));',
+        ' c = mix(c, body + vec3(0.12, 0.1, 0.03)*(a*0.5+0.5) + vec3(0.25,0.3,0.12)*pow(max(a*0.5+0.5,0.),4.)*0.5, clamp(0.55 + vert, 0., 1.)*(1.-fr*0.5)*0.92*eb);',
+        ' float qd = vW.z - 63., wv = 0.5 + 0.5*sin(uT*0.9 + vW.x*0.08), q2 = qd - wv*1.2;',
+        ' float lace = smoothstep(0.55, 0.85, sin(vW.x*2.1 + sin(vW.z*3.3 + uT*0.7)*1.6 + uT*0.4) * sin(vW.z*2.7 + sin(vW.x*1.7 - uT*0.5)*1.8) * 0.5 + 0.5 + (hh(floor(vW.xz*5.))-0.5)*0.25);',
+        ' float qf = smoothstep(-1., 0., qd) * (smoothstep(1.1, 0.1, qd) + smoothstep(7., 0.5, q2) * lace * 0.95 + smoothstep(2.6, 1.6, abs(q2 - 1.8)) * 0.35 * lace);',
+        ' c = mix(c, vec3(1.0, 0.95, 0.86) * (0.3 + 0.7*(1.-uNight*0.75)), clamp(qf, 0., 0.95) * exp(-dd*0.004));',
+        ' c += vec3(1., 0.86, 0.6) * step(0.985, hh(floor(vW.xz*6.) + floor(uT*5.))) * pow(s, 6.) * uSunK * e2 * 1.5;',
         // banc de sable : eau peu profonde émeraude-jade, transparente, caustiques qui ondulent sur le fond
         ' float shl = (1. - smoothstep(uBanc.z*0.72, uBanc.z*1.05, length(vW.xz - uBanc.xy))) * uBanc.w; float al = 1.;',
         ' if (shl > 0.001) { vec2 cp = vW.xz*1.3; float cau = pow(max(0., sin(cp.x*2.+uT*1.2+sin(cp.y*1.7+uT*0.8)*1.5)*sin(cp.y*2.3-uT*1.0+sin(cp.x*1.9-uT*0.6)*1.4)), 3.);',
@@ -1142,8 +1198,8 @@
         '   c = mix(c, jade, shl*0.72*(1.-fr*0.6)); c += vec3(1., 0.9, 0.6)*cau*shl*0.6*(1.-uNight*0.7)*e1; al = 1. - shl*0.66*(1.-fr); }',
         ' float d = length(cameraPosition - vW); float f = 1.-exp(-uDen*uDen*d*d);',
         // transparence : on voit le fond tant qu'on regarde de près / à la verticale ; opaque au loin et en reflet rasant
-        ' al = min(al, mix(0.42, 1., clamp(fr*1.6 + d*0.012, 0., 1.)) + wk*0.4 + uNight*0.08);',
-        ' gl_FragColor = vec4(mix(c, uFog, f*0.85), al); }'
+        ' al = min(al, mix(0.72, 1., clamp(fr*1.6 + d*0.012, 0., 1.)) + wk*0.4 + qf*0.5 + uNight*0.08);',
+        ' gl_FragColor = vec4(mix(c, uFog, f*0.6), al); }'
       ].join('\n')
     }));
     water.material.transparent = true; W.banc = { x: -118, z: 150, R: 30, r0: 21, y: WATER_Y - 0.55 };

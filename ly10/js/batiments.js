@@ -341,6 +341,16 @@
     // corniche
     fbox(B, F, 0, len + (pitchedRoof ? 0.18 : 0.25), cbot, ctop, 0, pitchedRoof ? 0.18 : 0.25, lt, { bottom: true });
     st.cornice++; r.n++;
+    if (lod >= 1) fbox(B, F, 0.1, len - 0.04, cbot - 0.12, cbot, 0, pitchedRoof ? 0.1 : 0.14, lt, { bottom: true });   // doucine sous la corniche : profil en gradins
+    // descente d'eau pluviale (zinc laqué sombre) en bout de façade sur rue, avec dauphin au pied
+    if (street && lod >= 1 && gnd && !avR.some(([p, q]) => q > len - 0.7 && p < len - 0.35)) {
+      const h = cbot - 0.3, sg = lod >= 2 ? 12 : 8, pc = C3(0x3a3430), m = new THREE.Matrix4(), p0 = F.P(len - 0.53, 0.3 + h / 2, 0.1);
+      B.geom(new THREE.CylinderGeometry(0.045, 0.045, h, sg, 1, true), m.makeTranslation(p0[0], p0[1], p0[2]), pc);
+      const p1 = F.P(len - 0.53, cbot - 0.05, 0.12);
+      B.geom(new THREE.CylinderGeometry(0.09, 0.05, 0.22, sg), m.makeTranslation(p1[0], p1[1], p1[2]), pc);
+      for (let y = 1.6; y < h; y += 2.4) { const pb = F.P(len - 0.53, y, 0.05); B.geom(new THREE.CylinderGeometry(0.06, 0.06, 0.05, sg), m.makeTranslation(pb[0], pb[1], pb[2]), pc); }
+      st.gutter = (st.gutter || 0) + 1; r.n++;
+    }
     if (street && lod >= 1 && budget.frise > 0 && gnd) frise(r, f, F, cbot, budget);
     // vitrine + enseigne
     let doorT = null;
@@ -378,11 +388,13 @@
         st.door++; r.n++;
       }
     }
-    // fenêtres : appuis, volets, balcons (faces sur rue)
-    if (!street) return;
+    // fenêtres : appuis, volets, balcons (balcons : faces sur rue seulement)
+    // faces latérales (pignons visibles depuis les rues transversales) : fenêtres aussi dès LOD 2, sans balcon —
+    // plus de grand mur nu
+    if (!street && (lod < 2 || len < 5)) return;
     const ncol = Math.floor(len / 3);
     const rng = hashRng(r.x0 * 3 + f, r.z0 * 7, 11), pat = rng();
-    const balc = r.kind === 'bld' && budget.balc > 0 && pat < 0.6 ? (pat < 0.3 ? 'all' : 'alt') : null;
+    const balc = street && r.kind === 'bld' && budget.balc > 0 && pat < 0.6 ? (pat < 0.3 ? 'all' : 'alt') : null;
     const sc = C3(0xe8d8c0), shc = C3([0x5a6a2a, 0x7a3a2a, 0x8a5a2a, 0x6a4a36][Math.floor(rng() * 4)]);
     for (let k = 0; 3 * k + 2.4 <= Math.min(r.H - 0.2, cbot - 0.05); k++) {
       const wy0 = 3 * k + 0.72;
@@ -396,15 +408,20 @@
         if (wantB && budget.balc > 0) {
           budget.balc--;
           const ys = 3 * k + 0.5, rc = C3(0x2a1a14);
-          fbox(B, F, c - 1.0, c + 1.0, ys, ys + 0.16, 0, 0.85, C3(0xcbbfb2), { bottom: true });
-          if (lod >= 3) {
+          // dalle fine à nez mouluré (plus de bloc cubique) : dalle 9 cm + larmier 5 cm en retrait
+          fbox(B, F, c - 1.0, c + 1.0, ys + 0.07, ys + 0.16, 0, 0.85, C3(0xcbbfb2), { bottom: true });
+          fbox(B, F, c - 0.96, c + 0.96, ys, ys + 0.07, 0, 0.78, C3(0xb5a998), { bottom: true });
+          if (lod >= 2) {
             fbox(B, F, c - 1.0, c + 1.0, ys + 0.9, ys + 0.95, 0.8, 0.85, rc);
             fbox(B, F, c - 1.0, c - 0.95, ys + 0.9, ys + 0.95, 0, 0.8, rc); fbox(B, F, c + 0.95, c + 1.0, ys + 0.9, ys + 0.95, 0, 0.8, rc);
-            for (let t = c - 1.0; t <= c + 0.96; t += 0.25) fbox(B, F, t, t + 0.04, ys + 0.16, ys + 0.9, 0.81, 0.84, rc);
-            for (const t of [c - 1.0, c + 0.96]) for (let d = 0.2; d < 0.8; d += 0.25) fbox(B, F, t, t + 0.04, ys + 0.16, ys + 0.9, d, d + 0.04, rc);
+            const pas = lod >= 3 ? 0.25 : 0.4;
+            for (let t = c - 1.0; t <= c + 0.96; t += pas) fbox(B, F, t, t + 0.04, ys + 0.16, ys + 0.9, 0.81, 0.84, rc);
+            for (const t of [c - 1.0, c + 0.96]) for (let d = 0.2; d < 0.8; d += pas) fbox(B, F, t, t + 0.04, ys + 0.16, ys + 0.9, d, d + 0.04, rc);
           } else {
-            fbox(B, F, c - 1.0, c + 1.0, ys + 0.16, ys + 0.95, 0.8, 0.85, rc);
-            fbox(B, F, c - 1.0, c - 0.95, ys + 0.16, ys + 0.95, 0, 0.8, rc); fbox(B, F, c + 0.95, c + 1.0, ys + 0.16, ys + 0.95, 0, 0.8, rc);
+            // LOD bas : garde-corps = main courante + panneau bas ajouré (vide entre les deux)
+            fbox(B, F, c - 1.0, c + 1.0, ys + 0.88, ys + 0.95, 0.8, 0.85, rc);
+            fbox(B, F, c - 1.0, c + 1.0, ys + 0.16, ys + 0.42, 0.81, 0.84, rc);
+            fbox(B, F, c - 1.0, c - 0.95, ys + 0.16, ys + 0.95, 0.8, 0.85, rc); fbox(B, F, c + 0.95, c + 1.0, ys + 0.16, ys + 0.95, 0.8, 0.85, rc);
           }
           const a = F.P(c - 1.0, ys, 0), b = F.P(c + 1.0, ys + 0.95, 0.85);
           st.boxes.push(['balcony', Math.min(a[0], b[0]), ys, Math.min(a[2], b[2]), Math.max(a[0], b[0]), ys + 0.95, Math.max(a[2], b[2])]);
@@ -415,6 +432,7 @@
         if (lod >= 2 && budget.win > 0) {
           budget.win--;
           fbox(B, F, c - 0.8, c + 0.8, wy0 - 0.1, wy0, 0, 0.12, sc, { bottom: true }); st.sill++;
+          fbox(B, F, c - 0.86, c + 0.86, wy0 + 1.7, wy0 + 1.84, 0, 0.06, sc, { bottom: true }); st.lintel = (st.lintel || 0) + 1;   // linteau saillant : fenêtre en relief
           fbox(B, F, c - 0.94, c - 0.71, wy0, wy0 + 1.68, 0, 0.05, shc); fbox(B, F, c + 0.71, c + 0.94, wy0, wy0 + 1.68, 0, 0.05, shc); st.shutter += 2;
           r.n++;
         }

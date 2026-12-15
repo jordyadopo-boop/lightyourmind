@@ -123,6 +123,8 @@
   for (const k of ['bach', 'elise', 'canon', 'saints', 'lune']) CREDITS.push({ title: '« ' + PD[k].title + ' »', by: PD[k].by, lic: 'domaine public — interprétation synthétisée LY10' });
   CREDITS.push({ title: 'Jingles, animateurs, voix et chœurs', by: 'voix synthétisées LY10 (formants WebAudio)', lic: 'œuvre originale du jeu' });
   CREDITS.push({ title: 'Publicités', by: 'marques entièrement fictives', lic: 'œuvre originale du jeu' });
+  CREDITS.push({ title: 'Démarches des passants (marche, attente, course, variantes)', by: '100STYLE — Ian Mason, Sebastian Starke, Taku Komura (Zenodo 8127870), reciblées pour LY10', lic: 'CC BY 4.0' });
+  CREDITS.push({ title: 'Corps, visages, cheveux et vêtements des passants', by: 'MakeHuman / MPFB 2 (ressources système), générés hors ligne pour LY10', lic: 'CC0 1.0' });
   CREDITS.push({ title: 'Aucune radio réelle retransmise', by: 'aucun flux réseau : toute la musique est jouée dans le jeu, hors ligne', lic: '' });
 
   /* ---------- Moteur ---------- */

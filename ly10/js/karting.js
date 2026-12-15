@@ -441,7 +441,9 @@
       const cam = ctx.getCam && ctx.getCam(); if (cam) cam.yaw = h + PI; return true;
     }
     function update(dt, T) {
-      TG.visible = !P.ly10 && !P.ship; LG.visible = !!P.ly10;
+      // le hall de karting (≈80k triangles) n'est dessiné que s'il est à portée du budget de vue (téléphone)
+      const hx = Math.max(-462 - P.pos.x, 0, P.pos.x + 375), hz = Math.max(-90 - P.pos.z, 0, P.pos.z - 61), vd = LY.gfx && LY.gfx.dist ? LY.gfx.dist(Infinity, 900) : Infinity;
+      TG.visible = !P.ly10 && !P.ship && (!!S || Math.hypot(hx, hz) < vd); LG.visible = !!P.ly10;
       if (S) {
         const r = hero.root; r.rotation.order = 'YXZ'; r.rotation.y = S.h; r.rotation.x = 0; r.rotation.z = 0; if (!hero.gltf) seat(hero);
         me.root.position.set(P.pos.x, S.T.y, P.pos.z); me.root.rotation.set(0, S.h, 0); spin(me, S.sp, dt, S.st);

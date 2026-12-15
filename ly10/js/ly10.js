@@ -14,7 +14,8 @@
     const G = LY.gfx;
     const L = { active: false, bounds: { x0: OX - HALF, x1: OX + HALF, z0: OZ - HALF, z1: OZ + HALF }, cars: [] };
     const g = new THREE.Group(); g.visible = false; scene.add(g); L.group = g;
-    const mLit = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const mLit = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 8, specular: 0x1a120c });
+    if (LY.Mat) LY.Mat.apply(mLit, 'sol');
     const mGlow = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
     const hull = new LY.Builder(), glow = new LY.Builder();
     const C = (c, k) => new THREE.Color(c).multiplyScalar(k || 1);
@@ -69,7 +70,7 @@
     for (let i = -3; i < 3; i++) for (let j = -3; j < 3; j++) {
       const cx = OX + (i + 0.5) * PITCH, cz = OZ + (j + 0.5) * PITCH;
       if (Math.abs(i + 0.5) < 1 && Math.abs(j + 0.5) < 1) continue; // place centrale
-      const hw = 16 + rnd() * 3, hd = 16 + rnd() * 3, h = 45 + rnd() * rnd() * 120 + (Math.abs(i + 0.5) > 2 ? 0 : 15);
+      const hw = 15 + rnd() * 2.5, hd = 15 + rnd() * 2.5, h = 45 + rnd() * rnd() * 120 + (Math.abs(i + 0.5) > 2 ? 0 : 15);
       const c = C(wallCols[(rnd() * wallCols.length) | 0]);
       blocks.push({ cx, cz, hw, hd, h });
       hull.box(cx - 19, 0, cz - 19, cx + 19, 0.5, cz + 19, C(0x3a2418)); // socle de bloc
@@ -95,15 +96,74 @@
     g.add(gMesh, glMesh);
 
     /* ---------- Place centrale : piste, hologrammes, navette de retour ---------- */
-    const padTex = (() => {
-      const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
-      x.fillStyle = '#241410'; x.beginPath(); x.arc(128, 128, 126, 0, 7); x.fill();
-      x.strokeStyle = '#ffb347'; x.lineWidth = 9; x.beginPath(); x.arc(128, 128, 110, 0, 7); x.stroke();
-      x.strokeStyle = '#ff4fd8'; x.lineWidth = 4; x.beginPath(); x.arc(128, 128, 90, 0, 7); x.stroke();
-      x.fillStyle = '#ffc86b'; x.font = '700 76px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('LY10', 128, 132);
-      return new THREE.CanvasTexture(c);
+    const padTex = (() => { // calepinage de la place (disque de 80 m) : pierre grise chaude, bandes concentriques claires, rayons, rosace centrale
+      const S = 1024, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), m = S / 2, k = S / 80; // k px par mètre
+      x.fillStyle = '#6a5a4e'; x.fillRect(0, 0, S, S);
+      let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 2600; i++) { const r = rnd() * 40 * k, a = rnd() * 6.283; x.fillStyle = `rgba(${rnd() < 0.5 ? '40,28,20' : '150,130,110'},${0.05 + rnd() * 0.08})`; x.fillRect(m + Math.cos(a) * r, m + Math.sin(a) * r, 6 + rnd() * 14, 6 + rnd() * 14); } // pierres plus ou moins usées
+      for (let i = 0; i < 36; i++) { const a = i * Math.PI / 18; x.strokeStyle = 'rgba(190,170,145,0.55)'; x.lineWidth = 0.35 * k; x.beginPath(); x.moveTo(m + Math.cos(a) * 9 * k, m + Math.sin(a) * 9 * k); x.lineTo(m + Math.cos(a) * 38 * k, m + Math.sin(a) * 38 * k); x.stroke(); } // rayons en pierre claire
+      for (const [r, w, col] of [[9, 0.9, '#a8957c'], [16, 0.6, '#9a8670'], [23.5, 1.4, '#a8957c'], [31, 0.6, '#9a8670'], [38.6, 2.6, '#7e6c5c']]) { x.strokeStyle = col; x.lineWidth = w * k; x.beginPath(); x.arc(m, m, r * k, 0, 7); x.stroke(); }
+      x.fillStyle = '#8c7864'; x.beginPath(); x.arc(m, m, 8.5 * k, 0, 7); x.fill();               // rosace centrale
+      for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, r1 = (i % 2 ? 5.5 : 8) * k; x.fillStyle = i % 2 ? '#5e4c40' : '#b49c80'; x.beginPath(); x.moveTo(m, m); x.lineTo(m + Math.cos(a - 0.2) * 2.4 * k, m + Math.sin(a - 0.2) * 2.4 * k); x.lineTo(m + Math.cos(a) * r1, m + Math.sin(a) * r1); x.lineTo(m + Math.cos(a + 0.2) * 2.4 * k, m + Math.sin(a + 0.2) * 2.4 * k); x.fill(); }
+      x.strokeStyle = '#c98a4a'; x.lineWidth = 0.25 * k; x.beginPath(); x.arc(m, m, 8.5 * k, 0, 7); x.stroke();     // filet de laiton
+      x.fillStyle = 'rgba(214,170,110,0.55)'; x.font = `700 ${Math.round(2.2 * k)}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('LY10', m, m + 11.8 * k); // inscription discrète gravée
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
     })();
-    const pad = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshBasicMaterial({ map: padTex })); pad.rotation.x = -Math.PI / 2; pad.position.set(OX, 0.12, OZ); g.add(pad);
+    const padMat = new THREE.MeshPhongMaterial({ map: padTex, color: 0xbcae9e, shininess: 30, specular: 0x3a2c22 }); if (LY.Mat) LY.Mat.apply(padMat, 'sol');
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(40, 48), padMat); pad.rotation.x = -Math.PI / 2; pad.position.set(OX, 0.12, OZ); pad.receiveShadow = true; g.add(pad);
+    // étape 4 : la place vit au sol — bancs, arbres en bacs, lampadaires, étals et badauds (instances GLB, une passe de dessin par pièce)
+    let crowd = null; // foule animée de la place (fonction de mise à jour)
+    if (LY.Glb && !LY.Glb.failed) LY.Glb.promise.then(() => {
+      const G = LY.Glb, prnd = (() => { let s = 777; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; })();
+      const bancs = [], arbres = [], lamps = [], etals = [], gens = [], Y = 0.12;
+      const SK = [0x8a5a3c, 0x6a4028, 0xc08a64, 0x4a2c1c, 0xa87050], TS = [0xc94f2c, 0xff9a3c, 0xfff3dd, 0x6a4a3a, 0x8a2a3a, 0xd8b070, 0x3e5a3a];
+      for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2 + 0.26;
+        arbres.push({ x: OX + Math.cos(a) * 30, y: Y, z: OZ + Math.sin(a) * 30, rot: prnd() * 6, s: 0.9 + prnd() * 0.35 });
+        bancs.push({ x: OX + Math.cos(a + 0.13) * 26, y: Y, z: OZ + Math.sin(a + 0.13) * 26, rot: -a + Math.PI / 2 + Math.PI });
+        lamps.push({ x: OX + Math.cos(a + 0.26) * 34, y: Y, z: OZ + Math.sin(a + 0.26) * 34, rot: -a }); }
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.9; etals.push({ x: OX + Math.cos(a) * 18, y: Y, z: OZ + Math.sin(a) * 18, rot: -a - Math.PI / 2 }); }
+      // foule vivante : marcheurs sur des cercles (deux sens), arrêts aux étals, groupes qui discutent et gesticulent ; s'écartent/s'arrêtent devant le joueur
+      const lod = (LY.gfx && LY.gfx.lod) | 0, NWK = [10, 18, 28, 36][lod], PA = [0x2a1e18, 0x3a2a20, 0x4a3a2a, 0x6a5a48, 0x1e1612, 0x5a3424];
+      const ppl = [], RAD = [[10, 14], [19.5, 21], [22, 24], [37, 39]];
+      for (let i = 0; i < NWK; i++) { const ring = RAD[i % 4];
+        ppl.push({ walk: true, r: ring[0] + prnd() * (ring[1] - ring[0]), a: prnd() * 6.283, dir: prnd() < 0.5 ? -1 : 1, v0: 0.95 + prnd() * 0.5, v: 1, ph: prnd() * 6, pause: 0, cool: 3 + prnd() * 8,
+          sc: 0.9 + prnd() * 0.16, shirt: TS[Math.floor(prnd() * TS.length)], pants: PA[Math.floor(prnd() * PA.length)], b: i % 2, v8: (i * 5 + 3) % 12 }); }
+      for (let k = 0; k < 9; k++) { // groupes immobiles qui discutent
+        const a = prnd() * Math.PI * 2, r = 12 + prnd() * 22, cx = OX + Math.cos(a) * r, cz = OZ + Math.sin(a) * r, n = 2 + Math.floor(prnd() * 2);
+        if (Math.abs(cx - OX) < 3 && cz > OZ) continue; // couloir d'arrivée du joueur
+        for (let m = 0; m < n; m++) { const bb = m / n * Math.PI * 2 + prnd(), px = cx + Math.cos(bb) * 0.75, pz = cz + Math.sin(bb) * 0.75;
+          ppl.push({ walk: false, x: px, z: pz, rot: Math.atan2(-(cz - pz), cx - px), ph: prnd() * 6, sc: 0.9 + prnd() * 0.16, shirt: TS[Math.floor(prnd() * TS.length)], pants: PA[Math.floor(prnd() * PA.length)], b: (k + m) % 2, v8: (k * 3 + m * 5 + 1) % 12 }); }
+      }
+      const NP = ppl.length, D = { f: G.foule(NP, { shadow: lod >= 2 }) };
+      if (D.f) {
+        g.add(D.f.group);
+        crowd = function (dt, T) {
+          D.f.begin(); const qx = P.pos.x, qz = P.pos.z;
+          for (const w of ppl) {
+            let x, z, rot, sw = 0, gest = 0;
+            if (w.walk) {
+              x = OX + Math.cos(w.a) * w.r; z = OZ + Math.sin(w.a) * w.r;
+              const fx = -Math.sin(w.a) * w.dir, fz = Math.cos(w.a) * w.dir, nx = x + fx * 1.2, nz = z + fz * 1.2;
+              const block = Math.hypot(nx - qx, nz - qz) < 1.2 || Math.hypot(x - qx, z - qz) < 1.0;
+              w.cool -= dt;
+              if (w.pause > 0) w.pause -= dt;
+              else if (w.cool < 0 && w.r > 19 && w.r < 21.5) { // devant un étal (r 18) : on s'arrête regarder
+                const e = ((w.a - 0.9) / (Math.PI / 3)); if (Math.abs(e - Math.round(e)) < 0.03) { w.pause = 3 + Math.random() * 6; w.cool = 12; } }
+              const tv = w.pause > 0 || block ? 0 : w.v0; w.v += (tv - w.v) * Math.min(1, dt * 4);
+              w.a += w.dir * w.v * dt / w.r; w.ph += w.v * dt * 4.3;
+              rot = w.pause > 0 ? Math.atan2(-(OZ - z), OX - x) : Math.atan2(-fz, fx);
+              sw = Math.sin(w.ph) * Math.min(1, w.v / 0.9) * 0.5; gest = w.pause > 0 ? Math.sin(T * 1.3 + w.ph) * 0.12 : 0;
+            } else { x = w.x; z = w.z; rot = w.rot + Math.sin(T * 0.4 + w.ph) * 0.15; gest = Math.max(0, Math.sin(T * 1.9 + w.ph * 3)) * 0.55 * (Math.sin(T * 0.31 + w.ph) > 0.2 ? 1 : 0.15); }
+            const k = w.sc, mv = w.walk && w.v > 0.15, y = Y; // le balancement vertical vient désormais de la capture de mouvement
+            D.f.add(w.v8, x, y, z, rot, k, w.shirt, w.pants, sw, -sw * 0.8 - gest, sw * 0.8 + gest * 0.3, mv ? w.ph : null);
+          }
+          D.f.end();
+        };
+        crowd(0, 0);
+      }
+      L.crowd = { count: () => ppl.length, walkers: () => ppl.filter(w => w.walk).length };
+      g.add(G.place('banc', bancs), G.placeTrees(arbres, { wind: true }, [0.45, 0.55, 0]), G.place('lampadaire', lamps), G.place('etal', etals));
+    }).catch(() => {});
     const ring = new THREE.Mesh(new THREE.TorusGeometry(10, 0.3, 8, 48), new THREE.MeshBasicMaterial({ color: 0xff4fd8, fog: false })); ring.position.set(OX, 30, OZ); ring.rotation.x = Math.PI / 2; g.add(ring);
     const ring2 = new THREE.Mesh(new THREE.TorusGeometry(6, 0.25, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffc86b, fog: false })); ring2.position.set(OX, 30, OZ); g.add(ring2);
     const holo = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 36, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false })); holo.position.set(OX, 18, OZ); g.add(holo);
@@ -265,8 +325,20 @@
     });
 
     /* ---------- Mise à jour ---------- */
+    /* ---------- Rue dense : devantures, foule et trafic au sol (module générique) ---------- */
+    const RD = LY.RueDense ? LY.RueDense.create({
+      parent: g, camera, seed: 4242, xs: lines.map(k => OX + k), zs: lines.map(k => OZ + k), rw: ROAD / 2, y: 0.5, roadY: 0.045, ext: 18,
+      lanes: [11.5, 12.0], gap: 5.6, footprints: blocks.map(b => [b.cx - b.hw, b.cz - b.hd, b.cx + b.hw, b.cz + b.hd, b.h]),
+      makeFeux: true, skip: (x, z) => Math.abs(x - OX) < 1 && Math.abs(z - OZ) < 1, addCollider: W.addCollider,
+      groundY: (x, z) => blocks.some(b => Math.abs(x - b.cx) < 19 && Math.abs(z - b.cz) < 19) ? 0.5 : Math.hypot(x - OX, z - OZ) < 40 ? 0.12 : 0.04,
+      carY: (x, z) => Math.hypot(x - OX, z - OZ) < 40 ? 0.12 : 0.045,
+      env: () => ({ night: 0.85, wet: 0.7, wind: 0.2 }), active: () => L.active, otherCars: () => L.cars.map(v => v.pos), carSpeed: 10
+    }) : null;
+    L.rue = RD;
     L.update = function (dt, T) {
       if (!L.active && !L.prev) return;
+      if (RD && L.active) RD.update(dt, T, P.pos.x, P.pos.z);
+      if (crowd && L.active) crowd(Math.min(dt, 0.1), T);
       ring.rotation.z = T * 0.6; ring2.rotation.x = T * 0.9; holo.rotation.y = T * 0.3; holo.material.opacity = 0.1 + Math.sin(T * 2) * 0.03;
       for (const s of signs) s.material.opacity = 0.85 + Math.sin(T * 3 + s.position.x) * 0.15;
       trafficUpdate(dt, T);
@@ -280,7 +352,7 @@
       const fd = Math.max(0.0016, G.fog * 0.42);
       scene.fog.density = fd; scene.fog.color.setHex(0x4a1c0e); scene.background.setHex(0x4a1c0e);
       sun.color.setHex(0xffa860);
-      hemi.color.setHex(0xffc890); hemi.groundColor.setHex(0x4a2418); hemi.intensity = 0.8; amb.color.setHex(0x7a4030); amb.intensity = 0.5;
+      hemi.color.setHex(0xffc890); hemi.groundColor.setHex(0x4a2418); hemi.intensity = 0.62; amb.color.setHex(0x7a4030); amb.intensity = 0.36;
     };
     L.towerRects = towerRects; L.PORT = PORT; L.OX = OX; L.OZ = OZ; L.HALF = HALF;
     LY.ly10 = L;

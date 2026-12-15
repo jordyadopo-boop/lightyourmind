@@ -12,3 +12,6 @@ Les fichiers ont été allégés (textures 1024/512 px en JPG, clips filtrés, p
 Les vêtements sont peints par shader dans `js/models.js`.
 
 Les voitures sont **procédurales** (`js/vehicles.js`) : aucun modèle de voiture réaliste en CC0 n'était disponible, donc aucune licence tierce.
+
+## Foule (models/city/humain_0..7.glb)
+Générés par `tools/make_humains.py` (Blender, hors ligne) à partir du maillage de base et des cibles de morphologie de MakeHuman — publiés sous licence CC0 (domaine public). Aucune texture tierce : couleurs par sommet.

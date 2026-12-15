@@ -198,6 +198,8 @@ body.choosing .tbtn{display:none!important}
 .gfxPick button{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:rgba(30,16,10,.55);color:var(--gold);font:500 14px Jost,sans-serif;cursor:pointer;min-width:58px}
 .gfxPick button.on{background:linear-gradient(90deg,var(--gold),var(--gold2));color:var(--ink);border-color:transparent}
 .gfxPick button.auto{opacity:.75}
+#perf{position:fixed;left:50%;transform:translateX(-50%);bottom:max(6px,env(safe-area-inset-bottom));z-index:60;pointer-events:none;padding:3px 10px;border-radius:999px;background:rgba(20,12,8,.62);color:#f3e2c4;font:500 12px/1.4 Jost,sans-serif;white-space:nowrap}
+#perf.over{color:#ffb08a}
 .gfxNote{font-size:11px;opacity:.6;margin-top:8px}
 @media (orientation:landscape) and (max-height:500px){
   .card{padding:12px 18px;max-height:calc(100vh - 24px);overflow:auto}

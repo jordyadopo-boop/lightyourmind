@@ -838,7 +838,7 @@
       this.col = { x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0, on: true, tag: 'veh', veh: this };
       this.r = s.kind === 'bike' ? 0.4 : s.wid / 2;
       this.offs = s.kind === 'bike' ? [-0.62, 0.62] : [-(s.len / 2 - this.r), 0, s.len / 2 - this.r];
-      this.updateCol(); this.sync(0.016, null);
+      this.updateCol(); this.sync(0.016, null); Vehicle.ALL.push(this);
     }
     get speed() { return this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw); }
     set speed(v) { /* lecture seule (compat.) */ }
@@ -1134,6 +1134,7 @@
     if (st === 'scooter') return { seat: [R + 0.52, -0.32], bar: [0.23, hy, hz - 0.02], peg: [0.12, R + 0.14, 0.06] };
     return { seat: [y0 + 0.49, -0.36], bar: grip(hy + 0.06, hz - 0.04, 0.4, 0.06), peg: [0.25, y0 + 0.0, -0.06] }; // cross
   };
+  Vehicle.ALL = []; // tous les véhicules : masqués au-delà de la distance d'affichage (G.cull)
   LY.Vehicle = Vehicle;
   LY.vehTemplate = (id, lod) => template(Object.assign({ id }, LY.VEHICLES[id]), lod); // contrôles e2e (détails rapportés)
   void wrap;

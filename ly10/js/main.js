@@ -21,6 +21,7 @@
   scene.background = LY.FOG.clone();
   scene.fog = new THREE.FogExp2(LY.FOG, G.fog);
   const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, G.far);
+  LY.camera = camera; // niveau de détail des personnages animés
 
   const hemi = new THREE.HemisphereLight(0xffb48a, 0x3a2018, 0.62), amb = new THREE.AmbientLight(0x4a2a24, 0.25);
   scene.add(hemi, amb);
@@ -80,7 +81,7 @@
     const sph = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({
       side: THREE.BackSide, uniforms: { n: { value: night ? 1 : 0 } }, vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: `uniform float n; varying vec3 vP; void main(){ float y = normalize(vP).y;
-        vec3 top = mix(vec3(0.55,0.16,0.3), vec3(0.03,0.012,0.02), n), hor = mix(vec3(1.2,0.7,0.34), vec3(0.3,0.12,0.08), n), gnd = mix(vec3(0.25,0.15,0.1), vec3(0.04,0.02,0.015), n);
+        vec3 top = mix(vec3(0.3,0.5,0.85), vec3(0.01,0.015,0.035), n), hor = mix(vec3(1.05,1.0,0.94), vec3(0.3,0.16,0.1), n), gnd = mix(vec3(0.22,0.2,0.18), vec3(0.04,0.03,0.025), n);
         vec3 c = y > 0. ? mix(hor, top, pow(y, 0.6)) : mix(hor, gnd, pow(-y, 0.4)); gl_FragColor = linearToOutputTexel(vec4(c, 1.)); }` }));
     es.add(sph);
     const lm = new THREE.MeshBasicMaterial({ color: night ? 0xffb060 : 0xffe0b0 });
@@ -125,7 +126,15 @@
   const amours = LY.makeAmours({ scene, W, P, life, vie, hero, camera, renderer, getCam: () => cam, getHour: () => (minutes / 60) % 24, getDrive: () => drive, toast: (m, t) => toast(m, t), fade: (f, m) => fade(f, m), isTouch });
   const lensK = () => (P.room || P.ship) ? 0 : Math.min(1, (life.rain || 0) * 1.2);
   const meteo = LY.makeMeteo({ scene, camera, W, life, P, hemi, amb, sun });
+  const aero = LY.makeAeronefs({ scene, W, P, camera, life });
   LY.makeRues({ scene, W });
+  const rueDense = LY.RueDense ? LY.RueDense.create({   // rue dense de Solène : devantures, foule, trafic réglé par les feux
+    parent: scene, camera, seed: 1717, xs: W.XS, zs: W.ZS, rw: W.RW, y: 0.16, roadY: 0, lanes: [6.3, 6.8], gap: 3.6, lane: W.RW * 0.32,
+    footprints: W.footprints, feux: LY.rues ? LY.rues.feux : [], glbFeux: () => W.glbFeux, addCollider: W.addCollider, avoid: W.lampPos || [],
+    env: () => ({ night: life.night || 0, wet: life.wet || 0, wind: life.mt ? life.mt.wind : 0 }), active: () => !P.ly10,
+    otherCars: () => (life.cars || []).map(c => c.v.pos)
+  }) : null;
+  LY.rueDense = rueDense;
   const quart = LY.makeQuartiers({ scene, W, P, getAudio: () => ({ AC, master }) });
   const metro = LY.makeMetro({ scene, W, P, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t), getHour: () => (minutes / 60) % 24 });
   const marche = LY.makeMarche({ scene, W, P, getHour: () => (minutes / 60) % 24 });
@@ -1221,7 +1230,7 @@
     }
     W.update(T, dt);
     if (playing) mis.update(dt, T);
-    life.update(T, dt, minutes / 60); if (quart.update) quart.update(dt, T); metro.update(dt, T); marche.update(dt, T); quart.ambience(P.pos.x, P.pos.z); rue.update(dt); meteo.update(T, dt);
+    life.update(T, dt, minutes / 60); if (quart.update) quart.update(dt, T); metro.update(dt, T); marche.update(dt, T); quart.ambience(P.pos.x, P.pos.z); rue.update(dt); if (rueDense) rueDense.update(dt, T, P.pos.x, P.pos.z); meteo.update(T, dt); aero.update(dt, T);
     arche.update(dt, T); ly10.update(dt, T); zones.update(dt, T); meteo.planet(T, dt); voyage.update(dt, T, playing && !paused);
     failles.tick(T);
     if (playing && !paused) {
@@ -1268,6 +1277,8 @@
     if (radioHudT > 0 && (radioHudT -= dt) <= 0) $('radio').classList.remove('fresh');
     if (sayT > 0 && (sayT -= dt) <= 0) { $('say').classList.remove('on'); document.body.classList.remove('saying'); }
     meteo.shake(T, camera);
+    if (LY.Glb && LY.Glb.hLum) { LY.Glb.hLum.uNuit.value = life.night || 0; LY.Glb.hLum.uDore.value = life.gold || 0; }
+    if (LY.Glb && LY.Glb.cull) LY.Glb.cull(camera);
     post.render(scene, camera, { night: life.night || 0, wet: life.wet || 0, gold: life.gold || 0, flash: (life.mt && life.mt.flash) || 0, lens: lensK(), t: T });
     if (LY.capture) LY.capture.afterRender();
     const rawMs = now - last0; frames++; fpsT += rawMs / 1000; last0 = now;
@@ -1279,6 +1290,6 @@
   let dbgView = null;
   LY.outfit.init({ renderer, scene, W, hero, P, mis, camera, cam });
   LY.wanted.init({ scene, W, P, mis, game: LY.game, getDrive: () => drive });
-  LY.debug = { quart, metro, marche, REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, ann, eveil: ev, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
+  LY.debug = { quart, metro, marche, REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, aero, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, ann, eveil: ev, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
     audio: { get musicVol() { return aud.music; }, get sfxVol() { return aud.sfx; }, setMusicVol: (v) => setVol('music', v), setSfxVol: (v) => setVol('sfx', v), get musicGain() { return musicBus ? musicBus.gain.value : null; }, get sfxGain() { return master ? master.gain.value : null; }, emitters: emitDbg, get score() { return score; }, wheel, wheelOpen, wheelPick, wheelClose, initAudio, occluded, creditsOpen, creditsClose, data: LY.radioData }, trailer };
 })();

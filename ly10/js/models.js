@@ -253,6 +253,58 @@
   }
 
 
+  /* ---------- Rendu commun : même maillage, peau, cheveux et tissus que la foule (LY.Glb) ----------
+     Le squelette du modèle glTF continue de jouer ses clips (marche, assis, volant, danse…) mais reste invisible :
+     à chaque pose on recale le squelette de 22 os des humains sur ses articulations (voir LY.Glb.vivant). */
+  const QN = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head'];
+  ['l', 'r'].forEach((s) => ['clavicle', 'upperarm', 'lowerarm', 'hand', 'middle_01', 'thigh', 'calf', 'foot', 'ball', 'ball_leaf'].forEach((b) => QN.push(b + '_' + s)));
+  const vT = new THREE.Vector3(), mI = new THREE.Matrix4(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), sT = new THREE.Vector3();
+  const CQ = new THREE.Matrix4().set(0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 1), CQt = CQ.clone().transpose(); // repère glTF (avant +z) → humains (x avant, z droite)
+  function hashLook(o) { let h = 2166136261; for (const v of [o.top, o.pants, o.skin, o.hair, o.female ? 7 : 3]) { h ^= (v || 0) >>> 0; h = Math.imul(h, 16777619) >>> 0; } return h / 4294967296; }
+  const AN = { Head: 'head', neck_01: 'neck', lowerarm_l: 'lowerarm_L' }, mH = new THREE.Matrix4(),
+    RY = new THREE.Matrix4().makeRotationY(-Math.PI / 2), RYi = new THREE.Matrix4().makeRotationY(Math.PI / 2);
+  function vivant(c, G) {
+    if (!LY.Glb || !LY.Glb.vivant) return;
+    const o = c.opts;
+    const H = LY.Glb.vivant({ female: !!o.female, skin: o.skin, hair: o.hair, top: o.top, pants: o.pants, seed: o.ped ? c.seed : hashLook(o), shadow: G.body.castShadow, lunettes: o.lunettes, variant: o.variant });
+    if (!H) return;
+    const bones = {}; G.body.skeleton.bones.forEach((b) => { if (QN.indexOf(b.name) >= 0) bones[b.name] = b; });
+    if (QN.some((n) => !bones[n])) { H.dispose(); return; }
+    // rotation de l'os Head en pose de liaison, exprimée dans le repère du personnage
+    c.root.updateMatrixWorld(true);
+    const bi = G.body.skeleton.bones.indexOf(bones.Head);
+    mI.copy(c.root.matrixWorld).invert().multiply(G.body.matrixWorld).multiply(new THREE.Matrix4().copy(G.body.skeleton.boneInverses[bi]).invert());
+    const headBind = new THREE.Quaternion(); mI.decompose(vT, headBind, sT); headBind.invert();
+    G.g.traverse((m) => { if (m.isMesh) m.visible = false; });
+    c.root.add(H.mesh);
+    const ancres = {};
+    G.viv = { H, bones, headBind, P: { headD: new THREE.Matrix4() }, n: 0, ancres,
+      /* accessoires (chapeau, lunettes, chaîne, montre) : groupe qui suit l'os équivalent du nouveau maillage ; decal = écart de repos avec l'os riggé */
+      ancre(q, qRepos) {
+        const nom = AN[q]; if (!nom) return null;
+        if (!ancres[nom]) { const g = new THREE.Group(); g.matrixAutoUpdate = false; c.root.add(g); ancres[nom] = g; }
+        const r = H.repos(nom), decal = new THREE.Vector3(-r.z, r.y, r.x).sub(vT.fromArray(qRepos));
+        return { g: ancres[nom], decal };
+      } };
+    c.setTop = (hex) => { c.opts.top = hex; H.couleurs(hex, c.opts.pants); };
+  }
+  function retarget(c, G) {
+    const V = G.viv, P = V.P;
+    // niveau de détail : au-delà de 45 m la pose est recalculée une image sur trois
+    const cam = LY.camera; if (cam) { c.root.getWorldPosition(vT); if (vT.distanceToSquared(cam.position) > 2025 && (V.n++ % 3)) return; }
+    G.g.updateMatrixWorld(true);
+    mI.copy(c.root.matrixWorld).invert();
+    for (const n of QN) {
+      const p = P[n] || (P[n] = new THREE.Vector3());
+      vT.setFromMatrixPosition(V.bones[n].matrixWorld).applyMatrix4(mI);
+      p.set(vT.z, vT.y, -vT.x);
+    }
+    const hm = mH.multiplyMatrices(mI, V.bones.Head.matrixWorld); hm.decompose(vT, qA, sT);
+    qA.multiply(V.headBind); P.headD.makeRotationFromQuaternion(qA).premultiply(CQ).multiply(CQt);
+    V.H.poser(P);
+    for (const nom in V.ancres) { const g = V.ancres[nom]; V.H.ancre(nom, g.matrix); g.matrix.premultiply(RY).multiply(RYi); g.matrixWorldNeedsUpdate = true; }
+  }
+
   function upgrade(c) {
     if (c.gltf || !M.ready) return;
     try {
@@ -261,6 +313,8 @@
       c.root.add(G.g);
       c.gltf = G;
       c.setTop = (hex) => { c.opts.top = hex; G.mat.userData.u.uTop.value.set(hex); };
+      vivant(c, G);
+      if (G.viv) retarget(c, G);
       if (c.opts.pose) LY.animate(c, 1, c.opts.pose, 0, 0, 0); // pose d'emblée (ex. pilote assis) même si sa boucle d'animation est en pause
     } catch (e) {
       c.hips.visible = true;
@@ -326,6 +380,9 @@
     let ly = 0;
     if (state !== 'sit' && state !== 'drive') { let sw = 0; for (const n in G.lifts) { if (n === 'ph') continue; ly += G.w[n] * G.lifts[n]; sw += G.w[n]; } ly = sw > 0.01 ? ly / sw : G.lifts.idle || 0; }
     G.g.position.y += (ly - G.g.position.y) * Math.min(1, k * 1.5);
+    if (G.viv) retarget(c, G);
   };
   M.upgrade = upgrade;
+  // personnages créés avant la fin du chargement des humains : bascule dès qu'ils sont prêts
+  setTimeout(() => { if (LY.Glb && LY.Glb.promise) LY.Glb.promise.then(() => (LY.walkers || []).forEach((c) => { const G = c.gltf; if (G && !G.viv) { vivant(c, G); if (G.viv) retarget(c, G); } })); }, 0); // glb.js est chargé après ce fichier
 })();

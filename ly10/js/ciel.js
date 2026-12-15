@@ -28,16 +28,24 @@
         + 'float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }'
         + 'void main(){ vec3 L = normalize(vec3(-0.5,0.5,0.86)); float d = clamp(dot(normalize(vN),L)*0.5+0.62,0.35,1.);'
         + ' vec3 col = vC*d; float roof = step(0.9, vN.y);'
-        + ' vec2 g = vec2((vW.x+vW.z)*0.33, vW.y*0.26); vec2 id = floor(g), f = fract(g);'
-        + ' float win = (1.-roof)*step(0.2,f.x)*step(f.x,0.8)*step(0.25,f.y)*step(f.y,0.8);'
+        // style par tour : largeur des baies, teinte du verre, pas des corniches ; soubassement sombre, corniche haute
+        + ' float sty = fract(vI.x*0.713), ww = mix(0.22, 0.4, sty), tf = vI.y - vW.y;'
+        + ' vec2 g = vec2((abs(vN.x)>0.5 ? vW.z : vW.x)*0.33, vW.y*0.29); vec2 id = floor(g), f = fract(g), fw = fwidth(g)*0.7;'
+        + ' float wx = smoothstep(ww-fw.x, ww+fw.x, f.x)*(1.-smoothstep(1.-ww-fw.x, 1.-ww+fw.x, f.x));'
+        + ' float wy = smoothstep(0.3-fw.y, 0.3+fw.y, f.y)*(1.-smoothstep(0.82-fw.y, 0.82+fw.y, f.y));'
+        + ' float win = (1.-roof)*wx*wy*step(4.5, vW.y)*step(1.6, tf)*(1.-0.85*clamp(max(fw.x,fw.y)*2.-0.6,0.,1.));'
+        + ' float cor = (1.-roof)*(1.-step(1.2, tf)*(1.-step(0.82, fract(vW.y/(3.45*(4.+floor(sty*4.)))))));'
+        + ' col *= mix(1., 0.82, cor) * mix(0.72, 1., smoothstep(0., 4.5, vW.y)) * (0.92 + 0.16*hh(vec2(vI.x, floor(vW.y/14.))));'
         + ' float lit = step(0.38, hh(id+vI.x*37.)); float warm = hh(id*1.7+3.);'
         + ' vec3 lamp = mix(vec3(1.,0.72,0.38), vec3(1.,0.9,0.62), warm);'
-        + ' col = mix(col, col*0.55+vec3(0.12,0.07,0.05), win*(1.-uNight)*0.8);'
+        + ' vec3 gl = mix(vec3(0.16,0.13,0.11), vec3(0.3,0.24,0.18), fract(sty*7.)) + 0.12*hh(id+vI.x);'
+        + ' col = mix(col, gl, win*(1.-uNight)*0.85);'
         + ' col = mix(col*mix(1.,0.34,uNight), lamp*(1.3+0.7*warm), win*lit*uNight);'
         + ' col += roof*uNight*vec3(0.5,0.1,0.05)*step(0.985,hh(vec2(vI.x*91.,1.)));'
         + ' float dd = length(cameraPosition-vW); float fg = 1.-exp(-uDen*uDen*dd*dd);'
         + ' gl_FragColor = vec4(mix(col, uFog*mix(1.,0.18,uNight), fg), 1.); }'
     });
+    towerMat.extensions = { derivatives: true };
     function buildTowers() {
       const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, 0.5, 0);
       const im = new THREE.InstancedMesh(g, towerMat, NT); im.frustumCulled = false;
@@ -195,7 +203,7 @@
       const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const x = cv.getContext('2d');
       for (let i = 0; i < 9; i++) { const gx = 20 + i * 11, gy = 34 + Math.sin(i * 1.9) * 9, r = 14 + (i % 3) * 5; const g = x.createRadialGradient(gx, gy, 0, gx, gy, r); g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 64); }
       const tex = new THREE.CanvasTexture(cv), NCL = [8, 16, 28, 44][LOD];
-      st.cloudMat = new THREE.SpriteMaterial({ map: tex, color: 0xffd2a0, transparent: true, opacity: 0.8, depthWrite: false, fog: false });
+      st.cloudMat = new THREE.SpriteMaterial({ map: tex, color: 0xf4eee6, transparent: true, opacity: 0.8, depthWrite: false, fog: false });
       for (let i = 0; i < NCL; i++) {
         const s = new THREE.Sprite(st.cloudMat); const w = 160 + rnd() * 260; s.scale.set(w, w * 0.4, 1);
         s.position.set(-600 + rnd() * 1800, 110 + rnd() * 90, -900 + rnd() * 1100); s.userData.v = 2 + rnd() * 4; CG.add(s); clouds.push(s);
@@ -268,7 +276,7 @@
       shared.uNight.value = st.night; shared.uT.value = T; if (scene.fog) shared.uDen.value = scene.fog.density;
       if (st.glow) st.glow.opacity = st.night * 0.85;
       for (const l of wheelLights) l.opacity = 0.15 + st.night * 0.85;
-      if (st.cloudMat) st.cloudMat.color.setHex(0xffd2a0).multiplyScalar(1 - st.night * 0.72);
+      if (st.cloudMat) st.cloudMat.color.setHex(0xf4eee6).multiplyScalar(1 - st.night * 0.72);
       for (const c of clouds) { c.position.x += c.userData.v * dt; if (c.position.x > 1200) c.position.x = -700; }
       st.wheelA += dt * 0.07; wheel.rotation.z = -st.wheelA;
       const cab = wheel.userData.cab, m = new THREE.Matrix4(), c = new THREE.Color();

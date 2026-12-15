@@ -9,12 +9,12 @@
   // pr : résolution de rendu · sm : carte d'ombre (0 = pas d'ombres) · msaa · bloom : niveaux de flou
   // peds/cars/crowd/rain : densité · far/fog : distance d'affichage · lod : détail des modèles
   const PRESETS = {
-    bas:   { pr: Math.min(dpr, 1) * 0.9, sm: 0,    msaa: false, bloom: 1, peds: 8,  cars: 6,  crowd: 6,  rain: 350,  far: 420,  fog: 0.0080, pedDist: 45,  lod: 0, gltfPeds: true, env: 0,   grain: false, ao: 0, shr: 1 },
-    moyen: { pr: Math.min(dpr, 1.25),       sm: 1024, msaa: false, bloom: 2, peds: 14, cars: 10, crowd: 9,  rain: 700,  far: 650,  fog: 0.0064, pedDist: 65,  lod: 1, gltfPeds: true,  env: 64,  grain: true, ao: 0.55, shr: 1.5 },
-    haut:  { pr: Math.min(dpr, 1.5),      sm: 2048, msaa: true,  bloom: 2, peds: 24, cars: 16, crowd: 13, rain: 1100, far: 950,  fog: 0.0052, pedDist: 90,  lod: 2, gltfPeds: true,  env: 128, grain: true, ao: 0.8, shr: 2.5 },
-    ultra: { pr: Math.min(dpr, 2),        sm: 4096, msaa: true,  bloom: 3, peds: 36, cars: 24, crowd: 18, rain: 1700, far: 1500, fog: 0.0048, pedDist: 130, lod: 3, gltfPeds: true,  env: 256, grain: true, ao: 1, shr: 4 },
+    bas:   { pr: Math.min(dpr, 1) * 0.9, sm: 0,    msaa: false, bloom: 1, peds: 10, cars: 6,  crowd: 8,  rain: 350,  far: 420,  fog: 0.0080, pedDist: 45,  lod: 0, gltfPeds: true, env: 0,   grain: false, ao: 0, shr: 1, drawDist: 110, treeLod: 15, vivDist: 30, carLod: [5, 14], hLod: [3, 9] },
+    moyen: { pr: Math.min(dpr, 1.25),       sm: 1024, msaa: false, bloom: 2, peds: 18, cars: 10, crowd: 12, rain: 700,  far: 650,  fog: 0.0064, pedDist: 65,  lod: 1, gltfPeds: true,  env: 64,  grain: true, ao: 0.55, shr: 1.5, drawDist: 160, treeLod: 25, vivDist: 45, carLod: [7, 20], hLod: [3, 10] },
+    haut:  { pr: Math.min(dpr, 1.5),      sm: 2048, msaa: true,  bloom: 2, peds: 30, cars: 16, crowd: 18, rain: 1100, far: 950,  fog: 0.0052, pedDist: 90,  lod: 2, gltfPeds: true,  env: 128, grain: true, ao: 0.8, shr: 2.5, drawDist: 380, treeLod: 50, vivDist: 110, carLod: [16, 45], hLod: [7, 22] },
+    ultra: { pr: Math.min(dpr, 2),        sm: 4096, msaa: true,  bloom: 3, peds: 44, cars: 24, crowd: 26, rain: 1700, far: 1500, fog: 0.0048, pedDist: 130, lod: 3, gltfPeds: true,  env: 256, grain: true, ao: 1, shr: 4, drawDist: Infinity, treeLod: 90, carLod: [24, 70], hLod: [9, 30] },
     // Cinéma : résolution native (PC) ou 2× max (mobile), ajustée en continu pour viser 60 i/s ; détails au maximum
-    cine:  { pr: Math.min(dpr, (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) ? 2 : 3), sm: 4096, msaa: true, bloom: 3, peds: 36, cars: 24, crowd: 18, rain: 1700, far: 2400, fog: 0.0036, pedDist: 140, lod: 3, gltfPeds: true, env: 256, grain: true, ao: 1, shr: 4 }
+    cine:  { pr: Math.min(dpr, (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) ? 2 : 3), sm: 4096, msaa: true, bloom: 3, peds: 44, cars: 24, crowd: 26, rain: 1700, far: 2400, fog: 0.0036, pedDist: 140, lod: 3, gltfPeds: true, env: 256, grain: true, ao: 1, shr: 4, drawDist: Infinity, treeLod: 160, carLod: [30, 90], hLod: [12, 40] }
   };
 
   function detect() {
@@ -54,6 +54,16 @@
     listeners.forEach(f => f(G));
   };
   G.onChange = (f) => listeners.push(f);
+  // Budget triangles (téléphone/tablette : ≤ 300 000 par image) : un facteur k ∈ [0,15 ; 1] réduit la distance d'affichage tant que l'image mesurée dépasse.
+  G.touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  G.triBudget = G.touch ? 300000 : Infinity; G.budgetK = 1;
+  G.budget = function (tris) {
+    if (!(tris > 0) || G.triBudget === Infinity) return;
+    if (tris > G.triBudget * 0.92) G.budgetK = Math.max(0.15, G.budgetK * (tris > G.triBudget ? 0.85 : 0.97));
+    else if (tris < G.triBudget * 0.75) G.budgetK = Math.min(1, G.budgetK * 1.02);
+  };
+  G.distP = (base, inf) => Math.max(22, (base === Infinity || base == null ? inf : base) * Math.sqrt(G.budgetK)) * (base === Infinity && G.budgetK === 1 ? Infinity : 1);  // personnages : réduits moins fort
+  G.dist = (base, inf) => (base === Infinity || base == null ? (G.budgetK < 1 ? inf * G.budgetK : Infinity) : base * G.budgetK);
   // Cinéma : résolution dynamique (objectif 60 i/s). Reçoit la durée d'image en ms ; renvoie true si G.pr a changé.
   let ema = 16.7, nF = 0, hold = 3, pen = 3;
   G.adapt = function (ms) {
@@ -69,14 +79,33 @@
   function ui() {
     document.querySelectorAll('.gfxPick').forEach(box => {
       box.innerHTML = '<span class="gfxLbl">Graphismes</span>' + LEVELS.map(l => `<button data-l="${l}">${NAMES[l]}</button>`).join('') +
-        '<button data-l="auto" class="auto" title="Détection automatique">Auto</button>';
-      box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { G.set(b.dataset.l); mark(); } });
+        '<button data-l="auto" class="auto" title="Détection automatique">Auto</button>' +
+        '<button data-m="1" class="mes" title="Afficher triangles, budget et images par seconde">Mesures</button>';
+      box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.m) G.mesures(!G.mesuresOn); else G.set(b.dataset.l); mark(); });
     });
     mark();
   }
   function mark() {
-    document.querySelectorAll('.gfxPick button').forEach(b => b.classList.toggle('on', b.dataset.l === G.level));
+    document.querySelectorAll('.gfxPick button').forEach(b => b.classList.toggle('on', b.dataset.m ? G.mesuresOn : b.dataset.l === G.level));
   }
+  // Mesures : triangles de l'image / budget (téléphone 300 k), appels de dessin, images par seconde, niveau — option sauvegardée
+  const MKEY = 'ly10.mesures'; let perf = null, perfT = 0;
+  try { G.mesuresOn = localStorage.getItem(MKEY) === '1'; } catch (e) { G.mesuresOn = false; }
+  G.mesures = function (on) {
+    G.mesuresOn = !!on; try { localStorage.setItem(MKEY, on ? '1' : '0'); } catch (e) {}
+    if (!perf) { perf = document.createElement('div'); perf.id = 'perf'; document.body.appendChild(perf); }
+    perf.style.display = on ? '' : 'none'; clearInterval(perfT);
+    if (on) { G.mesureTexte(); perfT = setInterval(G.mesureTexte, 500); }
+  };
+  G.mesureTexte = function () {
+    if (!perf) return '';
+    const t = LY.frameTris || 0, b = G.triBudget, fps = LY.debug ? LY.debug.fps : 0;
+    const tri = (t / 1000).toFixed(0) + ' k' + (b === Infinity ? '' : ' / ' + (b / 1000).toFixed(0) + ' k') + ' triangles';
+    perf.textContent = tri + ' · ' + (LY.frameCalls || 0) + ' appels · ' + fps + ' i/s · ' + (NAMES[G.level] || G.level) + (G.budgetK < 1 ? ' · portée ' + Math.round(G.budgetK * 100) + ' %' : '');
+    perf.classList.toggle('over', b !== Infinity && t > b);
+    return perf.textContent;
+  };
+  function initMes() { if (G.mesuresOn) G.mesures(true); }
   G.refreshUI = mark;
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ui); else ui();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { ui(); initMes(); }); else { ui(); initMes(); }
 })();

@@ -104,12 +104,22 @@
       new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry || 0, 0)), new V3(sx == null ? 1 : sx, sy == null ? (sx == null ? 1 : sx) : sy, sz == null ? (sx == null ? 1 : sx) : sz));
     function build(P) {
       const lod = P.lod, SEG = [6, 8, 10, 14][lod];
-      const B = new LY.Builder(), G = new LY.Builder();
+      const B = new LY.Builder(), G = new LY.Builder(), T = new LY.Builder(), FX = [];   // T : arbres simples (repli si GLB absent) ; FX : optiques de feux (allumées par LY.RueDense)
       const cyl = (r0, r1, h, seg) => new THREE.CylinderGeometry(r0, r1, h, seg || SEG, 1);
+      const feuil = (() => {   // feuillage : sphère fine bosselée à normales lissées (pas de facettes)
+        const g = new THREE.IcosahedronGeometry(1, [1, 2, 3, 3][lod]), p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.1 * Math.sin(x * 6.7 + y * 3.1) * Math.cos(z * 5.9 - x * 2.3) + 0.05 * Math.sin(y * 12 + z * 10); p.setXYZ(i, x * k, y * k, z * k); }
+        const n = g.attributes.normal; for (let i = 0; i < n.count; i++) { const l = Math.hypot(p.getX(i), p.getY(i), p.getZ(i)); n.setXYZ(i, p.getX(i) / l, p.getY(i) / l, p.getZ(i) / l); }
+        { const o = new Float32Array(p.count); for (let i = 0; i < p.count; i++) { const l = Math.hypot(p.getX(i), p.getY(i), p.getZ(i)), y = p.getY(i) / l; o[i] = (0.62 + (l - 0.86) * 1.9) * (0.82 + 0.25 * y) * (0.9 + 0.1 * Math.sin(p.getX(i) * 23 + p.getZ(i) * 17)); } g.setAttribute('ombre', new THREE.BufferAttribute(o, 1)); } g.userData.lisse = true; return g; })();
       const rod = (a, b, r, col) => {
         const A = new V3(...a), D = new V3(...b).sub(A), h = D.length();
         const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), D.clone().normalize());
         B.geom(cyl(r, r, h, Math.max(5, SEG - 2)), new THREE.Matrix4().compose(A.add(D.multiplyScalar(0.5)), q, new V3(1, 1, 1)), col);
+      };
+      const rodT = (a, b, r, col) => {
+        const A = new V3(...a), D = new V3(...b).sub(A), h = D.length();
+        const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), D.clone().normalize());
+        T.geom(cyl(r, r, h, Math.max(5, SEG - 2)), new THREE.Matrix4().compose(A.add(D.multiplyScalar(0.5)), q, new V3(1, 1, 1)), col);
       };
       const cnt = { trottoir: 0, bordure: 0, marquage: 0, podotactile: 0, feu: 0, potelet: 0, corbeille: 0, borne: 0, arceaux: 0, bac: 0, arbre: 0 };
       // Bande de service le long des bordures (3 mm au-dessus du trottoir) + bordures est/ouest manquantes
@@ -148,10 +158,14 @@
           const e = it.e, n = 3;
           for (let i = 0; i < n; i++) {
             const du = (i - (n - 1) / 2) * 0.8, p0 = [x + e.a[0] * du - e.n[0] * 0.3, z + e.a[1] * du - e.n[1] * 0.3], p1 = [x + e.a[0] * du + e.n[0] * 0.3, z + e.a[1] * du + e.n[1] * 0.3];
-            const top = Y + 0.82, k = 0.12;
-            rod([p0[0], Y, p0[1]], [p0[0], top - k, p0[1]], 0.025, COL.iron); rod([p1[0], Y, p1[1]], [p1[0], top - k, p1[1]], 0.025, COL.iron);
-            const m0 = [p0[0] + e.n[0] * k, top, p0[1] + e.n[1] * k], m1 = [p1[0] - e.n[0] * k, top, p1[1] - e.n[1] * k];
-            rod([p0[0], top - k, p0[1]], m0, 0.025, COL.iron); rod(m0, m1, 0.025, COL.iron); rod(m1, [p1[0], top - k, p1[1]], 0.025, COL.iron);
+            // arceau cintré : un seul tube lisse (jambes droites + coude arrondi), sans facettes
+            const top = Y + 0.82, k = 0.14, c = new THREE.CurvePath(), P = (q, y, o) => new V3(q[0] + e.n[0] * o, y, q[1] + e.n[1] * o);
+            c.add(new THREE.LineCurve3(P(p0, Y, 0), P(p0, top - k, 0)));
+            c.add(new THREE.QuadraticBezierCurve3(P(p0, top - k, 0), P(p0, top, 0), P(p0, top, k)));
+            c.add(new THREE.LineCurve3(P(p0, top, k), P(p1, top, -k)));
+            c.add(new THREE.QuadraticBezierCurve3(P(p1, top, -k), P(p1, top, 0), P(p1, top - k, 0)));
+            c.add(new THREE.LineCurve3(P(p1, top - k, 0), P(p1, Y, 0)));
+            B.geom(new THREE.TubeGeometry(c, [12, 16, 24, 32][lod], 0.025, [5, 6, 8, 10][lod], false), new THREE.Matrix4(), COL.iron);
           }
         } else if (it.k === 'bac') {
           const e = it.e, hu = 0.8, hv = 0.33, ax = Math.abs(e.a[0]) * hu + Math.abs(e.n[0]) * hv, az = Math.abs(e.a[1]) * hu + Math.abs(e.n[1]) * hv;
@@ -161,20 +175,20 @@
           const nb = lod === 0 ? 1 : 3;
           for (let i = 0; i < nb; i++) {
             const du = nb === 1 ? 0 : (i - 1) * 0.5;
-            B.geom(new THREE.IcosahedronGeometry(1, lod > 1 ? 1 : 0), M(x + e.a[0] * du, Y + 0.78, z + e.a[1] * du, i, 0.3, 0.26, 0.26), COL.leaf[i % 4]);
+            B.geom(feuil, M(x + e.a[0] * du, Y + 0.78, z + e.a[1] * du, i, 0.3, 0.26, 0.26), COL.leaf[i % 4]);
             if (lod > 1) B.geom(new THREE.IcosahedronGeometry(1, 0), M(x + e.a[0] * du + 0.08, Y + 0.98, z + e.a[1] * du, i, 0.07), COL.flower[i % 3]);
           }
         } else if (it.k === 'arbre') {
           const h = 3.35 + ((x * 7 + z * 13) % 1 + 1) % 1 * 0.5;           // tronc dégagé : houppier au-dessus des auvents (3,15 m)
           B.box(x - 0.6, Y + 0.003, z - 0.6, x + 0.6, Y + 0.006, z + 0.6, COL.grille, {});
           if (lod > 0) for (let i = -2; i <= 2; i++) { B.box(x + i * 0.22 - 0.02, Y + 0.006, z - 0.55, x + i * 0.22 + 0.02, Y + 0.009, z + 0.55, COL.ochre, {}); }
-          B.geom(cyl(0.11, 0.16, h), M(x, Y + h / 2, z), COL.bark);
-          if (lod > 0) { rod([x, Y + h - 0.6, z], [x + 0.45, Y + h + 0.15, z + 0.2], 0.06, COL.bark); rod([x, Y + h - 0.5, z], [x - 0.35, Y + h + 0.2, z - 0.3], 0.06, COL.bark);
+          T.geom(cyl(0.11, 0.16, h), M(x, Y + h / 2, z), COL.bark);
+          if (lod > 0) { rodT([x, Y + h - 0.6, z], [x + 0.45, Y + h + 0.15, z + 0.2], 0.06, COL.bark); rodT([x, Y + h - 0.5, z], [x - 0.35, Y + h + 0.2, z - 0.3], 0.06, COL.bark);
             for (const s of [-1, 1]) rod([x + 0.35 * s, Y, z], [x + 0.35 * s, Y + 1.4, z], 0.018, COL.iron); }       // tuteurs
           const c0 = Y + h + 0.15, nb = lod === 0 ? 1 : lod === 1 ? 3 : 5;
           for (let i = 0; i < nb; i++) {
             const a = i * 2.4 + x, rr = nb === 1 ? 0 : 0.55, sc = nb === 1 ? 1.25 : 0.85 + (i % 2) * 0.15;
-            B.geom(new THREE.IcosahedronGeometry(1, lod > 2 ? 1 : 0), M(x + Math.cos(a) * rr, c0 + sc * 0.8 + (i === 0 ? 0.35 : 0), z + Math.sin(a) * rr, a, sc, sc * 0.8, sc), COL.leaf[i % 4]);
+            T.geom(feuil, M(x + Math.cos(a) * rr, c0 + sc * 0.8 + (i === 0 ? 0.35 : 0), z + Math.sin(a) * rr, a, sc, sc * 0.8, sc), COL.leaf[i % 4]);
           }
           it.c0 = c0; it.y1 = c0 + 2.4;
         } else if (it.k === 'feu') {
@@ -186,18 +200,20 @@
           const lens = [[COL.red, 3.12], [COL.amber, 2.85], [COL.green, 2.58]];
           for (let k = 0; k < 3; k++) {
             const ly = Y + lens[k][1], lx = hx + fx * 0.105, lz = hz + fz * 0.105;
-            const lit = k === 0 ? (x * 3 + z) % 2 < 1 : k === 2 ? (x * 3 + z) % 2 >= 1 : false;
+            if (k === 0) FX.push({ x: lx, y: ly, z: lz, fx, fz, ry, ped: false });
+            const lit = false;                                                   // état réel posé dynamiquement (LY.RueDense)
             (lit ? G : B).geom(new THREE.CylinderGeometry(0.075, 0.075, 0.02, SEG).rotateX(PI / 2), M(lx, ly, lz, ry), lit ? lens[k][0] : new THREE.Color(lens[k][0]).multiplyScalar(0.25));
             if (lod > 0) B.geom(new THREE.BoxGeometry(0.2, 0.025, 0.12), M(hx + fx * 0.15, ly + 0.1, hz + fz * 0.15, ry), COL.iron);  // visières
           }
           if (lod > 0) { // boîtier piéton tourné vers le passage
             const px = x - fz * 0.09, pz = z + fx * 0.09;
             B.geom(new THREE.BoxGeometry(0.22, 0.4, 0.16), M(px, Y + 2.05, pz, ry + PI / 2), COL.iron);
-            G.geom(new THREE.BoxGeometry(0.12, 0.12, 0.01), M(px - fz * 0.081, Y + 2.12, pz + fx * 0.081, ry + PI / 2), COL.red);
+            B.geom(new THREE.BoxGeometry(0.12, 0.12, 0.01), M(px - fz * 0.081, Y + 2.12, pz + fx * 0.081, ry + PI / 2), new THREE.Color(COL.red).multiplyScalar(0.25));
+            FX.push({ x: px - fz * 0.086, y: Y + 2.12, z: pz + fx * 0.086, fx: -fz, fz: fx, ry: ry + PI / 2, ped: true });
           }
         }
       }
-      return { B, G, cnt, tris: (B.p.length + G.p.length) / 9 };
+      return { B, G, T, FX, cnt, tris: (B.p.length + G.p.length + T.p.length) / 9 };
     }
 
     /* ---------- Assemblage ---------- */
@@ -206,7 +222,17 @@
     const mesh = R.B.mesh(W.plainMat || new THREE.MeshPhongMaterial({ vertexColors: true }));
     mesh.castShadow = lod > 0; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'rues';
     const gmesh = R.G.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); gmesh.frustumCulled = false; gmesh.name = 'ruesFeux';
-    scene.add(mesh, gmesh);
+    const mcells = R.B.meshCells(mesh.material, 64, 'rues'); for (const m of mcells.children) { m.castShadow = mesh.castShadow; m.receiveShadow = true; }
+    scene.add(mcells, gmesh);  // S.mesh reste le maillage complet (hors scène) pour les contrôles
+    const tmesh = R.T.mesh(W.plainMat || new THREE.MeshPhongMaterial({ vertexColors: true }));
+    tmesh.castShadow = lod > 0; tmesh.receiveShadow = true; tmesh.frustumCulled = false; tmesh.name = 'ruesArbres'; scene.add(tmesh);
+    // Arbres GLB feuillus balancés par le vent à la place des formes simples (repli conservé si le chargement échoue)
+    const trees = P.items.filter(it => it.k === 'arbre');
+    if (LY.Glb && trees.length) LY.Glb.promise.then(() => {
+      if (!LY.Glb.ready) return;
+      const g = LY.Glb.placeTrees(trees.map((it, i) => ({ x: it.x, y: Y, z: it.z, rot: i * 2.1 + it.x, s: (it.y1 - Y) / 6.3 })), { wind: true }, [0.6, 0.15, 0.25]);
+      g.name = 'ruesArbresGlb'; scene.add(g); tmesh.visible = false; S.treeGlb = g;
+    });
     const cols = [];
     for (const it of P.items) {
       const t = it.k === 'arbre' ? 0.16 : it.k === 'feu' ? 0.08 : null;
@@ -215,7 +241,7 @@
       cols.push(W.addCollider(b));
     }
     const S = {
-      lod, items: P.items.map(({ e, ...o }) => o), counts: Object.assign({}, R.cnt, { lampadaire: lampPos.length }), cols, mesh, gmesh, tris: R.tris,
+      lod, items: P.items.map(({ e, ...o }) => o), counts: Object.assign({}, R.cnt, { lampadaire: lampPos.length }), cols, mesh, gmesh, tmesh, feux: R.FX, tris: R.tris,
       blocks: blocks.map(b => [b.x0, b.z0, b.x1, b.z1]), tact: P.tact, stops: P.stops,
       plan: (l) => { const p = plan(l), r = build(p); return { n: p.items.length, tris: r.tris, counts: r.cnt }; }
     };

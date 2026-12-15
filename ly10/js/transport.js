@@ -121,6 +121,7 @@
     const D = new THREE_.Object3D(), col = new THREE_.Color();
     const states = new Map(); let curR = null;
     const SKIN = [0xe8c4a0, 0xc99a70, 0x9a6a46, 0x6a4430, 0xf0d2b0], CLOTH = [0xb4532a, 0xd29a3c, 0x7a8a4a, 0xe0c8a0, 0x8a5a3a, 0xa04030, 0xc8862e, 0x6a7a5a, 0xf0e2c8, 0x7a3a22];
+    const PANTS = [0x2a1e18, 0x3a2a20, 0x4a3a2a, 0x6a5a48, 0x1e1612, 0x5a3424];
     const CARC = [0xb4532a, 0xe0c8a0, 0xd29a3c, 0x7a3a22, 0xf0e2c8, 0x8a8a5a, 0xa04030];
     const PALS = [{ body: 0xe0c8a0, stripe: 0xc8602a, roof: 0x8a6a4a, door: 0x7a3a22 }, { body: 0xd29a3c, stripe: 0x7a3a22, roof: 0x7a5a3a, door: 0xf0e2c8 }, { body: 0xb4532a, stripe: 0xf0e2c8, roof: 0x6a3a28, door: 0x2a1c14 }];
     const LIVS = [{ band: 0xc8602a, tail: 0xc8602a }, { band: 0x7a8a4a, tail: 0x7a8a4a }, { band: 0xd29a3c, tail: 0x8a3a22 }];
@@ -282,13 +283,23 @@
         if (dd > (drive ? 170 : 95) || !R.cityAt(x, z, 0.9)) spawn(R, c, w, drive);
       };
       let n = 0;
+      if (!pool.foule && LY.Glb && LY.Glb.ready && LY.Glb.foule) { pool.foule = LY.Glb.foule(pool.nPed, { shadow: false }); if (pool.foule) G.add(pool.foule.group); }
+      if (pool.foule) { // passants GLB arrondis, 8 morphologies (peau, coiffure, carrure) tirées par passant
+        const F = pool.foule; F.begin();
+        for (const w of walkers) {
+          upd(w, false); const x = w.ax === 'x' ? w.lane : w.s, z = w.ax === 'x' ? w.s : w.lane, fx = w.ax === 'x' ? 0 : w.dir, fz = w.ax === 'x' ? w.dir : 0;
+          const ph = T * 4.3 * w.sp + w.ph, sw = Math.sin(ph) * 0.5, y = c.base + 0.12;
+          F.add(w.col * 3 + w.sk, x, y, z, Math.atan2(-fz, fx), 0.92 + (w.sk % 3) * 0.05, CLOTH[w.col % CLOTH.length], PANTS[(w.col + w.sk) % PANTS.length], sw, -sw * 0.8, sw * 0.8, ph);
+        }
+        F.end(); pool.peds.count = pool.heads.count = 0;
+      } else
       for (const w of walkers) {
         upd(w, false); const x = w.ax === 'x' ? w.lane : w.s, z = w.ax === 'x' ? w.s : w.lane, yaw = w.ax === 'x' ? (w.dir > 0 ? 0 : Math.PI) : (w.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
         const bob = Math.abs(Math.sin(T * 7 * w.sp + w.ph)) * 0.04;
         D.position.set(x, c.base + 0.12 + bob, z); D.rotation.set(0, yaw, Math.sin(T * 3.5 * w.sp + w.ph) * 0.03); D.scale.setScalar(0.94 + (w.sk % 3) * 0.04); D.updateMatrix();
         pool.peds.setMatrixAt(n, D.matrix); pool.heads.setMatrixAt(n, D.matrix); pool.peds.setColorAt(n, col.setHex(CLOTH[w.col % CLOTH.length])); pool.heads.setColorAt(n, col.setHex(SKIN[w.sk])); n++;
       }
-      pool.peds.count = pool.heads.count = n; pool.peds.instanceMatrix.needsUpdate = pool.heads.instanceMatrix.needsUpdate = true; pool.peds.instanceColor.needsUpdate = pool.heads.instanceColor.needsUpdate = true;
+      if (!pool.foule) pool.peds.count = pool.heads.count = n; pool.peds.instanceMatrix.needsUpdate = pool.heads.instanceMatrix.needsUpdate = true; pool.peds.instanceColor.needsUpdate = pool.heads.instanceColor.needsUpdate = true;
       n = 0;
       for (const w of drivers) {
         upd(w, true); const x = w.ax === 'x' ? w.lane : w.s, z = w.ax === 'x' ? w.s : w.lane, yaw = w.ax === 'x' ? (w.dir > 0 ? 0 : Math.PI) : (w.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
@@ -297,7 +308,7 @@
       }
       pool.cars.count = n; pool.cars.instanceMatrix.needsUpdate = true; pool.cars.instanceColor.needsUpdate = true;
     }
-    function popOff() { if (pool.peds) pool.peds.count = pool.heads.count = pool.cars.count = 0; popR = null; }
+    function popOff() { if (pool.peds) pool.peds.count = pool.heads.count = pool.cars.count = 0; if (pool.foule) { pool.foule.begin(); pool.foule.end(); } popR = null; }
 
     /* ---- mise à jour par image ---- */
     function update(dt, T) {
