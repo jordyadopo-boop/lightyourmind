@@ -277,7 +277,7 @@
     for (const g of CELLS) { const c = g.userData.cell; g.updateWorldMatrix(true, false); cw1.copy(c.c).applyMatrix4(g.matrixWorld); const d = cw1.distanceTo(cw0) - c.r; g.visible = d < D;
       if (c.lo) { const near = d < (c.car ? Lc : Lo); c.lo.visible = !near; for (const im of c.hi) im.visible = near; } }
     if (LY.Vehicle && LY.Vehicle.ALL) for (const v of LY.Vehicle.ALL) v.m.root.visible = !!v.driver || D === Infinity || v.pos.distanceTo(cw0) < D + 8;
-    if (LY.cellMeshes) for (const m of LY.cellMeshes) { const s = m.geometry.boundingSphere; m.visible = D === Infinity || s.center.distanceTo(cw0) - s.radius < D; }
+    if (LY.cellMeshes) for (const m of LY.cellMeshes) { const s = m.geometry.boundingSphere; m.visible = D === Infinity || s.center.distanceTo(cw0) - s.radius < D; if (m.userData.cs0 == null) m.userData.cs0 = m.castShadow; m.castShadow = m.userData.cs0 && !(lite && m.name === 'ville'); }  // téléphone bas/moyen : détails de toits/corniches sans ombre portée (budget)
   };
   /* Arbres variés : essence choisie par cellule de ~40 m (rues homogènes, quartiers différents).
      list : [{x, y, z, rot, s}] avec s relatif au modèle « arbre » ; mix : poids [feuillu, pin parasol, cyprès]. */
@@ -357,10 +357,10 @@
     uniform sampler2D uLogo, uAtA, uAtB; varying vec3 vSc; varying vec4 vA; varying vec2 vB; varying vec2 vAt; float gHL = 0.5;
     varying vec3 vHP; varying vec3 vHN; varying float vHR; varying vec3 vPat; varying float vNeo; uniform float uNuit, uDore; float gA = 1.0;
     float hH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-    vec3 hHue(float h) { return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+    vec3 hHue(float h) { h = fract(h * 0.19 - 0.04); return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }  // teintes chaudes seulement (rouge → ocre → jaune) : jamais de violet/magenta/bleu
     float hN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(hH(i), hH(i + vec2(1.0, 0.0)), f.x), mix(hH(i + vec2(0.0, 1.0)), hH(i + 1.0), f.x), f.y); }
-    float hMeche() { return hN(vec2(atan(vHP.z, vHP.x) * 70.0, vHP.y * 3.0)) * 0.6 + hH(floor(vec2(atan(vHP.z, vHP.x) * 260.0, vHP.y * 9.0))) * 0.4; }
+    float hMeche() { float a = atan(vHP.z, vHP.x) + 0.35 * sin(vHP.y * 7.0); return hN(vec2(a * 16.0, vHP.y * 1.5)) * 0.45 + hN(vec2(a * 70.0, vHP.y * 3.0)) * 0.35 + hH(floor(vec2(a * 260.0, vHP.y * 9.0))) * 0.2; }  // mèches : touffes larges + brins fins, ondulées
     float hSym(float b, vec2 q) { if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return 0.0; return texture2D(uLogo, vec2(q.x * 0.125, (b + q.y) * 0.125)).a; }
     float hWord(float b, vec2 q) { if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return 0.0; return texture2D(uLogo, vec2(0.125 + q.x * 0.875, (b + q.y) * 0.125)).a; }
     float hLu(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
@@ -431,7 +431,7 @@
       if (ts < 1.5) return mix(c, lc, fr * hSym(bt, vec2((-0.09 - z) / 0.06 + 0.5, (y - cy - 0.06) / 0.06 + 0.5)));             // petit logo cœur gauche
       if (ts < 2.5) { float m = hSym(bt, vec2(-z / 0.15 + 0.5, (y - cy + 0.03) / 0.15 + 0.5)) + hWord(bt, vec2(-z / 0.26 + 0.5, (y - cy + 0.13) / 0.036 + 0.5));
         return mix(c, lc, fr * min(m, 1.0)); }
-      if (ts < 3.5) { vec3 bd = mix(hHue(vPat.y) * 0.8 + 0.1, lc, 0.15); float inb = step(abs(y - cy + 0.04), 0.045);
+      if (ts < 3.5) { vec3 bd = mix(mix(hHue(vPat.y) * 0.8 + 0.1, c, 0.45), lc, 0.15); float inb = step(abs(y - cy + 0.04), 0.045);
         c = mix(c, bd, inb); return mix(c, hLu(bd) > 0.45 ? vec3(0.06) : vec3(0.95), fr * inb * hWord(bt, vec2(-z / 0.22 + 0.5, (y - cy + 0.04) / 0.032 + 0.5))); }
       if (ts < 4.5) {                                                           // sweat : poche kangourou, cordons, logo
         float pk = fr * step(abs(z), 0.12) * step(abs(y - cy + 0.3), 0.075);
@@ -469,7 +469,7 @@
         #else
         if (e < 0.25) discard;
         #endif
-        gHL = clamp((e - 0.5) * 2.0, 0.0, 1.0); gHL = smoothstep(0.35, 1.0, gHL); return c * (0.18 + 1.45 * gHL) * (0.85 + 0.3 * hMeche()); }
+        gHL = clamp((e - 0.5) * 2.0, 0.0, 1.0); gHL = smoothstep(0.35, 1.0, gHL); float hm = hMeche(); return c * (0.18 + 1.45 * gHL) * (0.62 + 0.7 * hm) * (0.8 + 0.25 * smoothstep(0.0, 0.05, vHN.y)); }  // creux sombres entre mèches, dessus plus clair (volume)
       if (r > 4.5 && r < 5.5) { vec3 t = texture2D(uAtA, vAt).rgb; float l = hLu(t);       // yeux : sclère blanc cassé, iris brun-noisette, aucune teinte rouge
         float rs = smoothstep(0.0, 0.08, t.r - t.g * 1.04);
         t = mix(t, vec3(0.86, 0.84, 0.8) * (0.8 + 0.25 * l), max(smoothstep(0.24, 0.42, l), rs * smoothstep(0.16, 0.3, l)));
@@ -489,8 +489,8 @@
       if (r > 1.5) return hBas(c, p);
       vec3 m = mix(c, hMotif(c, p), 0.7);                                                // motif teint dans la trame (moins plaqué)
       float pl = hN(vec2(p.x * 9.0 + vHP.y * 6.0, vHP.y * 26.0)), pl2 = hN(vec2(p.x * 3.0, vHP.y * 11.0));
-      m *= 0.9 + 0.08 * pl + 0.05 * pl2;                                                 // ombrage léger (le relief des plis est dans la normale)
-      return hMarque(m);
+      vec3 mk = hMarque(m); mk = mix(mk, m, 0.25 * g * step(0.02, length(mk - m)));       // impression : encre absorbée par la trame (grain visible au travers)
+      return mk * (0.84 + 0.13 * pl + 0.07 * pl2);                                        // ombrage des plis appliqué aussi sur motifs et logos (pas de décalque plat)
     }
     vec3 hMotif(vec3 c, vec2 p) {
       float t = floor(vPat.x + 0.5), sc = vPat.z; vec3 c2 = mix(hHue(vPat.y) * 0.85 + 0.08, vec3(0.92), 0.35);

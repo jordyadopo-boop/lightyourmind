@@ -222,7 +222,7 @@
     const mesh = R.B.mesh(W.plainMat || new THREE.MeshPhongMaterial({ vertexColors: true }));
     mesh.castShadow = lod > 0; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'rues';
     const gmesh = R.G.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); gmesh.frustumCulled = false; gmesh.name = 'ruesFeux';
-    const mcells = R.B.meshCells(mesh.material, 64, 'rues'); for (const m of mcells.children) { m.castShadow = mesh.castShadow; m.receiveShadow = true; }
+    const mcells = R.B.meshCells(mesh.material, 32, 'rues'); for (const m of mcells.children) { m.castShadow = mesh.castShadow; m.receiveShadow = true; }
     scene.add(mcells, gmesh);  // S.mesh reste le maillage complet (hors scène) pour les contrôles
     const tmesh = R.T.mesh(W.plainMat || new THREE.MeshPhongMaterial({ vertexColors: true }));
     tmesh.castShadow = lod > 0; tmesh.receiveShadow = true; tmesh.frustumCulled = false; tmesh.name = 'ruesArbres'; scene.add(tmesh);

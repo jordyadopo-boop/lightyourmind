@@ -1046,8 +1046,8 @@
 
     /* ---------- Matériaux + ajout à la scène ---------- */
     const ftx = LY.facadeTextures();
-    const facadeMesh = facade.meshCells(new THREE.MeshPhongMaterial({ shininess: 26, specular: 0x3a2a1e,  map: ftx.map, emissiveMap: ftx.emissive, emissive: 0xffffff, vertexColors: true }), 64, 'facades');
-    const plainMesh = plain.meshCells(new THREE.MeshPhongMaterial({ shininess: 0, specular: 0,  vertexColors: true }), 64, 'ville');
+    const facadeMesh = facade.meshCells(new THREE.MeshPhongMaterial({ shininess: 26, specular: 0x3a2a1e,  map: ftx.map, emissiveMap: ftx.emissive, emissive: 0xffffff, vertexColors: true }), 32, 'facades');
+    const plainMesh = plain.meshCells(new THREE.MeshPhongMaterial({ shininess: 0, specular: 0,  vertexColors: true }), 32, 'ville');
     const glowMesh = glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }));
     for (const g of [facadeMesh, plainMesh]) { for (const m of g.children) { m.castShadow = true; m.receiveShadow = true; } scene.add(g); }
     glowMesh.frustumCulled = false; scene.add(glowMesh);
