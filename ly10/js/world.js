@@ -57,13 +57,13 @@
         'float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<6;i++){ if(float(i)>=uOct) break; v+=a*ns(p); p=p*2.07+vec2(1.7,9.2); a*=.5; } return v; }',
         'float dens(vec2 p, float thr){ float b = fbm(p*0.35); float d = fbm(p + vec2(b*1.6, b)); return smoothstep(thr, thr+0.17, d*0.75 + b*0.45); }',
         'void main(){ vec3 d = normalize(vD); float h = d.y;',
-        ' vec3 c = h > 0. ? mix(uHor, uMid, smoothstep(0.02,0.22,h)) : uLow;',
-        ' c = mix(c, uZen, smoothstep(0.18,0.75,h));',
+        ' vec3 c = h > 0. ? mix(uHor, uMid, smoothstep(0.0,0.13,h)) : uLow;',
+        ' c = mix(c, uZen, smoothstep(0.1,0.6,h));',
         ' float st = fract(sin(dot(floor(d*180.), vec3(12.9898,78.233,37.719)))*43758.5453);',
         ' c += vec3(1.,0.88,0.7)*step(0.9975,st)*uStars*smoothstep(0.08,0.35,h)*(0.6+0.4*sin(uT*3.+st*90.));',
         ' float s = max(dot(d,uSun),0.);',
         ' float cov = clamp(uCov,0.,1.);',
-        ' c += (uGlow*(pow(s,4.)*0.35 + pow(s,12.)*0.35) + vec3(1.,0.8,0.5)*pow(s,80.)*0.7)*uSunK*(1.-cov*0.85);',
+        ' c += (uGlow*(pow(s,4.)*0.2 + pow(s,12.)*0.35) + vec3(1.,0.8,0.5)*pow(s,80.)*0.7)*uSunK*(1.-cov*0.85);',
         ' c *= mix(1., 0.8, smoothstep(0.72, 1.05, dot(c, vec3(0.3,0.5,0.2))));',
 ' c = mix(c, uDisc, smoothstep(0.9993,0.9997,s)*(1.-cov*0.95));',
         // couche de cumulus : projection plane (horizon = loin), vent lent
@@ -1119,7 +1119,9 @@
         'float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a = fract(sin(dot(i, vec2(127.1,311.7)))*43758.5);' +
         ' float b = fract(sin(dot(i+vec2(1,0), vec2(127.1,311.7)))*43758.5); float c = fract(sin(dot(i+vec2(0,1), vec2(127.1,311.7)))*43758.5);' +
         ' float d = fract(sin(dot(i+vec2(1,1), vec2(127.1,311.7)))*43758.5); return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }\n' +
-        sh.fragmentShader.replace('#include <fog_fragment>',
+        sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+         // objet collé à la caméra (haie, poteau, mur quand la caméra recule) : fondu tramé au lieu d'une masse qui remplit le cadre ; le sol sous la caméra reste
+         { float dc = distance(vWP, cameraPosition); if (dc < 2.4 && !(vWN.y > 0.7 && vWP.y < cameraPosition.y - 0.9)) { float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (smoothstep(1.9, 2.4, dc) < ign) discard; } }`).replace('#include <fog_fragment>',
         `float up = smoothstep(0.7, 0.95, vWN.y);
          vec3 V = normalize(cameraPosition - vWP);
          float fr = pow(1.0 - clamp(V.y, 0.0, 1.0), 5.0);

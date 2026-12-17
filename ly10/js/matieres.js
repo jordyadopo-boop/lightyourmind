@@ -160,6 +160,8 @@
               diffuseColor.rgb = mix(diffuseColor.rgb * 0.5, vec3(0.2, 0.19, 0.18), 0.35); mtSp = 0.9; mtSh = 140.;
             } else { // laque de carrosserie : vernis brillant, reflet du ciel au Fresnel
               mtSp = 0.75; mtSh = 95.;
+              float lu = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)); // blanc/crème : albédo borné, sinon caisse délavée sans modelé
+              diffuseColor.rgb *= mix(1., 0.58 / max(lu, 0.01), smoothstep(0.5, 0.9, lu));
             }
           }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -167,7 +169,7 @@
             vec3 vd = normalize(vViewPosition); float fr = pow(1. - clamp(dot(normal, vd), 0., 1.), 3.);
             vec3 rw = inverseTransformDirection(reflect(-vd, normal), viewMatrix);
             float gl = step(0.85, mtSp), cc = step(0.7, mtSp) * (1. - gl);
-            totalEmissiveRadiance += mtSky(rw) * mix(mix((0.05 + 0.3 * fr) * diffuseColor.rgb * 2.2, vec3(0.2 + 0.65 * fr) * (0.8 + 0.4 * smoothstep(-0.1, 0.35, rw.y)), gl), vec3(0.06 + 0.6 * fr) + diffuseColor.rgb * 0.08, cc);
+            totalEmissiveRadiance += mtSky(rw) * mix(mix((0.05 + 0.3 * fr) * diffuseColor.rgb * 2.2, vec3(0.07 + 0.6 * fr) * (0.8 + 0.4 * smoothstep(-0.1, 0.35, rw.y)), gl), (vec3(0.16 + 0.6 * fr) + diffuseColor.rgb * 0.1) * mix(0.15, 1.35, smoothstep(-0.04, 0.08, rw.y)), cc); // ligne d'horizon nette dans le vernis
           }`)
         .replace('#include <lights_phong_fragment>', `#include <lights_phong_fragment>
           if (mtSp > 0.) { material.specularColor = mix(mix(vec3(0.9, 0.78, 0.62), diffuseColor.rgb * 1.6 + 0.08, step(0.3, mtSp) * (1. - step(0.85, mtSp))), vec3(0.95, 0.9, 0.84), step(0.7, mtSp) * (1. - step(0.85, mtSp))) * mtSp; material.specularShininess = mtSh; }`);

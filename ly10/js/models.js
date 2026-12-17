@@ -315,6 +315,7 @@
       c.setTop = (hex) => { c.opts.top = hex; G.mat.userData.u.uTop.value.set(hex); };
       vivant(c, G);
       if (G.viv) retarget(c, G);
+      else if (LY.Glb && LY.Glb.promise && !LY.Glb.ready) LY.Glb.promise.then(() => { if (!G.viv && c.gltf === G) { vivant(c, G); if (G.viv) retarget(c, G); } });  // foule GLB pas encore prête (têtes en cours) : greffe dès qu'elle l'est, jamais le maillage riggé brut
       if (c.opts.pose) LY.animate(c, 1, c.opts.pose, 0, 0, 0); // pose d'emblée (ex. pilote assis) même si sa boucle d'animation est en pause
     } catch (e) {
       c.hips.visible = true;

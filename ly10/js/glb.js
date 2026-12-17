@@ -81,19 +81,74 @@
   /* Humains MPFB2 (MakeHuman CC0) : humain_i.glb porte L1 (~7 000 tri., visage et mains gardés fins) et L2 (~1 500 tri.), humain_i_hd.glb porte L0 (~28 000 tri.,
      chargé seulement en haut/ultra/ciné). uv = (région, w2), uv2 = (j0·32+j1, j2·32+j3), texcoord_2 = (w0, w1), texcoord_3 = atlas (v du haut). */
   G.humainsLod = [];
+  /* Têtes scannées (mint.gg, CC0 1.0) : une tête par variante, posée sur le cou MPFB (coupe inclinée), texture photo + relief + rugosité.
+     tete_i.bin = 3 niveaux (h0 8 000 tri., h1 3 000, h2 1 450) ; tete_i_hd.bin = tête pleine (~18 000 tri.) en haut/ultra. */
+  function peauTete(i, u) { const r = G.tetes[i].ref, k = 0.94 + 0.1 * u; return ((Math.min(255, r[0] * k * 255) << 16) | (Math.min(255, r[1] * k * 255) << 8) | Math.min(255, r[2] * k * 255)) >>> 0; }  // corps à la couleur de la photo, ± 5 % selon le passant
+  G.tetes = null; G.teteBin = [];
+  G.teteU = { a: { value: null }, n: { value: null }, ref: { value: Array.from({ length: HUM }, () => new THREE.Vector3(1, 1, 1)) }, eye: { value: Array.from({ length: HUM }, () => new THREE.Vector4(0.14, 1.6, 0.03, 0.012)) } };
+  function loadTetes() {
+    const hi = LY.gfx && LY.gfx.lod >= 2, L = new THREE.TextureLoader(), bin = (n) => fetch(G.dir + n).then((r) => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); });
+    const ld = (n) => new Promise((res, rej) => L.load(G.dir + n + (hi ? '' : '_bas') + '.jpg', (t) => {
+      t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; res(t); }, undefined, rej));
+    return fetch(G.dir + 'tetes.json').then((r) => { if (!r.ok) throw new Error('tetes.json'); return r.json(); }).then((T) =>
+      Promise.all([ld('tete_a'), ld('tete_n')].concat(T.map((t, i) => Promise.all([bin('tete_' + i + '.bin'), hi && t.hd ? bin('tete_' + i + '_hd.bin').catch(() => null) : null]).then(([b, h]) => { G.teteBin[i] = { bas: b, hd: h }; }))))
+        .then(([a, n]) => {
+          G.teteU.a.value = a; G.teteU.n.value = n;
+          T.forEach((t, i) => { G.teteU.ref.value[i].set(t.ref[0], t.ref[1], t.ref[2]);
+            G.teteU.eye.value[i].set((t.eyes[0][0] + t.eyes[1][0]) / 2, (t.eyes[0][1] + t.eyes[1][1]) / 2, (Math.abs(t.eyes[0][2]) + Math.abs(t.eyes[1][2])) / 2, t.hw); });
+          G.tetes = T; }))
+      .catch((e) => { G.tetes = null; console.warn('LY10 : têtes scannées indisponibles, visages MPFB.', e && e.message); });
+  }
+  /* Greffe : on retire du corps ce qui est au-dessus de la coupe du cou (peau, cheveux, yeux, dents, bonnet), on rentre un peu la peau
+     du cou juste sous la coupe (raccord caché sous le cou scanné) et on ajoute la tête (région 50 + variante, fondu de teinte près de la coupe). */
+  function greffeTete(geo, i, nom) {
+    const t = G.tetes[i], B = G.teteBin[i]; if (!B) return;
+    const useHd = nom === 'L0' && B.hd && t.hd, src = useHd ? t.hd : t.bas, buf = useHd ? B.hd : B.bas;
+    const lv = src.lod[nom === 'L0' ? 'h0' : nom === 'L1' && LY.gfx && LY.gfx.lod >= 2 ? 'h1' : 'h2'] || src.lod.h0;
+    const m = src.nv, hp = new Float32Array(buf, src.pos, m * 3), hn = new Int8Array(buf, src.nor, m * 4), hu = new Uint16Array(buf, src.uv, m * 2), hj = new Uint8Array(buf, src.jw, m * 8);
+    const hi = new Uint16Array(buf, lv[0], lv[1]);
+    const P = geo.attributes.position, N = geo.attributes.normal, R = geo.attributes.aReg, I = geo.index, n = P.count;
+    const [ox, oy, oz, nx, ny, nz] = t.plane, dd = (k) => (P.getX(k) - ox) * nx + (P.getY(k) - oy) * ny + (P.getZ(k) - oz) * nz;
+    const cut = new Uint8Array(n);
+    for (let k = 0; k < n; k++) { const r = Math.round(R.getX(k)), d = dd(k);
+      cut[k] = (r === 4 || r === 5 || r === 9 || ((r === 3 || r === 6) && d > -0.004)) ? 1 : 0;
+      if (r === 3 && d <= -0.004 && d > -0.035) { const f = 0.0025 * (1 - (-d - 0.004) / 0.031); P.setXYZ(k, P.getX(k) - N.getX(k) * f, P.getY(k) - N.getY(k) * f, P.getZ(k) - N.getZ(k) * f); } }
+    const idx = []; for (let q = 0; q < I.count; q += 3) { const a = I.getX(q), b = I.getX(q + 1), c = I.getX(q + 2); if (!cut[a] && !cut[b] && !cut[c]) idx.push(a, b, c); }
+    for (let q = 0; q < hi.length; q++) idx.push(n + hi[q]);
+    for (const key of Object.keys(geo.attributes)) {
+      const A = geo.attributes[key], d = A.itemSize, o = new Float32Array((n + m) * d);
+      for (let k = 0; k < n; k++) for (let c = 0; c < d; c++) o[k * d + c] = c === 0 ? A.getX(k) : c === 1 ? A.getY(k) : c === 2 ? A.getZ(k) : A.getW(k);
+      for (let k = 0; k < m; k++) { const w = n * d + k * d;
+        if (key === 'position') { o[w] = hp[k * 3]; o[w + 1] = hp[k * 3 + 1]; o[w + 2] = hp[k * 3 + 2]; }
+        else if (key === 'normal') { const x = hn[k * 4], y = hn[k * 4 + 1], z = hn[k * 4 + 2], l = Math.hypot(x, y, z) || 1; o[w] = x / l; o[w + 1] = y / l; o[w + 2] = z / l; }
+        else if (key === 'aReg') { const px = hp[k * 3] - ox, py = hp[k * 3 + 1] - oy, pz = hp[k * 3 + 2] - oz, dh = px * nx + py * ny + pz * nz, rx = px - nx * dh, rz = pz - nz * dh;
+          const sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+          const bl = Math.max(Math.max(0, hn[k * 4 + 3]) / 127, (1 - sm(0.012, 0.06, dh)) * (1 - sm(0.06, 0.075, Math.hypot(rx, rz))));  // cou : peau unie sur 1–6 cm (le scan y est taché), pas les cheveux longs
+          o[w] = 50 + i + Math.min(bl, 0.999) * 0.4; o[w + 1] = hu[k * 2] / 65535; o[w + 2] = hu[k * 2 + 1] / 65535; }
+        else if (key === 'aJ') { for (let c = 0; c < 4; c++) o[w + c] = hj[k * 8 + c] + Math.min(1, hj[k * 8 + 4 + c] / 255) * 0.99; }
+        else if (key === 'color') { const rf = G.tetes[i].ref; for (let c = 0; c < d; c++) o[w + c] = c < 3 ? rf[c] : 1; } }  // couleur = peau de référence du scan (raccord du cou)
+      geo.setAttribute(key, new THREE.BufferAttribute(o, d));
+    }
+    geo.setIndex(new THREE.BufferAttribute(n + m > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
+  }
   function prepHum(geo, i, nom) {
     const A = geo && geo.attributes;
+    if (geo) geo.morphAttributes = {};
     if (!geo || !A.uv || !A.uv2 || !A.texcoord_2 || !A.texcoord_3) throw new Error('humain_' + i + ' ' + nom + ' incomplet');
-    const n = A.position.count, rg = new Float32Array(n * 3), J = new Float32Array(n * 4), W = new Float32Array(n * 4), u = A.uv, u2 = A.uv2, u3 = A.texcoord_2, u4 = A.texcoord_3;
+    const n = A.position.count, rg = new Float32Array(n * 3), J = new Float32Array(n * 4), u = A.uv, u2 = A.uv2, u3 = A.texcoord_2, u4 = A.texcoord_3;
     for (let k = 0; k < n; k++) {  // les 1 − v écrits côté Blender sont déjà défaits par l'exporteur glTF
       const p = Math.round(u2.getX(k)), q = Math.round(u2.getY(k)), w0 = u3.getX(k), w1 = u3.getY(k), w2 = u.getY(k);
       rg[k * 3] = u.getX(k); rg[k * 3 + 1] = u4.getX(k); rg[k * 3 + 2] = u4.getY(k);
-      J.set([p >> 5, p & 31, q >> 5, q & 31], k * 4); W.set([w0, w1, w2, Math.max(0, 1 - w0 - w1 - w2)], k * 4);
+      const w3 = Math.max(0, 1 - w0 - w1 - w2); J.set([(p >> 5) + w0 * 0.99, (p & 31) + w1 * 0.99, (q >> 5) + w2 * 0.99, (q & 31) + w3 * 0.99], k * 4);  // os + poids dans un seul attribut (limite de 16)
     }
-    geo.setAttribute('aReg', new THREE.BufferAttribute(rg, 3)); geo.setAttribute('aJ', new THREE.BufferAttribute(J, 4)); geo.setAttribute('aSW', new THREE.BufferAttribute(W, 4));
+    geo.setAttribute('aReg', new THREE.BufferAttribute(rg, 3)); geo.setAttribute('aJ', new THREE.BufferAttribute(J, 4));
     for (const k of ['uv', 'uv2', 'texcoord_2', 'texcoord_3']) geo.deleteAttribute(k);
     ourlet(geo, rg); lisseNormales(geo);
     if (LY.Mode) LY.Mode.chaussures(geo, null, i);
+    cavite(geo);
+    if (G.tetes && G.tetes[i]) greffeTete(geo, i, nom);
+    const R = geo.attributes.aReg;
+    geo.setAttribute('aRegV', R); geo.deleteAttribute('aReg');
     geo.computeBoundingSphere();
     return geo;
   }
@@ -124,6 +179,38 @@
     P.needsUpdate = true;
   }
   /* Normales lissées entre sommets confondus (coutures d'UV) : plus d'épaules à facettes ; arêtes vives (> 60°) conservées. */
+  /* Visage : occlusion des creux (orbites, ailes du nez, commissures, sous le menton), zone de barbe, cernes et zone T,
+     calculées une fois au chargement et rangées dans la longueur de la normale (1 − code × 0,0008), décodées par le shader. */
+  function cavite(geo) {
+    const P = geo.attributes.position, N0 = geo.attributes.normal, Rg = geo.attributes.aReg; if (!N0 || !Rg) return;
+    const N = N0.array instanceof Float32Array && !N0.normalized ? N0 : new THREE.BufferAttribute(Float32Array.from({ length: N0.count * 3 }, (_, k) => [N0.getX, N0.getY, N0.getZ][k % 3].call(N0, Math.floor(k / 3))), 3);
+    const n = P.count, reg = (k) => Math.round(Rg.array[k * 3]);
+    let ex = 0, ey = 0, ez = 0, ne = 0; for (let k = 0; k < n; k++) if (reg(k) === 5) { ex += P.getX(k); ey += P.getY(k); ez += P.getZ(k); ne++; }
+    if (!ne) return; ex /= ne; ey /= ne; ez /= ne;
+    let cx = 0, cz = 0, nc = 0; for (let k = 0; k < n; k++) if (reg(k) === 3 && P.getY(k) > ey - 0.03 && Math.hypot(P.getX(k) - ex, P.getZ(k) - ez) < 0.16) { cx += P.getX(k); cz += P.getZ(k); nc++; }
+    if (!nc) return; cx /= nc; cz /= nc; let fx = ex - cx, fz = ez - cz; const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;   // avant du visage
+    const C = 0.03, G = new Map(), key = (x, y, z) => Math.floor(x / C) + ',' + Math.floor(y / C) + ',' + Math.floor(z / C), RR = [0.022, 0.05];
+    const tete = (k) => P.getY(k) > ey - 0.24 && Math.hypot(P.getX(k) - ex, P.getZ(k) - ez) < 0.24;
+    for (let k = 0; k < n; k++) { const r = reg(k); if (r === 4 || !tete(k)) continue; const s = key(P.getX(k), P.getY(k), P.getZ(k)); let a = G.get(s); if (!a) G.set(s, a = []); a.push(k); }
+    const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let k = 0; k < n; k++) {
+      const r = reg(k); if ((r !== 3 && r !== 5) || !tete(k)) continue;
+      const x = P.getX(k), y = P.getY(k), z = P.getZ(k), nx = N.getX(k), ny = N.getY(k), nz = N.getZ(k);
+      const gx = Math.floor(x / C), gy = Math.floor(y / C), gz = Math.floor(z / C); let ao = 0;
+      for (const Rr of RR) { let o = 0, w = 0; const m = Math.ceil(Rr / C);
+        for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) for (let l = -m; l <= m; l++) { const a = G.get((gx + i) + ',' + (gy + j) + ',' + (gz + l)); if (!a) continue;
+          for (const q of a) { const dx = P.getX(q) - x, dy = P.getY(q) - y, dz = P.getZ(q) - z, d = Math.hypot(dx, dy, dz); if (d < 0.002 || d > Rr) continue;
+            const f = 1 - d / Rr; o += Math.max(0, (dx * nx + dy * ny + dz * nz) / d) * f; w += f; } }
+        if (w > 0) ao = Math.max(ao, Math.min(1, (o / w) * (Rr < 0.03 ? 3.2 : 2.6))); }
+      const dx = x - ex, dy = y - ey, dz = z - ez, df = dx * fx + dz * fz, ds = Math.abs(dx * fz - dz * fx);
+      const barbe = r === 3 ? ss(-0.15, -0.125, dy) * (1 - ss(-0.06, -0.047, dy)) * (1 - ss(0.052, 0.07, ds)) * ss(-0.07, -0.04, df) : 0;
+      const cerne = r === 3 ? ss(-0.032, -0.022, dy) * (1 - ss(-0.012, -0.004, dy)) * ss(0.012, 0.02, ds) * (1 - ss(0.042, 0.052, ds)) * ss(-0.01, 0.005, df) : 0;
+      const zt = r === 3 ? (1 - ss(0.012, 0.022, ds)) * ss(-0.06, -0.05, dy) * (1 - ss(0.0, 0.015, dy)) * ss(-0.005, 0.01, df) : 0;
+      const code = Math.round(ao * 15) + 16 * Math.round(barbe * 7) + 128 * Math.round(cerne * 3) + 512 * Math.round(zt);
+      if (code) { const L = (1 - code * 0.0008) / (Math.hypot(nx, ny, nz) || 1); N.setXYZ(k, nx * L, ny * L, nz * L); }
+    }
+    if (N !== N0) geo.setAttribute('normal', N); N.needsUpdate = true;
+  }
   function lisseNormales(geo) {
     const P = geo.attributes.position, Nn = geo.attributes.normal; if (!Nn) return;
     const K = new Map();
@@ -141,9 +228,9 @@
       res(m);
     }, undefined, rej));
   }
-  function loadHum(i) {
+  function loadHum(i, tp) {
     const hd = LY.gfx && LY.gfx.lod >= 1;  // L0 (lisse) dès « moyen », réservé aux tout proches
-    return Promise.all([glbMeshes(G.dir + 'humain_' + i + '.glb'), hd ? glbMeshes(G.dir + 'humain_' + i + '_hd.glb').catch((e) => { console.warn('LY10 : humain_' + i + '_hd indisponible', e && e.message); return {}; }) : Promise.resolve({})]).then(([m, h]) => {
+    return Promise.all([glbMeshes(G.dir + 'humain_' + i + '.glb'), hd ? glbMeshes(G.dir + 'humain_' + i + '_hd.glb').catch((e) => { console.warn('LY10 : humain_' + i + '_hd indisponible', e && e.message); return {}; }) : Promise.resolve({}), tp]).then(([m, h]) => {
       const L1 = prepHum(m.L1, i, 'L1'), L2 = m.L2 ? prepHum(m.L2, i, 'L2') : L1, L0 = h.L0 ? prepHum(h.L0, i, 'L0') : null;
       G.humainsLod[i] = [L0, L1, L2]; G.humains[i] = L1;
     });
@@ -186,7 +273,7 @@
   }
   G.humains = [];
   G.promise = (!THREE.GLTFLoader ? Promise.reject(new Error('GLTFLoader indisponible')) : Promise.all(NAMES.map(loadOne)))
-    .then(() => Promise.all([loadAnim(), loadAtlas()].concat(Array.from({ length: HUM }, (_, i) => loadHum(i)))).catch((e) => { G.humains = []; console.warn('LY10 : humains indisponibles, anciens passants.', e && e.message); }))
+    .then(() => { const tp = loadTetes(); return Promise.all([loadAnim(), loadAtlas(), tp].concat(Array.from({ length: HUM }, (_, i) => loadHum(i, tp)))).catch((e) => { G.humains = []; console.warn('LY10 : humains indisponibles, anciens passants.', e && e.message); }); })
     .then(() => { G.ready = true; })
     .catch((e) => { G.failed = true; console.warn('LY10 : modèles GLB indisponibles, formes simples conservées.', e && e.message); });
   // tests : forcer l'échec (LY.Glb.dir = 'absent/' avant chargement n'est pas possible : le chargement démarre au script) — voir G.simulateFail
@@ -323,20 +410,21 @@
   G.VARIANTES = HUM;
   /* seuils L0/L1 des personnages, resserrés quand le budget de triangles (téléphone) est dépassé */
   // téléphone bas/moyen : un seul personnage en détail maximal (L0) par image, les autres en L1 (budget ≤ 300 000 triangles)
-  // tactile : un seul L0 par image, réservé au plus proche de l'image précédente
-  G.l0 = function (d) { const g = LY.gfx; if (!g || !g.touch || g.lod >= 2 || globalThis.__lod != null) return 0; const f = LY.frameNo | 0;
+  // tactile : un L0 par image, réservé au plus proche de l'image précédente
+  G.l0 = function (d) { const g = LY.gfx; if (!g || !g.touch || g.lod >= 2 || globalThis.__lod != null) return 0; if ((g.budgetK || 1) < 0.2) return 1; const f = LY.frameNo | 0;
     if (f !== G._l0f) { G._l0f = f; G._l0p = G._l0m == null ? 1e9 : G._l0m; G._l0m = 1e9; G._l0n = 0; }
     if (d < G._l0m) G._l0m = d; return G._l0n < 1 && d <= G._l0p + 0.05 ? (G._l0n++, 0) : 1; };
-  G.hl = function () { const g = LY.gfx || {}, h = g.hLod || [7, 22], k = g.budgetK || 1; return k >= 1 ? h : [h[0] * Math.max(0.6, k), h[1] * Math.max(0.35, k)]; };
+  G.hl = function () { const g = LY.gfx || {}, h = g.hLod || [7, 22], k = g.budgetK || 1; return k >= 1 ? h : [h[0] * Math.max(0.45, k), h[1] * Math.max(0.35, k)]; };
   G.foule = function (max, o) { return (G.humains.length === HUM && G.anim && !G.ancienneFoule) ? fouleHumaine(max, o || {}) : fouleSimple(max, o); };
   /* Peau par texture : chaque instance lit deux images de la capture (aAnim = ligne A, ligne B, mélange) et mélange 4 os par sommet. */
   const HUM_VS = `
     uniform sampler2D uAnim; uniform vec2 uAnimSz;
-    attribute vec3 aReg; attribute vec4 aJ; attribute vec4 aSW; attribute vec4 aAnim;
+    attribute vec3 aRegV; attribute vec4 aFace; vec3 aReg; attribute vec4 aJ; attribute vec4 aAnim;
     attribute vec3 aC1; attribute vec4 aC2; attribute vec4 aC3; attribute vec4 aC4;
     #define aSh vec4(aC2.w, aC3.w, aC4.w, aAnim.w)  // style rangé dans les w (limite de 16 attributs)
     varying vec3 vSc; varying vec4 vA; varying vec2 vB; varying vec2 vAt;
-    varying vec3 vHP; varying vec3 vHN; varying float vHR; varying vec3 vPat; varying float vNeo; uniform float uNuit, uDore;
+    varying vec3 vHP; varying vec3 vHN; varying float vHR; varying vec3 vPat; varying float vNeo; varying vec4 vFx; uniform float uNuit, uDore;
+    uniform vec3 uTRef[12]; uniform vec4 uTEye[12];
     mat4 hBone(float b, float row) {
       float bl = floor(row / uAnimSz.y); row -= bl * uAnimSz.y;            // au-delà de la hauteur maxi : blocs de 66 texels côte à côte
       float y = (row + 0.5) / uAnimSz.y, x = (bl * 66.0 + b * 3.0 + 0.5) / uAnimSz.x, dx = 1.0 / uAnimSz.x;
@@ -344,18 +432,18 @@
       return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
     }
     mat4 hBoneT(float b) { return hBone(b, aAnim.x) * (1.0 - aAnim.z) + hBone(b, aAnim.y) * aAnim.z; }
-    mat4 hSkin() { return hBoneT(aJ.x) * aSW.x + hBoneT(aJ.y) * aSW.y + hBoneT(aJ.z) * aSW.z + hBoneT(aJ.w) * aSW.w; }
+    mat4 hSkin() { vec4 j = floor(aJ), w = (aJ - j) / 0.99; return hBoneT(j.x) * w.x + hBoneT(j.y) * w.y + hBoneT(j.z) * w.z + hBoneT(j.w) * w.w; }
     vec3 hHex(float f) { float r = floor(f / 65536.0), g = floor((f - r * 65536.0) / 256.0); return vec3(r, g, f - r * 65536.0 - g * 256.0) / 255.0; }
     float hTy() { return mod(aSh.x, 8.0); }
-    bool hOff() { float r = floor(aReg.x + 0.5); return r > 9.5 && abs(floor((r - 10.0) / 4.0) - hTy()) > 0.5; }  // chaussure d'un autre modèle : repliée
+    bool hOff() { float r = floor(aReg.x + 0.5); return r > 9.5 && r < 49.5 && abs(floor((r - 10.0) / 4.0) - hTy()) > 0.5; }  // chaussure d'un autre modèle : repliée
     vec3 hPied() { float ty = hTy(), so = floor(aSh.x / 512.0); return (ty > 2.5 && ty < 4.5) ? aC3.xyz : vec3(so > 0.5 ? 0.06 : 0.9); }  // mocassin/escarpin : peau ; sinon chaussette
-    vec3 hTint() { float r = floor(aReg.x + 0.5); return r < 0.5 ? vec3(1.0) : r < 1.5 ? aC1 - 2.0 * floor(aC1 * 0.5) : r < 2.5 ? aC2.xyz : r < 3.5 ? aC3.xyz : r < 4.5 ? aC4.xyz : (r > 6.5 && r < 7.5) ? hPied() : (r > 7.5 && r < 8.5) ? vec3(0.93, 0.89, 0.8) : vec3(1.0); }
+    vec3 hTint() { float r = floor(aReg.x + 0.5); return r > 49.5 ? clamp(aC3.xyz / uTRef[int(r - 49.5)], vec3(0.85), vec3(1.15)) : r < 0.5 ? vec3(1.0) : r < 1.5 ? aC1 - 2.0 * floor(aC1 * 0.5) : r < 2.5 ? aC2.xyz : r < 3.5 ? aC3.xyz : r < 4.5 ? aC4.xyz : (r > 4.5 && r < 5.5) ? aC3.xyz : (r > 6.5 && r < 7.5) ? hPied() : (r > 7.5 && r < 8.5) ? vec3(0.93, 0.89, 0.8) : (r > 8.5 && r < 9.5) ? (aReg.y < 0.5 ? vec3(0.86, 0.82, 0.72) : vec3(0.6, 0.27, 0.26)) : vec3(1.0); }
   `;
   /* Tissus : motif propre à chaque passant (type, teinte 2, échelle codés dans la partie entière de aC1), calé sur le maillage au repos → il suit le corps.
      Haut : uni, rayures, imprimé à fleurs, carreaux, rayures fines ; bas : toile/jean (sergé diagonal). Grain fin partout. */
   const HUM_FS = `
-    uniform sampler2D uLogo, uAtA, uAtB; varying vec3 vSc; varying vec4 vA; varying vec2 vB; varying vec2 vAt; float gHL = 0.5;
-    varying vec3 vHP; varying vec3 vHN; varying float vHR; varying vec3 vPat; varying float vNeo; uniform float uNuit, uDore; float gA = 1.0;
+    uniform sampler2D uLogo, uAtA, uAtB; varying vec3 vSc; varying vec4 vA; varying vec2 vB; varying vec2 vAt; float gHL = 0.5, hSkF = 0.0;
+    varying vec3 vHP; varying vec3 vHN; varying float vHR; varying vec3 vPat; varying float vNeo; varying vec4 vFx; uniform float uNuit, uDore; float gA = 1.0; uniform float uTime;
     float hH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     vec3 hHue(float h) { h = fract(h * 0.19 - 0.04); return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }  // teintes chaudes seulement (rouge → ocre → jaune) : jamais de violet/magenta/bleu
     float hN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -459,8 +547,34 @@
     float hPli() { float a = atan(vHP.z, vHP.x); return hN(vec2(a * 5.0 + vHP.y * 4.0, vHP.y * 24.0)) * 0.7 + hN(vec2(a * 2.0, vHP.y * 9.0)) * 0.5 + hN(vec2(a * 14.0, vHP.y * 60.0)) * 0.12; }
     vec3 hBosse(vec3 n, vec3 sp, float h) { vec3 dx = dFdx(sp), dy = dFdy(sp), r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1);
       vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(det) * n - g); }
+    uniform sampler2D uTete, uTeteN; float gEy = 0.0;
+    vec3 hTete(vec3 c) {                                                                 // tête scannée : photo × teinte du passant, yeux peints animés (regard, clignement)
+      float r = floor(vHR + 0.5), bl = clamp((vHR - r) / 0.4, 0.0, 1.0); vec3 e = vPat; vec2 uv = vAt; vec3 rf = max(vSc, vec3(0.05)); c /= rf;  // c = teinte du passant (relative), rf = peau du scan
+      float w = 1.0 - e.x * e.x, en = e.y / max(w, 0.05), m = smoothstep(0.0, 0.18, w - abs(e.y)) * (1.0 - smoothstep(1.8, 2.6, abs(e.z)));
+      vec2 ex = dFdx(e.xy), ey = dFdy(e.xy); float dt = ex.x * ey.y - ex.y * ey.x;
+      mat2 J = abs(dt) > 1e-9 ? mat2(dFdx(uv), dFdy(uv)) * mat2(ey.y, -ex.y, -ey.x, ex.x) / dt : mat2(0.0);  // repère de l'œil → uv (dérivées écran)
+      float cov = 0.0;
+      if (m > 0.0) { vec2 g = J * vec2(-sign(e.z) * vFx.z * 0.32, vFx.w * 0.55); uv -= g * (min(1.0, 0.004 / max(length(g), 1e-6)) * m);   // l'iris suit le regard
+        cov = m * smoothstep(-0.08, 0.08, en - (1.0 - 2.2 * vFx.y)); }                     // paupière qui descend
+      vec3 t = texture2D(uTete, uv).rgb;
+      if (m > 0.0) { float l = hLu(t), sat = max(t.r, max(t.g, t.b)) - min(t.r, min(t.g, t.b));
+        t = mix(t, t * vec3(0.84, 0.8, 0.78), m * smoothstep(0.4, 0.6, l) * (1.0 - smoothstep(0.08, 0.2, sat)));    // sclère jamais blanche
+        t *= 1.0 - m * (0.3 * smoothstep(0.1, 1.0, en) + 0.25 * e.x * e.x);                                         // ombre de la paupière et des coins
+        vec2 lu = J * vec2(0.0, w + 0.7 - e.y); vec3 lid = texture2D(uTete, vAt + lu * min(1.0, 0.01 / max(length(lu), 1e-6))).rgb * 0.88;
+        t = mix(t, lid * (1.0 - 0.45 * smoothstep(0.25, 0.0, abs(en - (1.0 - 2.2 * vFx.y)))), cov);                  // peau de la paupière, ligne de cils
+        gEy = m * (1.0 - cov); }
+      vec3 tb = texture2D(uTete, vAt, 3.0).rgb; t = mix(t, rf * (0.94 + 0.06 * clamp(hLu(t) / max(hLu(tb), 0.05), 0.85, 1.15)), smoothstep(0.0, 0.35, bl));  // près de la coupe : peau unie au ton du corps (le scan y est taché)
+      return t * c;
+    }
+    vec3 hTN(vec3 n, vec3 p) {                                                                   // relief photo (pores, rides) : repère tangent par dérivées
+      vec3 mp = texture2D(uTeteN, vAt).xyz * 2.0 - 1.0; mp.y = -mp.y; mp.xy *= 1.0 - smoothstep(0.0, 0.6, clamp((vHR - floor(vHR + 0.5)) / 0.4, 0.0, 1.0)); mp.z = sqrt(max(1.0 - dot(mp.xy, mp.xy), 0.0));  // cou : pas de relief (bords du scan)
+      vec3 q0 = dFdx(p), q1 = dFdy(p); vec2 s0 = dFdx(vAt), s1 = dFdy(vAt);
+      vec3 a = cross(q1, n), b = cross(n, q0), T = a * s0.x + b * s1.x, B = a * s0.y + b * s1.y; float dm = max(dot(T, T), dot(B, B));
+      return dm > 0.0 ? normalize(T * (mp.x * inversesqrt(dm)) + B * (mp.y * inversesqrt(dm)) + n * mp.z) : n;
+    }
     vec3 hTissu(vec3 c) {
       float r = floor(vHR + 0.5);
+      if (r > 49.5) return hTete(c);
       if (r > 9.5) return hShoe(c);
       if (r > 3.5 && r < 4.5) {                                                          // cheveux, sourcils, cils : cartes de l'atlas B (un élément par canal)
         float ch = floor(vAt.x * 0.5); vec4 t = texture2D(uAtB, vec2(vAt.x - 2.0 * ch, vAt.y)); float e = ch < 0.5 ? t.r : ch < 1.5 ? t.g : t.b;
@@ -469,17 +583,30 @@
         #else
         if (e < 0.25) discard;
         #endif
-        gHL = clamp((e - 0.5) * 2.0, 0.0, 1.0); gHL = smoothstep(0.35, 1.0, gHL); float hm = hMeche(); return c * (0.18 + 1.45 * gHL) * (0.62 + 0.7 * hm) * (0.8 + 0.25 * smoothstep(0.0, 0.05, vHN.y)); }  // creux sombres entre mèches, dessus plus clair (volume)
-      if (r > 4.5 && r < 5.5) { vec3 t = texture2D(uAtA, vAt).rgb; float l = hLu(t);       // yeux : sclère blanc cassé, iris brun-noisette, aucune teinte rouge
-        float rs = smoothstep(0.0, 0.08, t.r - t.g * 1.04);
-        t = mix(t, vec3(0.86, 0.84, 0.8) * (0.8 + 0.25 * l), max(smoothstep(0.24, 0.42, l), rs * smoothstep(0.16, 0.3, l)));
-        t = mix(t, vec3(0.3, 0.19, 0.1) * (0.6 + 2.0 * l), rs * (1.0 - smoothstep(0.16, 0.3, l)));
-        t.r = min(t.r, t.g * 1.06 + 0.02);
-        return t * (1.05 + 0.2 * smoothstep(0.45, 0.8, l)); }
+        gHL = clamp((e - 0.5) * 2.0, 0.0, 1.0); gHL = smoothstep(0.35, 1.0, gHL); float hm = hMeche(); float hk = smoothstep(0.18, 0.5, hLu(c)); return c * mix(0.18 + 1.45 * gHL, 0.45 + 0.7 * gHL, hk) * (0.62 + 0.7 * hm) * (0.8 + 0.25 * smoothstep(0.0, 0.05, vHN.y)); }  // creux sombres entre mèches, dessus plus clair (volume)
+      if (r > 4.5 && r < 5.5) {                                                          // globes oculaires (regard et paupières : morphoses du visage)
+        if (fract(vAt.x * 4.0) > 0.86 && vAt.y * 8.0 - 7.0 > 0.86) discard;                // cornée MakeHuman (pastille d'atlas) : retirée, l'iris apparaît
+        vec3 t = texture2D(uAtA, vAt).rgb; float l = hLu(t);                               // texture d'œil fidèle : iris net et pupille noire, sclère grisée-rosée
+        float sc = smoothstep(0.3, 0.5, l), rs = smoothstep(0.0, 0.08, t.r - t.g * 1.04) * (1.0 - sc);
+        t = mix(t, vec3(0.42, 0.26, 0.15) * (0.35 + 1.6 * l), rs * 0.85);                  // iris rouge de l'atlas ramené au brun foncé
+        t = mix(t, pow(t, vec3(1.35)) * 1.15, (1.0 - sc) * 0.6);                           // iris plus contrasté, pupille plus noire
+        t = mix(t, t * vec3(0.8, 0.75, 0.73) + vec3(0.015, 0.0, 0.0), sc);                // sclère jamais blanche
+        t *= (1.0 - 0.72 * vFx.x) * (1.0 - 0.45 * smoothstep(0.05, 0.5, vHN.y));          // ombre des paupières et des coins
+        return t; }
       if (r > 2.5 && r < 3.5) {                                                          // peau : atlas MakeHuman (pores, rides, lèvres) × teinte
         vec3 t = texture2D(uAtA, vAt).rgb; t = mix(t, vec3(0.5), smoothstep(0.62, 0.8, hLu(t))) * 2.0; vec2 q = vec2(atan(vHP.z, vHP.x), vHP.y);  // fond blanc de l'atlas (couture manche) ramené au ton moyen : plus de carrés clairs
         float tl = hLu(t); t *= clamp(tl, 0.8, 1.1) / max(tl, 0.01);                     // relief de peau borné : plus de plaques claires sur les bras
-        return c * mix(vec3(hLu(t)), t, 0.5) * mix(vec3(1.0), vec3(1.03, 0.98, 0.98), 0.6 * hN(q * 9.0)) * (0.97 + 0.06 * hN(q * 2.5)); }
+        c *= mix(vec3(1.0), vec3(1.1, 0.86, 0.84), 0.5 * clamp((vHR - floor(vHR + 0.5)) / 0.24, 0.0, 1.0));  // rougeur des joues
+        float rr = fract(vNeo * 13.7), cl = clamp((vHR - floor(vHR + 0.5)) / 0.24, 0.0, 1.0);
+        c *= mix(vec3(1.0), vec3(1.1, 0.87, 0.86), rr * 0.55 * (cl + 0.7 * vFx.w));                                  // rougeurs (joues, nez) selon la personne
+        c *= mix(vec3(1.0), vec3(0.9, 0.85, 0.88), vFx.z * (0.2 + 0.5 * fract(vNeo * 5.3)));                       // cernes
+        c *= pow(vec3(1.0 - 0.5 * vFx.x), vec3(1.0, 1.18, 1.35));                                                     // creux du visage : ombre chaude
+        vec3 o = c * mix(vec3(hLu(t)), t, 0.5) * mix(vec3(1.0), vec3(1.03, 0.98, 0.98), 0.6 * hN(q * 9.0)) * (0.97 + 0.06 * hN(q * 2.5));
+        if (vFx.y > 0.01) { float lv = smoothstep(0.0, 0.06, t.r - t.g * 1.1); vec2 bq = vec2(vHP.x * 0.7 + vHP.z, vHP.y) * 1400.0;  // barbe de trois jours (hors lèvres)
+          float dn = mix(0.78, 0.65 + 0.35 * smoothstep(0.3, 0.8, hN(bq) * 0.6 + hN(bq * 2.3) * 0.4), 1.0 - smoothstep(0.8, 2.5, 1.0 / gl_FragCoord.w));
+          o = mix(o, o * vec3(0.5, 0.5, 0.53), vFx.y * dn * (1.0 - lv) * (0.6 + 0.4 * fract(vNeo * 3.1))); }
+        float ol = hLu(o); o = mix(vec3(ol), o, 1.0 + 0.08 * (1.0 - smoothstep(0.06, 0.2, ol)));                    // peaux foncées : chaudes, jamais grises
+        return o; }
       if (r > 7.5 && r < 8.5) return c * hLu(texture2D(uAtA, vAt).rgb) * 2.0;          // second haut clair : relief seul
       if (r > 5.5 && r < 6.5) { vec3 n = abs(vHN); vec2 p = n.x > n.z ? vec2(vHP.z, vHP.y) : vec2(vHP.x, vHP.y); return c * (0.9 + 0.16 * hN(p * vec2(300.0, 120.0))); }  // laine (bonnet)
       if (r < 0.5 || r > 2.5) return c;
@@ -508,30 +635,41 @@
     }
   `;
   const HUM_N = `#include <beginnormal_vertex>
-    vHP = position; vHN = normal; vHR = aReg.x; vAt = aReg.yz; vNeo = fract(aAnim.x * 0.1379 + aC2.x * 3.17 + aC2.z * 1.9); vec3 hPk = floor(aC1 * 0.5); vPat = vec3(hPk.x, hPk.y / 16.0, 0.8 + hPk.z / 14.0);
+    vHP = position; vHN = normalize(normal); vHR = aReg.x; { float hC = floor((1.0 - length(normal)) / 0.0008 + 0.5); vFx = vec4(mod(hC, 16.0) / 15.0, mod(floor(hC / 16.0), 8.0) / 7.0 * step(7.5, aFace.x), mod(floor(hC / 128.0), 4.0) / 3.0, floor(hC / 512.0)); } vAt = aReg.yz; vNeo = fract(aAnim.x * 0.1379 + aC2.x * 3.17 + aC2.z * 1.9); vec3 hPk = floor(aC1 * 0.5); vPat = vec3(hPk.x, hPk.y / 16.0, 0.8 + hPk.z / 14.0);
+    if (aReg.x > 49.5) { vec4 hE = uTEye[int(aReg.x - 49.5)]; vFx = aFace;  /* tête scannée : clignement et regard ; vPat = repère de l'œil (x latéral en demi-largeurs, y en demi-hauteurs, z = côté × profondeur) */
+      vPat = vec3((abs(position.z) - hE.z) / hE.w, (position.y - hE.y) / (hE.w * 0.325), sign(position.z + 1e-6) * (1.0 + max(0.0, hE.x - 0.012 - position.x) / hE.w)); }
     mat4 hK = hSkin(); if (hOff()) { hK = mat4(1e-5); hK[3][3] = 1.0; } objectNormal = normalize(mat3(hK) * objectNormal);`;
   const HUM_P = `#include <begin_vertex>
-    if (abs(aReg.x - 3.0) < 0.5 && position.y > 0.55 && position.y < floor(aSh.w / 64.0) / 100.0 + 0.1) transformed -= normal * 0.0025;  // peau des bras rentrée sous les manches : ourlet net
+    if (abs(aReg.x - 3.0) < 0.5 && position.y > 0.55 && position.y < floor(aSh.w / 64.0) / 100.0 + 0.1) transformed -= normal * 0.006;  // peau des bras rentrée sous les manches : ourlet net
     transformed = (hK * vec4(transformed, 1.0)).xyz;`;
   const HUM_PD = `#include <begin_vertex>
     transformed = (hOff() || abs(aReg.x - 4.0) < 0.5) ? vec3(0.0) : (hSkin() * vec4(transformed, 1.0)).xyz;  // cartes de cheveux : pas d'ombre en aplat`;
+  // peau : éclairage enveloppant (diffusion sous la surface), lisière ombre/lumière teintée de rouge
+  const HUM_SSS = () => THREE.ShaderChunk.lights_phong_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Diffuse_Lambert( material.diffuseColor );',
+    `if (hSkF > 0.5) { float hD = dot(geometry.normal, directLight.direction), hW = saturate((hD + 0.33) / 1.33), hT = smoothstep(-0.3, 0.02, hD) * (1.0 - smoothstep(0.02, 0.4, hD));
+      vec3 hI = directLight.color * (vec3(hW) * 0.92 + vec3(0.1, 0.022, 0.0) * hT);
+      #ifndef PHYSICALLY_CORRECT_LIGHTS
+      hI *= PI;
+      #endif
+      reflectedLight.directDiffuse += hI * BRDF_Diffuse_Lambert( material.diffuseColor ); }
+    else reflectedLight.directDiffuse += irradiance * BRDF_Diffuse_Lambert( material.diffuseColor );`);
   function humMat(depth, tex) {
     const m = depth ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }) : new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 6, specular: 0x1a1612, side: THREE.DoubleSide });
     if (!depth) m.extensions = { derivatives: true };   // relief des plis (dFdx/dFdy)
     const T = tex || G.anim.tex;
-    const U = { uNuit: G.hLum.uNuit, uDore: G.hLum.uDore, uAnim: { value: T }, uAnimSz: { value: new THREE.Vector2(T.image.width, T.image.height) }, uLogo: { value: LY.Mode ? LY.Mode.logoTex() : null }, uAtA: { value: G.atlas && G.atlas.a }, uAtB: { value: G.atlas && G.atlas.b } };
+    const U = { uNuit: G.hLum.uNuit, uDore: G.hLum.uDore, uTime: G.wind.uTime, uAnim: { value: T }, uAnimSz: { value: new THREE.Vector2(T.image.width, T.image.height) }, uLogo: { value: LY.Mode ? LY.Mode.logoTex() : null }, uAtA: { value: G.atlas && G.atlas.a }, uAtB: { value: G.atlas && G.atlas.b }, uTete: G.teteU.a, uTeteN: G.teteU.n, uTRef: G.teteU.ref, uTEye: G.teteU.eye };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
-      let v = HUM_VS + sh.vertexShader;
-      v = depth ? v.replace('#include <begin_vertex>', HUM_PD) : v.replace('#include <beginnormal_vertex>', HUM_N).replace('#include <begin_vertex>', HUM_P).replace('#include <color_vertex>', '#include <color_vertex>\n  vSc = color; vA = vec4(hHex(aSh.z), floor(aSh.w / 64.0) / 100.0); vB = vec2(mod(floor(aSh.x / 8.0), 64.0), mod(aSh.w, 64.0));\n  if (aReg.x > 9.5) vColor.xyz = hHex(aSh.y); else vColor.xyz *= hTint();');
+      let v = HUM_VS + sh.vertexShader.replace('void main() {', 'void main() {\n  aReg = aRegV;');
+      v = depth ? v.replace('#include <begin_vertex>', HUM_PD) : v.replace('#include <beginnormal_vertex>', HUM_N).replace('#include <begin_vertex>', HUM_P).replace('#include <color_vertex>', '#include <color_vertex>\n  vSc = color; vA = vec4(hHex(aSh.z), floor(aSh.w / 64.0) / 100.0); vB = vec2(mod(floor(aSh.x / 8.0), 64.0), mod(aSh.w, 64.0));\n  if (aReg.x > 9.5 && aReg.x < 49.5) vColor.xyz = hHex(aSh.y); else vColor.xyz *= hTint();');
       sh.vertexShader = v;
-      if (!depth) sh.fragmentShader = HUM_FS + sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  { float hR0 = floor(vHR + 0.5); if (hR0 > 0.5 && hR0 < 2.5 || hR0 > 7.5 && hR0 < 8.5) normal = hBosse(normal, -vViewPosition, hPli() * 0.006); }')
-        .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = hTissu(diffuseColor.rgb); diffuseColor.a = gA;')
-        .replace('#include <lights_phong_fragment>', '#include <lights_phong_fragment>\n  float hRg = floor(vHR + 0.5);\n  if (hRg > 2.5 && hRg < 3.5) { material.specularColor = vec3(0.16, 0.14, 0.12); material.specularShininess = 34.0; }\n  else if (hRg > 3.5 && hRg < 4.5) { material.specularColor = (diffuseColor.rgb * 0.7 + 0.03) * (0.25 + 0.45 * gHL); material.specularShininess = 26.0; }\n  else if (hRg > 4.5 && hRg < 5.5) { material.specularColor = vec3(0.9); material.specularShininess = 120.0; }\n  else if (hRg > 5.5 && hRg < 6.5) { material.specularColor = vec3(0.02); }\n  else if (hRg > 9.5) { float hT = floor((hRg - 10.0) / 4.0), hP = hRg - 10.0 - hT * 4.0;\n    if (hP > 0.5 && hP < 1.5) { material.specularColor = vec3(0.1); material.specularShininess = 20.0; }\n    else if (hT > 3.5 && hT < 4.5) { material.specularColor = vec3(0.9); material.specularShininess = 140.0; }\n    else if (hT > 4.5 || (hT > 1.5 && hT < 2.5)) { material.specularColor = vec3(0.03); material.specularShininess = 8.0; }\n    else { material.specularColor = vec3(0.25); material.specularShininess = 40.0; } }')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  if (hRg > 2.5 && hRg < 3.5) { float hV = 1.0 - max(dot(normal, normalize(vViewPosition)), 0.0);\n    reflectedLight.directDiffuse += reflectedLight.directDiffuse * vec3(0.14, 0.05, 0.02) + diffuseColor.rgb * vec3(0.8, 0.45, 0.3) * pow(hV, 3.0) * 0.26;\n    reflectedLight.indirectDiffuse *= vec3(1.02, 0.99, 0.98); }\n  { float hF = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.5), hSk = (hRg > 2.5 && hRg < 3.5) ? 1.0 : 0.45;\n    vec3 hNeo = mix(vec3(1.0, 0.5, 0.18), vec3(1.0, 0.7, 0.42), vNeo);\n    vec3 hL = hNeo * uNuit * 0.3 + vec3(1.0, 0.62, 0.3) * uDore * 0.75;\n    reflectedLight.directDiffuse += diffuseColor.rgb * hL * hF * hSk; reflectedLight.directSpecular += hL * hF * hF * 0.12 * hSk; }');
+      if (!depth) sh.fragmentShader = HUM_FS + sh.fragmentShader.replace('#include <lights_phong_pars_fragment>', HUM_SSS()).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  { float hR0 = floor(vHR + 0.5); if (hR0 > 0.5 && hR0 < 2.5 || hR0 > 7.5 && hR0 < 8.5) normal = hBosse(normal, -vViewPosition, hPli() * 0.006);\n    else if (hR0 > 49.5) normal = hTN(normal, -vViewPosition);\n    else if (hR0 > 2.5 && hR0 < 3.5 && length(vViewPosition) < 3.0) { vec2 hq = vec2(vHP.z + vHP.x * 0.7, vHP.y);  // pores et rides légères, près de la caméra seulement\n      normal = hBosse(normal, -vViewPosition, (hN(hq * 380.0) * 0.00013 + hN(hq * 900.0) * 0.00005 + hN(hq * vec2(60.0, 340.0)) * 0.00006) * (1.0 - smoothstep(1.5, 3.0, length(vViewPosition)))); } }')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = hTissu(diffuseColor.rgb); diffuseColor.a = gA; { float hR1 = floor(vHR + 0.5); hSkF = hR1 > 2.5 && hR1 < 3.5 || hR1 > 49.5 ? 1.0 : 0.0; }')
+        .replace('#include <lights_phong_fragment>', '#include <lights_phong_fragment>\n  float hRg = floor(vHR + 0.5);\n  if (hRg > 49.5) { float hRo = mix(texture2D(uTeteN, vAt).b, 0.75, smoothstep(0.0, 0.6, (vHR - hRg) / 0.4)), hGl = 1.0 - hRo; material.specularColor = mix(vec3(0.05, 0.047, 0.045) + vec3(0.2) * hGl * hGl, vec3(0.7), gEy); material.specularShininess = mix(8.0 + 70.0 * hGl * hGl, 900.0, gEy); }  // rugosité du scan ; cornée humide\n  else if (hRg > 2.5 && hRg < 3.5) { float hFz = (vHR - hRg) / 0.24; float hTz = max(max(-hFz, 0.0), vFx.w), hDk = 1.0 - smoothstep(0.08, 0.3, hLu(diffuseColor.rgb)); material.specularColor = vec3(0.1, 0.095, 0.09) * (1.0 + 1.1 * hTz + 0.9 * hDk) * (1.0 - 0.7 * vFx.x); material.specularShininess = 12.0 + 22.0 * hTz; }  // front plus brillant\n  else if (hRg > 3.5 && hRg < 4.5) { material.specularColor = (diffuseColor.rgb * 0.5 + 0.07) * (0.3 + 0.6 * gHL); material.specularShininess = 38.0; }\n  else if (hRg > 4.5 && hRg < 5.5) { material.specularColor = vec3(0.35) * (1.0 - vFx.x); material.specularShininess = 400.0; }\n  else if (hRg > 5.5 && hRg < 6.5) { material.specularColor = vec3(0.02); }\n  else if (hRg > 9.5) { float hT = floor((hRg - 10.0) / 4.0), hP = hRg - 10.0 - hT * 4.0;\n    if (hP > 0.5 && hP < 1.5) { material.specularColor = vec3(0.1); material.specularShininess = 20.0; }\n    else if (hT > 3.5 && hT < 4.5) { material.specularColor = vec3(0.9); material.specularShininess = 140.0; }\n    else if (hT > 4.5 || (hT > 1.5 && hT < 2.5)) { material.specularColor = vec3(0.03); material.specularShininess = 8.0; }\n    else { material.specularColor = vec3(0.25); material.specularShininess = 40.0; } }')
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  float hNk = 0.0; if (hRg > 49.5) { float hBn = smoothstep(0.0, 0.5, (vHR - hRg) / 0.4); hNk = hBn; reflectedLight.directSpecular *= 1.0 - hBn; reflectedLight.indirectDiffuse *= 1.0 + 0.5 * hBn; }  // cou sous le menton : ombre douce (le scan y laisse passer la lumière)\n  if (hRg > 2.5 && hRg < 3.5 || hRg > 49.5) { float hV = 1.0 - max(dot(normal, normalize(vViewPosition)), 0.0);\n    reflectedLight.directDiffuse += reflectedLight.directDiffuse * vec3(0.05, 0.015, 0.0) + diffuseColor.rgb * vec3(0.8, 0.45, 0.3) * pow(hV, 3.0) * 0.26;\n    reflectedLight.indirectDiffuse *= vec3(1.02, 0.99, 0.98); reflectedLight.directDiffuse *= 1.0 - hNk; }\n  if (hRg > 3.5 && hRg < 4.5) { vec3 hVh = normalize(vViewPosition), hTg = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float hm2 = hMeche();\n    vec3 hH = normalize(normalize(vec3(-0.3, 0.75, 0.55)) + hVh); float hS1 = dot(normalize(hTg + normal * (0.12 + 0.3 * (hm2 - 0.5))), hH), hS2 = dot(normalize(hTg - normal * 0.15), hH);\n    float hK = pow(sqrt(max(1.0 - hS1 * hS1, 0.0)), 90.0) * 0.22 + pow(sqrt(max(1.0 - hS2 * hS2, 0.0)), 24.0) * 0.12;  // reflets anisotropes le long des mèches\n    reflectedLight.directSpecular += mix(vec3(1.0, 0.95, 0.85), diffuseColor.rgb * 1.6 + 0.04, 0.4) * hK * smoothstep(0.25, 0.75, hm2) * (1.0 - 0.75 * uNuit) * max(dot(normal, hVh), 0.0); }\n  if (hRg > 4.5 && hRg < 5.5) { vec3 hVv = normalize(vViewPosition); float hC = pow(max(dot(reflect(-hVv, normal), normalize(vec3(-0.35, 0.55, 0.75))), 0.0), 700.0);\n    reflectedLight.directSpecular += vec3(1.0, 0.95, 0.88) * (hC * 0.9 * (1.0 - vFx.x) + pow(1.0 - max(dot(normal, hVv), 0.0), 4.0) * 0.06 * (0.5 + uNuit)); }\n  { float hF = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.5), hSk = (hRg > 2.5 && hRg < 3.5) ? 1.0 : 0.45;\n    vec3 hNeo = mix(vec3(1.0, 0.5, 0.18), vec3(1.0, 0.7, 0.42), vNeo);\n    vec3 hL = hNeo * uNuit * 0.3 + vec3(1.0, 0.62, 0.3) * uDore * 0.75;\n    reflectedLight.directDiffuse += diffuseColor.rgb * hL * hF * hSk * (1.0 - hNk); reflectedLight.directSpecular += hL * hF * hF * 0.12 * hSk * (1.0 - hNk); }');
     };
     const a2c = !depth && !!(LY.gfx && LY.gfx.msaa); if (a2c) { m.alphaToCoverage = true; m.defines = { HUM_A2C: '' }; }
-    m.customProgramCacheKey = () => 'lyhum10' + (depth ? 'd' : a2c ? 'a' : 'c');
+    m.customProgramCacheKey = () => 'lyhum18' + (depth ? 'd' : a2c ? 'a' : 'c');
     return m;
   }
   // peaux réelles (très claire → très foncée) et cheveux (noir, bruns, châtain, blond, roux) ; gris avec l'âge
@@ -544,6 +682,25 @@
       PCM[v] = i >= 0 && hv ? Math.round((hv[i][1] - 0.13) * 100) : 125; }
     return PCM[v];
   }
+  /* Visage vivant : humeur propre à chacun, clignements toutes les 2 à 6 s, regard vers la caméra (le joueur) à moins de 4 m, micro-saccades sinon.
+     (dx, dy, dz) : des yeux vers la cible dans le repère du visage (x avant, y haut, z droite). Sortie : aFace = (humeur + intensité, paupières, regard g/d, regard h/b). */
+  const cl1 = (x) => Math.max(-1, Math.min(1, x));
+  /* humeur au repos : visages surtout neutres et détendus, quelques sourires lèvres closes, rares vrais sourires (dents) ; mood + intensité */
+  function humeur(seed) { const r = (seed >>> 4) % 100, f = ((seed >>> 11) % 100) / 100;
+    return r < 52 ? 1 + 0.04 + 0.1 * f : r < 78 ? 1 + 0.24 + 0.22 * f : r < 86 ? 2 + 0.12 + 0.18 * f : r < 91 ? 3 + 0.12 + 0.16 * f : r < 97 ? 0.55 + 0.3 * f : 4 + 0.2 + 0.15 * f; }
+  function visage(st, seed, now, dx, dy, dz, a, j) {
+    if (st.fm == null) { st.fm = humeur(seed); st.bk = now + 0.4 + ((seed >>> 3) % 100) / 30; st.gx = st.gy = st.tx = st.ty = 0; st.sc = now; st.ft = now; }
+    const dt = Math.min(0.1, Math.max(0, now - st.ft)); st.ft = now;
+    let b = 0; const e = now - st.bk;
+    if (e >= 0.17) st.bk = now + 2 + 4 * Math.random(); else if (e >= 0) b = e < 0.07 ? e / 0.07 : 1 - (e - 0.07) / 0.1;
+    const d = Math.hypot(dx, dy, dz);
+    if (d < 4 && dx > 0.3 * d) { st.tx = cl1(Math.atan2(-dz, dx) / 0.44); st.ty = cl1(Math.atan2(dy, Math.hypot(dx, dz)) / 0.26); st.sc = now + 0.4; }
+    else if (now >= st.sc) { st.tx = (Math.random() - 0.5) * 0.6; st.ty = (Math.random() - 0.5) * 0.35; st.sc = now + 0.3 + 1.2 * Math.random(); }
+    const k = Math.min(1, dt * 22); st.gx += (st.tx - st.gx) * k; st.gy += (st.ty - st.gy) * k;
+    a.setXYZW(j, st.fm + (st.tr ? 8 : 0), b, st.gx, st.gy);
+  }
+  G.visage = visage;
+  const camL = new THREE.Vector3();
   function fouleHumaine(max, o) {
     const grp = new THREE.Group(); grp.name = 'glb:humains';
     const M = G.anim.meta, NW = M.walk, NI = M.idle;
@@ -551,7 +708,7 @@
     // niveaux de détail : L0 (proche, si chargé), L1 (moyen), L2 (loin) — un InstancedMesh par variante et par niveau
     const mk = (geo0) => {
       const geo = geo0.clone(), at = {};
-      for (const [k, d] of [['aC1', 3], ['aC2', 4], ['aC3', 4], ['aC4', 4], ['aAnim', 4]]) {
+      for (const [k, d] of [['aC1', 3], ['aC2', 4], ['aC3', 4], ['aC4', 4], ['aAnim', 4], ['aFace', 4]]) {
         const a = at[k] = new THREE.InstancedBufferAttribute(new Float32Array(max * d), d); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); }
       const im = new THREE.InstancedMesh(geo, matC, max); im.count = 0; im.frustumCulled = false;
       im.castShadow = !!o.shadow; im.receiveShadow = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -562,9 +719,9 @@
     const V = G.humains.map((g1, i) => (G.humainsLod[i] || [null, g1, null]).map((g) => g ? mk(g) : null));
     const VL = [].concat(...V).filter(Boolean), wp = new THREE.Vector3(), cw = new THREE.Vector3(), cf = new THREE.Vector3();
     const c1 = new THREE.Color(), ETAT = new Map();
-    function niveau(c, x, y, z) { // distance à la caméra → niveau de détail disponible le plus proche
+    function niveau(c, x, y, z) { // distance à la caméra → niveau de détail disponible le plus proche  (distance mesurée au visage : pieds + 1,5 m)
       const L = V[c]; if (!LY.camera) return L[1];
-      wp.set(x, y, z).applyMatrix4(grp.matrixWorld); const d = wp.distanceTo(LY.camera.getWorldPosition(cw));
+      wp.set(x, y + 1.5, z).applyMatrix4(grp.matrixWorld); const d = wp.distanceTo(LY.camera.getWorldPosition(cw));
       if (d > 6 && globalThis.__lod == null && wp.sub(cw).dot(LY.camera.getWorldDirection(cf)) < 0.2 * d) return null; // derrière la caméra : non dessiné
       if (globalThis.__lod == null && LY.gfx && LY.gfx.distP && d > LY.gfx.distP(LY.gfx.vivDist, 150)) return null; // au-delà de la distance des personnages
       const hl = G.hl(), want = globalThis.__lod != null ? globalThis.__lod : d < hl[0] ? G.l0(d) : d < hl[1] ? 1 : 2; return L[want] || L[1];
@@ -572,7 +729,7 @@
     function col(a, j, hex) { c1.set(hex); a.setXYZ(j, c1.r, c1.g, c1.b); }
     return {
       group: grp,
-      begin() { for (const v of VL) v.n = 0; if (ETAT.size > 4 * max) { const t = performance.now() / 1000 - 2; for (const [k, e] of ETAT) if (e.t < t) ETAT.delete(k); } },
+      begin() { for (const v of VL) v.n = 0; if (LY.camera) { grp.updateMatrixWorld(); grp.worldToLocal(LY.camera.getWorldPosition(camL)); } if (ETAT.size > 4 * max) { const t = performance.now() / 1000 - 2; for (const [k, e] of ETAT) if (e.t < t) ETAT.delete(k); } },
       // ph : phase de marche de l'appelant (4,3 rad par mètre parcouru) ; ph absent/null = à l'arrêt (sw, aL, aR ne servent plus)
       add(v, x, y, z, rot, k, shirt, pants, sw, aL, aR, ph) {
         let sd = ((v | 0) * 2654435761 ^ Math.round(k * 977) * 40503 ^ (shirt | 0) * 31 ^ (pants | 0) * 7) >>> 0; const id0 = sd;
@@ -580,8 +737,8 @@
         const H = 1 + (rnd() + rnd() + rnd() - 1.5) * 0.05, W = 1 + (rnd() + rnd() - 1) * 0.08;  // petite variation propre à chacun autour de la morphologie
         const c = ((v | 0) % HUM + HUM) % HUM, D = niveau(c, x, y, z), mv = M.variants[c];
         if (!D) return;
-        const peau = PEAUX[Math.max(0, Math.min(PEAUX.length - 1, Math.round(PEAU_C[c] + (rnd() - 0.5) * 3.2)))];  // teinte cohérente avec la morphologie de la variante
-        let hc = CHEV[Math.floor(rnd() * (rnd() < 0.8 ? 3 : CHEV.length))]; if (rnd() < AGE[c]) hc = AGE[c] > 0.5 ? (rnd() < 0.5 ? 0xb9b4ae : 0x8c8781) : 0x5c5650;
+        const peau = G.tetes && G.tetes[c] ? peauTete(c, rnd()) : PEAUX[Math.max(0, Math.min(PEAUX.length - 1, Math.round(PEAU_C[c] + (rnd() - 0.5) * 3.2)))];  // teinte cohérente avec la morphologie (ou la tête scannée) de la variante
+        let hc = CHEV[Math.floor(rnd() * (rnd() < 0.8 ? 3 : CHEV.length))]; if (rnd() < AGE[c]) hc = AGE[c] > 0.5 ? (rnd() < 0.5 ? 0x9d958b : 0x7a736b) : 0x5c5650;
         const s = 0.97 + (k - 1) * 0.5, j = D.n++, A = D.at, t0 = rnd();
         const pr = rnd(), pt = pr < 0.4 ? 0 : pr < 0.55 ? 1 : pr < 0.72 ? 2 : pr < 0.86 ? 3 : 4;
         const now = performance.now() / 1000, mar = ph !== undefined && ph !== null;
@@ -631,6 +788,9 @@
           else pose = [idl[0], wk[0], st.w * st.w * (3 - 2 * st.w)];
         }
         A.aAnim.setXYZ(j, pose[0], pose[1], pose[2]);
+        { const ex = camL.x - x, ey = camL.y - y - 1.6 * s * H, ez = camL.z - z, cr = Math.cos(rot), sr2 = Math.sin(rot);
+          if (st.tr == null) st.tr = SEXE.h.includes(c) && ((id0 >>> 7) % 100) < 55;  // barbe de trois jours chez certains hommes
+          visage(st, id0, now, ex * cr - ez * sr2, ey, ex * sr2 + ez * cr, A.aFace, j); }
         qq.setFromAxisAngle(up, rot);
         if (sty) LY.Mode.pack(sty, poitrine(c), sh4); else sh4.fill(0); A.aC2.setW(j, sh4[0]); A.aC3.setW(j, sh4[1]); A.aC4.setW(j, sh4[2]); A.aAnim.setW(j, sh4[3]);
         m4.compose(vv.set(x, y + (sty && sty.type === 4 ? LY.Mode.LEVE * s * H : 0), z), qq, ss.set(s * W, s * H, s * W)); D.im.setMatrixAt(j, m4);
@@ -671,14 +831,15 @@
     tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
     for (let b = 0; b < NB; b++) { data[b * 12] = 1; data[b * 12 + 5] = 1; data[b * 12 + 10] = 1; } // repos
     tex.needsUpdate = true;
-    const at = {}; for (const k of ['aC1', 'aC2', 'aC3', 'aC4', 'aAnim']) { const n = k === 'aC1' ? 3 : 4; at[k] = new THREE.InstancedBufferAttribute(new Float32Array(n), n); }
+    const at = {}; for (const k of ['aC1', 'aC2', 'aC3', 'aC4', 'aAnim', 'aFace']) { const n = k === 'aC1' ? 3 : 4; at[k] = new THREE.InstancedBufferAttribute(new Float32Array(n), n); }
     // niveaux de détail (L0 proche, L1, L2) partageant les mêmes attributs d'instance ; choisis à chaque pose selon la distance caméra
     const GEO = (G.humainsLod[v] || [null, G.humains[v], null]).map((g0) => { if (!g0) return null; const g = new THREE.BufferGeometry();
       for (const k in g0.attributes) g.setAttribute(k, g0.attributes[k]); g.setIndex(g0.index); for (const k in at) g.setAttribute(k, at[k]); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5); return g; });
     const geo = GEO[0] || GEO[1], lw = new THREE.Vector3(), lc = new THREE.Vector3();
     function lodVivant() {
-      if (!LY.camera) return; im.getWorldPosition(lw); const d = lw.distanceTo(LY.camera.getWorldPosition(lc)), hl = G.hl();
-      const want = globalThis.__lod != null ? globalThis.__lod : d < hl[0] ? G.l0(d) : d < hl[1] ? 1 : 2; const g = GEO[want] || GEO[1] || GEO[0]; if (im.geometry !== g) im.geometry = g;
+      if (!LY.camera) return; im.getWorldPosition(lw); lw.y += 1.5; const d = lw.distanceTo(LY.camera.getWorldPosition(lc)), hl = G.hl();
+      let vu = true; for (let o = im; o && vu; o = o.parent) vu = o.visible;  // caché : ne prend pas la place du L0 sur téléphone
+      const want = globalThis.__lod != null ? globalThis.__lod : d < hl[0] ? (vu ? G.l0(d) : 1) : d < hl[1] ? 1 : 2; const g = GEO[want] || GEO[1] || GEO[0]; if (im.geometry !== g) im.geometry = g;
       im.count = globalThis.__lod != null || d < (LY.gfx && LY.gfx.distP ? LY.gfx.distP(LY.gfx.vivDist, 150) : Infinity) ? 1 : 0;
     }
     const im = new THREE.InstancedMesh(geo, humMat(false, tex), 1); im.frustumCulled = true; im.name = 'humain-vivant';
@@ -686,7 +847,7 @@
     m4.makeRotationY(-Math.PI / 2); im.setMatrixAt(0, m4);  // repère du maillage (x avant, z droite) → personnage (avant +z)
     const pt = o.motif != null ? o.motif : 0, mot = [Math.floor(rnd() * 16), Math.floor(rnd() * 8)];
     let hc = o.hair != null ? o.hair : CHEV[1];
-    const peau = o.skin != null ? o.skin : PEAUX[ip];
+    const peau = o.skin != null ? o.skin : G.tetes && G.tetes[v] ? peauTete(v, rnd()) : PEAUX[ip];
     const sty = LY.Mode ? LY.Mode.tirage(rnd, !!o.female) : null;
     function couleurs(top, pants, shoes) { // shoes : { type, col, acc } (facultatif)
       if (sty) { if (shoes) Object.assign(sty, shoes); if (!o.female && sty.type === 4) sty.type = 0;
@@ -735,7 +896,12 @@
         for (let r = 0; r < 3; r++) { data[o12 + r * 4] = e[r]; data[o12 + r * 4 + 1] = e[4 + r]; data[o12 + r * 4 + 2] = e[8 + r]; data[o12 + r * 4 + 3] = Hp[i].getComponent(r) - dv.getComponent(r); }
       }
       tex.needsUpdate = true;
+      if (LY.camera && im.count) { // regard : caméra ramenée dans le repère de la tête
+        im.updateMatrixWorld(); im.getMatrixAt(0, R0); R1.multiplyMatrices(im.matrixWorld, R0).invert(); LY.camera.getWorldPosition(dw).applyMatrix4(R1);
+        dv.set(0.08, 0.07, 0).applyMatrix4(R0.extractRotation(Gm[iHead])).add(Hp[iHead]); dw.sub(dv).applyMatrix4(R0.transpose());
+        visage(EV, vseed, performance.now() / 1000, dw.x, dw.y, dw.z, at.aFace, 0); at.aFace.needsUpdate = true; }
     }
+    const EV = {}, vseed = (o.seed * 4294967296 + 12345) >>> 0;
     G.stats.draws++;
     /** ancre(os, out) : matrice de peau courante de l'os (repère du maillage, repos → posé) ; repos(os) : tête de l'os au repos. */
     function ancre(nom, out) { const i = ix(nom); out.copy(Gm[i]); dv.copy(h[i]).applyMatrix4(Gm[i]); return out.setPosition(dv.subVectors(Hp[i], dv)); }

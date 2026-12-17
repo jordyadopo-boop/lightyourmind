@@ -59,7 +59,7 @@
   G.triBudget = G.touch ? 300000 : Infinity; G.budgetK = 1;
   G.budget = function (tris) {
     if (!(tris > 0) || G.triBudget === Infinity) return;
-    if (tris > G.triBudget * 0.92) G.budgetK = Math.max(0.15, G.budgetK * (tris > G.triBudget ? 0.85 : 0.97));
+    if (tris > G.triBudget * 0.88) G.budgetK = Math.max(0.15, G.budgetK * (tris > G.triBudget * 0.97 ? 0.85 : 0.97));
     else if (tris < G.triBudget * 0.75) G.budgetK = Math.min(1, G.budgetK * 1.02);
   };
   G.distP = (base, inf) => Math.max(22, (base === Infinity || base == null ? inf : base) * Math.sqrt(G.budgetK)) * (base === Infinity && G.budgetK === 1 ? Infinity : 1);  // personnages : réduits moins fort

@@ -107,7 +107,7 @@
       const B = new LY.Builder(), G = new LY.Builder(), T = new LY.Builder(), FX = [];   // T : arbres simples (repli si GLB absent) ; FX : optiques de feux (allumées par LY.RueDense)
       const cyl = (r0, r1, h, seg) => new THREE.CylinderGeometry(r0, r1, h, seg || SEG, 1);
       const feuil = (() => {   // feuillage : sphère fine bosselée à normales lissées (pas de facettes)
-        const g = new THREE.IcosahedronGeometry(1, [1, 2, 3, 3][lod]), p = g.attributes.position;
+        const g = new THREE.IcosahedronGeometry(1, [1, 2, 4, 5][lod]), p = g.attributes.position;
         for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.1 * Math.sin(x * 6.7 + y * 3.1) * Math.cos(z * 5.9 - x * 2.3) + 0.05 * Math.sin(y * 12 + z * 10); p.setXYZ(i, x * k, y * k, z * k); }
         const n = g.attributes.normal; for (let i = 0; i < n.count; i++) { const l = Math.hypot(p.getX(i), p.getY(i), p.getZ(i)); n.setXYZ(i, p.getX(i) / l, p.getY(i) / l, p.getZ(i) / l); }
         { const o = new Float32Array(p.count); for (let i = 0; i < p.count; i++) { const l = Math.hypot(p.getX(i), p.getY(i), p.getZ(i)), y = p.getY(i) / l; o[i] = (0.62 + (l - 0.86) * 1.9) * (0.82 + 0.25 * y) * (0.9 + 0.1 * Math.sin(p.getX(i) * 23 + p.getZ(i) * 17)); } g.setAttribute('ombre', new THREE.BufferAttribute(o, 1)); } g.userData.lisse = true; return g; })();

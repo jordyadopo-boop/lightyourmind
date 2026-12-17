@@ -11,11 +11,11 @@
 
   /* ---------- Ambiances réalistes : ciel bleu (seul élément bleu), brume neutre, chaleur réservée au soleil bas ---------- */
   const P_DAY = {
-    zen: v3(0.22, 0.42, 0.76), mid: v3(0.42, 0.61, 0.87), hor: v3(0.80, 0.84, 0.88), low: v3(0.62, 0.61, 0.59),
+    zen: v3(0.12, 0.33, 0.78), mid: v3(0.27, 0.51, 0.90), hor: v3(0.62, 0.75, 0.92), low: v3(0.60, 0.62, 0.64),
     glow: v3(1, 0.93, 0.8), disc: v3(1, 0.98, 0.93), cloud: v3(1, 0.99, 0.97),
-    deep: v3(0.26, 0.24, 0.22), skyA: v3(0.80, 0.85, 0.90), skyB: v3(0.42, 0.58, 0.80),
-    fog: new C3(0xcac9c5), sun: new C3(0xfff6ea), hs: new C3(0xe4e4e2), hg: new C3(0x564c42), am: new C3(0x4a4642),
-    sunI: 1.6, hI: 0.56, aI: 0.18, den: 0.0030
+    deep: v3(0.26, 0.24, 0.22), skyA: v3(0.74, 0.82, 0.92), skyB: v3(0.36, 0.55, 0.85),
+    fog: new C3(0xbac8d8), sun: new C3(0xfff6ea), hs: new C3(0xe4e4e2), hg: new C3(0x564c42), am: new C3(0x4a4642),
+    sunI: 1.6, hI: 0.56, aI: 0.18, den: 0.0017
   };
   const P_GOLD = {
     zen: v3(0.17, 0.25, 0.46), mid: v3(0.52, 0.52, 0.62), hor: v3(1.0, 0.76, 0.52), low: v3(0.72, 0.58, 0.47),
@@ -490,7 +490,7 @@
       if (h >= 6.5 && h <= 20.5) el = Math.sin(Math.PI * (h - 6.5) / 14);
       else el = -Math.sin(Math.PI * (((h - 20.5) + 24) % 24) / 10) * 0.6;
       const n = 1 - sstep(-0.12, 0.05, el); L.night = n;
-      const g = 1 - sstep(0.3, 0.65, el); L.gold = g * (1 - n);
+      const g = 1 - sstep(0.04, 0.26, el); L.gold = g * (1 - n);
       const elA = Math.asin(clamp(el, -1, 1) * 0.9) * 0.7, az = lerp(1.3, -0.52, clamp((h - 6.5) / 14, 0, 1));
       sunDir.set(Math.sin(az) * Math.cos(elA), Math.max(0.03, Math.sin(elA)), Math.cos(az) * Math.cos(elA)).normalize();
       LY.SUN_DIR.copy(sunDir).lerp(moonDir, n).normalize();
@@ -508,7 +508,7 @@
       const u = W.sky.material.uniforms;
       u.uZen.value.copy(OUT.zen); u.uMid.value.copy(OUT.mid); u.uHor.value.copy(OUT.hor); u.uLow.value.copy(OUT.low);
       u.uGlow.value.copy(OUT.glow); u.uDisc.value.copy(OUT.disc); u.uCloud.value.copy(OUT.cloud);
-      u.uCov.value = clamp(0.32 + L.rain * 0.9 + mt.storm * 1.1 + (mt.cloud || 0) * 0.35, 0, 1); u.uDark.value = clamp(mt.storm * 1.05 + L.rain * 0.55, 0, 1); u.uFlash.value = mt.flash; u.uNight.value = n; u.uOct.value = [3, 4, 5, 6][LY.gfx.lod] || 4; u.uStars.value = n * (1 - clamp(L.rain + mt.storm, 0, 1)); u.uSunK.value = 1 - n * 0.8;
+      u.uCov.value = clamp(0.24 + L.rain * 0.9 + mt.storm * 1.1 + (mt.cloud || 0) * 0.35, 0, 1); u.uDark.value = clamp(mt.storm * 1.05 + L.rain * 0.55, 0, 1); u.uFlash.value = mt.flash; u.uNight.value = n; u.uOct.value = [3, 4, 5, 6][LY.gfx.lod] || 4; u.uStars.value = n * (1 - clamp(L.rain + mt.storm, 0, 1)); u.uSunK.value = 1 - n * 0.8;
       const wu = W.water.material.uniforms;
       wu.uDeep.value.copy(OUT.deep); wu.uSkyA.value.copy(OUT.skyA); wu.uSkyB.value.copy(OUT.skyB);
       wu.uSunK.value = (1 - n * 0.75) * (1 - L.rain * 0.8); wu.uDen.value = OUT.den * LY.gfx.fog / 0.0068; wu.uNight.value = n;

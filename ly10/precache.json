@@ -1,5 +1,5 @@
 {
- "version": "lot3voitures",
+ "version": "lot1g-ciel",
  "files": [
   "./",
   "css/ly10.css",
@@ -140,6 +140,25 @@
   "models/city/humain_4.glb",
   "models/city/humain_5.glb",
   "models/city/humain_6.glb",
-  "models/city/humain_7.glb"
+  "models/city/humain_7.glb",
+  "models/city/humain_8.glb",
+  "models/city/humain_9.glb",
+  "models/city/humain_10.glb",
+  "models/city/humain_11.glb",
+  "models/city/tetes.json",
+  "models/city/tete_0.bin",
+  "models/city/tete_1.bin",
+  "models/city/tete_2.bin",
+  "models/city/tete_3.bin",
+  "models/city/tete_4.bin",
+  "models/city/tete_5.bin",
+  "models/city/tete_6.bin",
+  "models/city/tete_7.bin",
+  "models/city/tete_8.bin",
+  "models/city/tete_9.bin",
+  "models/city/tete_10.bin",
+  "models/city/tete_11.bin",
+  "models/city/tete_a_bas.jpg",
+  "models/city/tete_n_bas.jpg"
  ]
 }
