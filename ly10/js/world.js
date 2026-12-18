@@ -1053,6 +1053,9 @@
     const glowMesh = glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }));
     for (const g of [facadeMesh, plainMesh]) { for (const m of g.children) { m.castShadow = true; m.receiveShadow = true; } scene.add(g); }
     glowMesh.frustumCulled = false; scene.add(glowMesh);
+    // Modules de façade Sculta (lot 7) : formes simples de repli par module, cachées dès que le module GLB est posé
+    const facFb = {}, fbMat = new THREE.MeshPhongMaterial({ shininess: 0, specular: 0, vertexColors: true });
+    for (const n in LY.Bat.fb) { const g = facFb[n] = LY.Bat.fb[n].meshCells(fbMat, 32, 'ville'); for (const m of g.children) { m.castShadow = m.receiveShadow = true; } scene.add(g); }
     // Repli (formes simples) : visible seulement si les GLB ne se chargent pas.
     const fbPM = fbP.mesh(new THREE.MeshPhongMaterial({ shininess: 0, specular: 0, vertexColors: true })), fbGM = fbG.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }));
     fbPM.castShadow = true; fbPM.receiveShadow = true; fbPM.frustumCulled = false; fbGM.frustumCulled = false; scene.add(fbPM); scene.add(fbGM);
@@ -1072,6 +1075,7 @@
         const add = (g) => W.glbGroup.add(g);
         // Mobilier Sculta (assets/props) quand il est chargé, sinon anciens modèles : P(nom) → [modèle, options niveau lointain]
         const P = (n) => Gb.prop(n) ? [Gb.prop(n), { lo: Gb.prop(n + '_l'), cell: 20 }] : [n, {}];
+        for (const n in LY.Bat.inst) if (Gb.prop(n)) { add(Gb.place(Gb.prop(n), LY.Bat.inst[n], { lo: Gb.prop(n + '_l'), cell: 20, far: LY.gfx && LY.gfx.lod < 2 ? 60 : 0 })); if (facFb[n]) facFb[n].visible = false; }
         const [lpN, lpO] = P('lampadaire'), lpS = Gb.prop('lampadaire') ? 1.2 : 1;  // lanterne Sculta à 1,1 m du fût, 4,6–5 m de haut (comme les halos)
         add(Gb.place(lpN, lampPos.map(([x, z, rot]) => ({ x, y: 0.16, z, rot: rot - Math.PI / 2, s: lpS })), lpO));
         add(Gb.placeTrees(GL.trees.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: hash(o.x, o.z) * 6.28, s: o.h / 5.2 })), { wind: true }));

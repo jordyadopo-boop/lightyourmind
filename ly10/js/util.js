@@ -121,19 +121,35 @@
     ca.fillStyle = '#ffffff'; ca.fillRect(0, 0, N, N);
     cb.fillStyle = '#000000'; cb.fillRect(0, 0, N, N);
     const r = (() => { let s = 99; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+    // grain de pierre / enduit et joints d'assises (relief peint, teinté par la couleur de façade)
+    for (let k = 0; k < 9000; k++) { const v = 222 + Math.floor(r() * 34); ca.fillStyle = 'rgb(' + v + ',' + (v - 4) + ',' + (v - 10) + ')'; ca.fillRect(r() * N, r() * N, 1 + r() * 2, 1 + r() * 2); }
+    ca.fillStyle = 'rgba(120,96,80,0.16)';
+    for (let y = 0; y < N; y += 8) { ca.fillRect(0, y, N, 1); for (let x = ((y / 8) % 2) * 12; x < N; x += 24) ca.fillRect(x, y, 1, 8); }
     for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
       const x = i * cell, y = j * cell;
       // léger relief de bandeau d'étage
-      ca.fillStyle = '#e6ddd2'; ca.fillRect(x, y + cell - 5, cell, 5);
+      ca.fillStyle = '#e6ddd2'; ca.fillRect(x, y + cell - 5, cell, 5); ca.fillStyle = 'rgba(90,70,60,0.25)'; ca.fillRect(x, y + cell - 1, cell, 1);
       const wx = x + cell * 0.27, wy = y + cell * 0.2, ww = cell * 0.46, wh = cell * 0.56;
       ca.fillStyle = '#cbbfb2'; ca.fillRect(wx - 3, wy - 3, ww + 6, wh + 8); // encadrement
-      const lit = r() < 0.32;
-      const warm = ['#ffc27a', '#ffb060', '#ffd9a0', '#ff9f6a'][Math.floor(r() * 4)];
-      ca.fillStyle = lit ? warm : (r() < 0.5 ? '#3a2620' : '#4a3028');
-      ca.fillRect(wx, wy, ww, wh);
-      ca.fillStyle = 'rgba(255,220,170,0.18)'; ca.fillRect(wx, wy, ww * 0.35, wh); // reflet
-      ca.fillStyle = '#cbbfb2'; ca.fillRect(wx + ww / 2 - 1, wy, 2, wh); // meneau
-      if (lit) { cb.fillStyle = warm; cb.fillRect(wx, wy, ww, wh); cb.fillStyle = '#000'; cb.fillRect(wx + ww / 2 - 1, wy, 2, wh); }
+      ca.fillStyle = 'rgba(70,50,40,0.35)'; ca.fillRect(wx - 3, wy + wh + 4, ww + 6, 1); // ombre de l'appui
+      const lit = r() < 0.3, dim = 0.55 + r() * 0.45;
+      const warm = ['#ffc27a', '#ffb060', '#ffd9a0', '#ff9f6a', '#ffe0b0'][Math.floor(r() * 5)];
+      if (lit) { ca.fillStyle = warm; ca.fillRect(wx, wy, ww, wh); }
+      else { // vitre sombre : reflet de ciel en dégradé
+        const g = ca.createLinearGradient(wx, wy, wx + ww * 0.6, wy + wh);
+        g.addColorStop(0, '#8a7a72'); g.addColorStop(0.45, r() < 0.5 ? '#3a2620' : '#4a3028'); g.addColorStop(1, '#24150f');
+        ca.fillStyle = g; ca.fillRect(wx, wy, ww, wh);
+      }
+      const cur = r(); // rideaux à demi tirés (une fenêtre sur deux)
+      if (cur < 0.5) { ca.fillStyle = lit ? 'rgba(255,236,200,0.55)' : 'rgba(232,214,190,0.5)'; ca.fillRect(wx, wy, ww * 0.22, wh); ca.fillRect(wx + ww * 0.78, wy, ww * 0.22, wh); }
+      ca.fillStyle = 'rgba(255,240,220,0.22)'; ca.beginPath(); ca.moveTo(wx, wy); ca.lineTo(wx + ww * 0.4, wy); ca.lineTo(wx, wy + wh * 0.6); ca.fill(); // reflet oblique
+      ca.fillStyle = '#d8ccbe'; ca.fillRect(wx + ww / 2 - 1, wy, 2, wh); // meneau
+      for (let q = 1; q < 3; q++) ca.fillRect(wx, wy + wh * q / 3 - 0.5, ww, 1); // petits-bois
+      if (lit) {
+        const c = new THREE.Color(warm).multiplyScalar(dim); cb.fillStyle = '#' + c.getHexString(); cb.fillRect(wx, wy, ww, wh);
+        cb.fillStyle = '#000'; cb.fillRect(wx + ww / 2 - 1, wy, 2, wh); for (let q = 1; q < 3; q++) cb.fillRect(wx, wy + wh * q / 3 - 0.5, ww, 1);
+        if (cur < 0.5) { cb.fillStyle = 'rgba(0,0,0,0.35)'; cb.fillRect(wx, wy, ww * 0.22, wh); cb.fillRect(wx + ww * 0.78, wy, ww * 0.22, wh); }
+      }
     }
     const t1 = new THREE.CanvasTexture(a), t2 = new THREE.CanvasTexture(b);
     [t1, t2].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; });

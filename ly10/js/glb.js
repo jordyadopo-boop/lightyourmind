@@ -355,9 +355,17 @@
     return Promise.all(PROPS.map((n) => Promise.all([loadOne('p:' + n, G.propsDir + n + near + '.glb'), loadOne('p:' + n + '_l', G.propsDir + n + '_l.glb')])
       .catch((e) => { delete G.models['p:' + n]; console.warn('LY10 : mobilier ' + n + ' indisponible.', e && e.message); })));
   }
+  /* Modules de façade Sculta (lot 7, tools/sculta/batiments/) : téléphone bas/moyen → niveau léger « _l » seul, comme modèle proche. */
+  const FAC = ['fenetre', 'fenetre_nu', 'balcon', 'cheminee', 'corniche'];
+  const XL = ['balcon'];  // téléphone : niveau très lointain en plus du niveau léger
+  function loadFac() {
+    const tel = LY.gfx && LY.gfx.lod < 2;
+    return Promise.all(FAC.map((n) => (tel ? Promise.all([loadOne('p:' + n, G.propsDir + n + '_l.glb')].concat(XL.includes(n) ? [loadOne('p:' + n + '_l', G.propsDir + n + '_xl.glb')] : [])) : Promise.all([loadOne('p:' + n, G.propsDir + n + '.glb'), loadOne('p:' + n + '_l', G.propsDir + n + '_l.glb')]))
+      .catch((e) => { delete G.models['p:' + n]; console.warn('LY10 : module de façade ' + n + ' indisponible.', e && e.message); })));
+  }
   G.prop = (n) => G.models['p:' + n] ? 'p:' + n : null;
   G.humains = [];
-  G.promise = (!THREE.GLTFLoader ? Promise.reject(new Error('GLTFLoader indisponible')) : Promise.all(NAMES.map((n) => loadOne(n)).concat([loadProps()])))
+  G.promise = (!THREE.GLTFLoader ? Promise.reject(new Error('GLTFLoader indisponible')) : Promise.all(NAMES.map((n) => loadOne(n)).concat([loadProps(), loadFac()])))
     .then(() => { const tp = loadTetes(); return Promise.all([loadAnim(), loadAtlas(), tp].concat(Array.from({ length: HUM }, (_, i) => loadHum(i, tp)))).catch((e) => { G.humains = []; console.warn('LY10 : humains indisponibles, anciens passants.', e && e.message); }); })
     .then(() => { G.ready = true; })
     .catch((e) => { G.failed = true; console.warn('LY10 : modèles GLB indisponibles, formes simples conservées.', e && e.message); });
@@ -403,7 +411,7 @@
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity, km = 0;
       for (const it of cl) { x0 = Math.min(x0, it.x); x1 = Math.max(x1, it.x); z0 = Math.min(z0, it.z); z1 = Math.max(z1, it.z); y0 = Math.min(y0, it.y || 0); y1 = Math.max(y1, it.y || 0); km = Math.max(km, it.s || 1); }
       const ctr = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), rad = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + R * km;
-      const cg = new THREE.Group(); cg.userData.cell = { c: ctr, r: rad, car: !!o.lo }; if (!one) CELLS.push(cg);
+      const cg = new THREE.Group(); cg.userData.cell = { c: ctr, r: rad, car: !!o.lo, far: o.far || Infinity }; if (!one) CELLS.push(cg);
       const lv = !one && M.lo ? [cg, new THREE.Group()] : [cg]; if (lv[1]) { lv[1].visible = false; cg.add(lv[1]); cg.userData.cell.lo = lv[1]; }
       for (const L of lv) for (let pi = 0; pi < M.parts.length; pi++) {
         const p = M.parts[pi], src = L === cg ? p.geo : M.lo[pi];
@@ -474,7 +482,7 @@
     camera.getWorldPosition(cw0);
     const lite = LY.gfx && LY.gfx.touch && LY.gfx.lod < 2 ? 1 : 0;  // téléphone bas/moyen : arbres proches allégés (budget ≤ 300 000 triangles)
     if (lite !== G.lite) { G.lite = lite; for (const im of MIDS) im.geometry = im.userData.lv[lite]; for (const im of PSH) im.castShadow = !lite; }
-    for (const g of CELLS) { const c = g.userData.cell; g.updateWorldMatrix(true, false); cw1.copy(c.c).applyMatrix4(g.matrixWorld); const d = cw1.distanceTo(cw0) - c.r; g.visible = d < D;
+    for (const g of CELLS) { const c = g.userData.cell; g.updateWorldMatrix(true, false); cw1.copy(c.c).applyMatrix4(g.matrixWorld); const d = cw1.distanceTo(cw0) - c.r; g.visible = d < Math.min(D, c.far * kL);
       if (c.lo) { const near = d < (c.car ? Lc : Lo); c.lo.visible = !near; for (const im of c.hi) im.visible = near; } }
     if (LY.Vehicle && LY.Vehicle.ALL) for (const v of LY.Vehicle.ALL) v.m.root.visible = !!v.driver || D === Infinity || v.pos.distanceTo(cw0) < D + 8;
     if (LY.cellMeshes) for (const m of LY.cellMeshes) { const s = m.geometry.boundingSphere; m.visible = D === Infinity || s.center.distanceTo(cw0) - s.radius < D; if (m.userData.cs0 == null) m.userData.cs0 = m.castShadow; m.castShadow = m.userData.cs0 && !(lite && m.name === 'ville'); }  // téléphone bas/moyen : détails de toits/corniches sans ombre portée (budget)
