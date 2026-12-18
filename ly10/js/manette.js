@@ -66,14 +66,15 @@
       for (const g of list || []) if (g && g.connected !== false) return g;
       return null;
     }
-    addEventListener('gamepadconnected', (e) => { if (o.toast && e.gamepad) o.toast('Manette connectée : ' + shortName(e.gamepad.id) + (M.source === 'clavier' || M.source === 'phone' ? ' (active-la dans la pause)' : '.'), 3); });
-    addEventListener('gamepaddisconnected', () => { if (o.toast && M.pad.connected) o.toast('Manette déconnectée.', 2.5); });
+    // branchement à chaud : le toast part de la détection elle-même (événement ou sondage, la manette
+    // déjà branchée avant le chargement n'émet souvent l'événement qu'au premier appui)
+    const padToast = (on, id) => { if (o.toast) o.toast(on ? 'Manette connectée : ' + shortName(id) + (M.source === 'clavier' || M.source === 'phone' ? ' (active-la dans la pause)' : '.') : 'Manette déconnectée.', on ? 3 : 2.5); };
     function pollPad(dt) {
       const g = findPad();
       const was = M.pad.connected;
       M.pad.connected = !!g; M.pad.id = g ? g.id : ''; M.pad.index = g ? g.index : -1;
-      if (!g) { if (was) { release('pad'); startWas = false; ui(); } return; }
-      if (!was) ui();
+      if (!g) { if (was) { release('pad'); startWas = false; ui(); padToast(false); } return; }
+      if (!was) { ui(); padToast(true, g.id); }
       const b = g.buttons || [], a = g.axes || [];
       const lx = dz(a[0] || 0), ly = dz(a[1] || 0), rx = dz(a[2] || 0), ry = dz(a[3] || 0);
       // Start : pause / reprise (même hors source active, pour pouvoir rebasculer depuis la pause)
@@ -87,7 +88,10 @@
       if (pressed(b[3])) codes.push('KeyR');                        // Y : radio
       if (pressed(b[4])) codes.push('KeyQ');                        // LB : arme suivante (LY10)
       if (pressed(b[5])) codes.push('ShiftLeft');                   // RB : courir / boost
+      if (pressed(b[10])) codes.push('ShiftLeft');                  // L3 (clic stick gauche) : courir
+      if (pressed(b[8])) codes.push('KeyM');                        // Select / Share : carte
       if (pressed(b[12])) codes.push('KeyH');                       // croix haut : klaxon
+      if (pressed(b[13])) codes.push('KeyE');                       // croix bas : interagir
       if (ctx === 'pied') { if (pressed(b[7])) codes.push('KeyF'); } // RT : tirer (gantelet)
       else { if (pressed(b[7])) codes.push('KeyW'); if (pressed(b[6])) codes.push('KeyS'); } // RT gaz · LT frein
       const any = codes.length || lx || ly || rx || ry;

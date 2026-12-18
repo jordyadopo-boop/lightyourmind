@@ -162,7 +162,8 @@
         crowd(0, 0);
       }
       L.crowd = { count: () => ppl.length, walkers: () => ppl.filter(w => w.walk).length };
-      g.add(G.place('banc', bancs), G.placeTrees(arbres, { wind: true }, [0.45, 0.55, 0]), G.place('lampadaire', lamps), G.place('etal', etals));
+      const sp = (n, l, k) => G.prop && G.prop(n) ? G.place(G.prop(n), k ? l.map((o) => Object.assign({}, o, { s: (o.s || 1) * k })) : l, { lo: G.prop(n + '_l') }) : G.place(n, l);  // mobilier Sculta si chargé
+      g.add(sp('banc', bancs), G.placeTrees(arbres, { wind: true }, [0.45, 0.55, 0]), sp('lampadaire', lamps, 1.2), G.place('etal', etals));
     }).catch(() => {});
     const ring = new THREE.Mesh(new THREE.TorusGeometry(10, 0.3, 8, 48), new THREE.MeshBasicMaterial({ color: 0xff4fd8, fog: false })); ring.position.set(OX, 30, OZ); ring.rotation.x = Math.PI / 2; g.add(ring);
     const ring2 = new THREE.Mesh(new THREE.TorusGeometry(6, 0.25, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffc86b, fog: false })); ring2.position.set(OX, 30, OZ); g.add(ring2);

@@ -13,12 +13,12 @@
     const O10 = { x: ly10.OX, z: ly10.OZ }, S0 = arche.SHIP0;
     // plans : [début, fin, heure, pluie, monde, caméra (de → vers), regard (de → vers), fov]
     const SHOTS = [
-      { t0: 0, t1: 5.5, h: 19.3, rain: 0, world: 'ville', from: [70, 16, 150], to: [34, 10, 112], la: [6, 5, 46], lb: [2, 6, 40], fov: 55 },
-      { t0: 5.5, t1: 10.5, h: 19.6, rain: 0, world: 'ville', from: [3.2, 1.7, 34], to: [3.2, 1.8, 12], la: [0.4, 2.2, -10], lb: [0.4, 2.4, -34], fov: 58 },
+      { t0: 0, t1: 5.5, h: 20.2, rain: 0, world: 'ville', from: [70, 16, 150], to: [34, 10, 112], la: [6, 5, 46], lb: [2, 6, 40], fov: 55 },
+      { t0: 5.5, t1: 10.5, h: 20.3, rain: 0, world: 'ville', from: [3.2, 1.7, 34], to: [3.2, 1.8, 12], la: [0.4, 2.2, -10], lb: [0.4, 2.4, -34], fov: 58 },
       { t0: 10.5, t1: 15.5, h: 22.6, rain: 0.9, world: 'ville', from: [-24, 3.5, 30], to: [-12, 15, 52], la: [0, 3, -6], lb: [2, 2, -14], fov: 56 },
       { t0: 15.5, t1: 20.5, h: 22.6, rain: 0, world: 'arche', orbit: [-2.4, -1.25, 64, 46, 15, 7], fov: 50 },
       { t0: 20.5, t1: 26, h: 22.6, rain: 0, world: 'ly10', from: [O10.x + 1, 40, O10.z + 215], to: [O10.x + 1, 31, O10.z + 78], la: [O10.x, 26, O10.z], lb: [O10.x, 34, O10.z - 40], fov: 56 },
-      { t0: 26, t1: END, h: 19.4, rain: 0, world: 'ville', from: [96, 34, 160], to: [80, 26, 140], la: [10, 6, 55], lb: [8, 8, 52], fov: 52 }
+      { t0: 26, t1: END, h: 20.2, rain: 0, world: 'ville', from: [96, 34, 160], to: [80, 26, 140], la: [10, 6, 55], lb: [8, 8, 52], fov: 52 }
     ];
     // titres bilingues : [instant, surtitre, texte FR, texte EN]
     const CAPS = [

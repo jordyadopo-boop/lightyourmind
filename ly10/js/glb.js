@@ -66,8 +66,8 @@
     const nm = mesh.name || '';
     return { geo, kind: /glow/.test(nm) ? 'glow' : /_feu\b/.test(nm) ? 'feu' : /tint/.test(nm) ? 'tint' : 'base' };
   }
-  function loadOne(name) {
-    return new Promise((res, rej) => new THREE.GLTFLoader().load(G.dir + name + '.glb', (gl) => {
+  function loadOne(name, file) {
+    return new Promise((res, rej) => new THREE.GLTFLoader().load(file || G.dir + name + '.glb', (gl) => {
       const parts = []; gl.scene.updateMatrixWorld(true);
       gl.scene.traverse((o) => { if (o.isMesh) parts.push(part(o)); });
       if (!parts.length) return rej(new Error(name + ' : aucun maillage'));
@@ -80,7 +80,7 @@
   const HUM = 12;
   /* Humains MPFB2 (MakeHuman CC0) : humain_i.glb porte L1 (~7 000 tri., visage et mains gardés fins) et L2 (~1 500 tri.), humain_i_hd.glb porte L0 (~28 000 tri.,
      chargé seulement en haut/ultra/ciné). uv = (région, w2), uv2 = (j0·32+j1, j2·32+j3), texcoord_2 = (w0, w1), texcoord_3 = atlas (v du haut). */
-  G.humainsLod = [];
+  G.humainsLod = []; G.refJ = [];
   /* Têtes scannées (mint.gg, CC0 1.0) : une tête par variante, posée sur le cou MPFB (coupe inclinée), texture photo + relief + rugosité.
      tete_i.bin = 3 niveaux (h0 8 000 tri., h1 3 000, h2 1 450) ; tete_i_hd.bin = tête pleine (~18 000 tri.) en haut/ultra. */
   function peauTete(i, u) { const r = G.tetes[i].ref, k = 0.94 + 0.1 * u; return ((Math.min(255, r[0] * k * 255) << 16) | (Math.min(255, r[1] * k * 255) << 8) | Math.min(255, r[2] * k * 255)) >>> 0; }  // corps à la couleur de la photo, ± 5 % selon le passant
@@ -99,32 +99,95 @@
           G.tetes = T; }))
       .catch((e) => { G.tetes = null; console.warn('LY10 : têtes scannées indisponibles, visages MPFB.', e && e.message); });
   }
-  /* Greffe : on retire du corps ce qui est au-dessus de la coupe du cou (peau, cheveux, yeux, dents, bonnet), on rentre un peu la peau
-     du cou juste sous la coupe (raccord caché sous le cou scanné) et on ajoute la tête (région 50 + variante, fondu de teinte près de la coupe). */
+  /* Greffe : on retire du corps ce qui est au-dessus de la coupe du cou (peau, sourcils, cils, yeux, dents, bonnet), on borde proprement la peau
+     du cou sous la coupe et on ajoute la tête (région 50 + variante). Raccord : le bas du cou scanné est recalé sur le cou du corps
+     (même rayon, mêmes normales) → plus de dents de scie. Cheveux : les mèches MPFB (cartes alpha, coupes et teintes du passant) sont gardées
+     et poussées hors du crâne scanné ; le « casque » du scan sous les mèches prend la teinte des cheveux (fraction négative de aReg.x). */
   function greffeTete(geo, i, nom) {
     const t = G.tetes[i], B = G.teteBin[i]; if (!B) return;
     const useHd = nom === 'L0' && B.hd && t.hd, src = useHd ? t.hd : t.bas, buf = useHd ? B.hd : B.bas;
     const lv = src.lod[nom === 'L0' ? 'h0' : nom === 'L1' && LY.gfx && LY.gfx.lod >= 2 ? 'h1' : 'h2'] || src.lod.h0;
-    const m = src.nv, hp = new Float32Array(buf, src.pos, m * 3), hn = new Int8Array(buf, src.nor, m * 4), hu = new Uint16Array(buf, src.uv, m * 2), hj = new Uint8Array(buf, src.jw, m * 8);
+    const m = src.nv, hp = new Float32Array(buf, src.pos, m * 3).slice(), hn = new Int8Array(buf, src.nor, m * 4), hu = new Uint16Array(buf, src.uv, m * 2), hj = new Uint8Array(buf, src.jw, m * 8);
     const hi = new Uint16Array(buf, lv[0], lv[1]);
     const P = geo.attributes.position, N = geo.attributes.normal, R = geo.attributes.aReg, I = geo.index, n = P.count;
     const [ox, oy, oz, nx, ny, nz] = t.plane, dd = (k) => (P.getX(k) - ox) * nx + (P.getY(k) - oy) * ny + (P.getZ(k) - oz) * nz;
-    const cut = new Uint8Array(n);
-    for (let k = 0; k < n; k++) { const r = Math.round(R.getX(k)), d = dd(k);
-      cut[k] = (r === 4 || r === 5 || r === 9 || ((r === 3 || r === 6) && d > -0.004)) ? 1 : 0;
-      if (r === 3 && d <= -0.004 && d > -0.035) { const f = 0.0025 * (1 - (-d - 0.004) / 0.031); P.setXYZ(k, P.getX(k) - N.getX(k) * f, P.getY(k) - N.getY(k) * f, P.getZ(k) - N.getZ(k) * f); } }
-    const idx = []; for (let q = 0; q < I.count; q += 3) { const a = I.getX(q), b = I.getX(q + 1), c = I.getX(q + 2); if (!cut[a] && !cut[b] && !cut[c]) idx.push(a, b, c); }
+    const sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+    const hnx = new Float32Array(m * 3); for (let k = 0; k < m; k++) { const x = hn[k * 4], y = hn[k * 4 + 1], z = hn[k * 4 + 2], l = Math.hypot(x, y, z) || 1; hnx[k * 3] = x / l; hnx[k * 3 + 1] = y / l; hnx[k * 3 + 2] = z / l; }
+    const isHair = (k, r) => r === 4 && R.getY(k) < 2.0;   // atlas B : canal 0 = mèches ; 1–2 = sourcils, cils (ceux du scan suffisent)
+    /* 1. Cou : chaque sommet du bas du cou scanné est recalé sur la surface réelle du cou du corps (point le plus proche des triangles de peau
+       sous la coupe, normale interpolée) : 1,2 mm devant le bord du corps, puis 2 mm dedans plus bas → bord net, sans dents de scie, à tout niveau de détail. */
+    const CUT = -0.004, tri = [], TG = 0.015, th = new Map(), tk = (x, y, z) => Math.floor(x / TG) + ',' + Math.floor(y / TG) + ',' + Math.floor(z / TG);
+    for (let q = 0; q < I.count; q += 3) { const a = I.getX(q), b = I.getX(q + 1), c = I.getX(q + 2);
+      if (Math.round(R.getX(a)) !== 3 || Math.round(R.getX(b)) !== 3 || Math.round(R.getX(c)) !== 3) continue;
+      const da = dd(a), db = dd(b), dc = dd(c); if (Math.min(da, db, dc) > 0.004 || Math.max(da, db, dc) < -0.06) continue;
+      const id = tri.length; tri.push([a, b, c]);
+      const xs = [P.getX(a), P.getX(b), P.getX(c)], ys = [P.getY(a), P.getY(b), P.getY(c)], zs = [P.getZ(a), P.getZ(b), P.getZ(c)];
+      for (let X = Math.floor(Math.min(...xs) / TG); X <= Math.floor(Math.max(...xs) / TG); X++) for (let Y = Math.floor(Math.min(...ys) / TG); Y <= Math.floor(Math.max(...ys) / TG); Y++)
+        for (let Z = Math.floor(Math.min(...zs) / TG); Z <= Math.floor(Math.max(...zs) / TG); Z++) { const key = X + ',' + Y + ',' + Z; let L = th.get(key); if (!L) th.set(key, L = []); L.push(id); } }
+    const V3 = THREE.Vector3, tA = new V3(), tB = new V3(), tC = new V3(), tP = new V3(), tQ = new V3(), TR = new THREE.Triangle(), BC = new V3();
+    const proche = (x, y, z) => { let best = null, bd = 0.03; tP.set(x, y, z); const X = Math.floor(x / TG), Y = Math.floor(y / TG), Z = Math.floor(z / TG), vu = new Set();
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (let c = -2; c <= 2; c++) { const L = th.get((X + a) + ',' + (Y + b) + ',' + (Z + c)); if (!L) continue;
+        for (const id of L) { if (vu.has(id)) continue; vu.add(id); const [i0, i1, i2] = tri[id]; tA.set(P.getX(i0), P.getY(i0), P.getZ(i0)); tB.set(P.getX(i1), P.getY(i1), P.getZ(i1)); tC.set(P.getX(i2), P.getY(i2), P.getZ(i2));
+          TR.set(tA, tB, tC); TR.closestPointToPoint(tP, tQ); const e = tQ.distanceTo(tP); if (e < bd) { bd = e; TR.getBarycoord(tQ, BC);
+            let mx = N.getX(i0) * BC.x + N.getX(i1) * BC.y + N.getX(i2) * BC.z, my = N.getY(i0) * BC.x + N.getY(i1) * BC.y + N.getY(i2) * BC.z, mz = N.getZ(i0) * BC.x + N.getZ(i1) * BC.y + N.getZ(i2) * BC.z; const l = Math.hypot(mx, my, mz) || 1;
+            best = [tQ.x, tQ.y, tQ.z, mx / l, my / l, mz / l, e]; } } }
+      return best; };
+    const off = (d) => 0.0012 - 0.0032 * sm(-0.006, -0.014, d);
+    for (let k = 0; k < m; k++) { const x = hp[k * 3], y = hp[k * 3 + 1], z = hp[k * 3 + 2], d = (x - ox) * nx + (y - oy) * ny + (z - oz) * nz; let w = 1 - sm(-0.004, 0.026, d); if (w <= 0) continue;
+      const b = proche(x, y, z); if (!b) continue; w *= 1 - sm(0.015, 0.03, b[6]);
+      const o = off(d), tx = b[0] + b[3] * o, ty = b[1] + b[4] * o, tz = b[2] + b[5] * o;
+      hp[k * 3] = x + (tx - x) * w; hp[k * 3 + 1] = y + (ty - y) * w; hp[k * 3 + 2] = z + (tz - z) * w;
+      let qx = hnx[k * 3] + (b[3] - hnx[k * 3]) * w, qy = hnx[k * 3 + 1] + (b[4] - hnx[k * 3 + 1]) * w, qz = hnx[k * 3 + 2] + (b[5] - hnx[k * 3 + 2]) * w; const l2 = Math.hypot(qx, qy, qz) || 1;
+      hnx[k * 3] = qx / l2; hnx[k * 3 + 1] = qy / l2; hnx[k * 3 + 2] = qz / l2; }
+    /* 2. Mèches : écart de rayon crâne scanné − crâne MPFB par direction (grille 24 × 12 autour du centre de la tête), mèches poussées d'autant. */
+    const [ex, ey] = t.eyes[0], GA = 24, GE = 12; let cx = 0, cy = 0, cz = 0, cn = 0;
+    for (let k = 0; k < m; k++) { const d = (hp[k * 3] - ox) * nx + (hp[k * 3 + 1] - oy) * ny + (hp[k * 3 + 2] - oz) * nz; if (d > 0.1 && Math.abs(hp[k * 3 + 2]) < 0.15) { cx += hp[k * 3]; cy += hp[k * 3 + 1]; cz += hp[k * 3 + 2]; cn++; } }
+    if (cn) { cx /= cn; cy /= cn; cz /= cn; } else { cx = ex - 0.07; cy = ey; }
+    const cell = (x, y, z) => { x -= cx; y -= cy; z -= cz; const l = Math.hypot(x, y, z) || 1e-6, a = Math.floor((Math.atan2(z, x) + Math.PI) / (2 * Math.PI) * GA) % GA, e = Math.min(GE - 1, Math.floor((Math.asin(y / l) + Math.PI / 2) / Math.PI * GE)); return [e * GA + a, l]; };
+    const smax = new Float32Array(GA * GE), bmax = new Float32Array(GA * GE);
+    for (let k = 0; k < m; k++) { const d = (hp[k * 3] - ox) * nx + (hp[k * 3 + 1] - oy) * ny + (hp[k * 3 + 2] - oz) * nz; if (d < 0.02) continue; const [c, l] = cell(hp[k * 3], hp[k * 3 + 1], hp[k * 3 + 2]); if (l < 0.16) smax[c] = Math.max(smax[c], l); }
+    for (let k = 0; k < n; k++) { const r = Math.round(R.getX(k)); if (r !== 3 && r !== 6) continue; if (dd(k) < 0.02) continue; const [c, l] = cell(P.getX(k), P.getY(k), P.getZ(k)); bmax[c] = Math.max(bmax[c], l); }
+    let dl = new Float32Array(GA * GE), ok = new Uint8Array(GA * GE);
+    for (let c = 0; c < GA * GE; c++) if (smax[c] > 0 && bmax[c] > 0) { dl[c] = smax[c] - bmax[c]; ok[c] = 1; }
+    for (let it = 0; it < 12; it++) { const d2 = dl.slice(), o2 = ok.slice(); for (let e = 0; e < GE; e++) for (let a = 0; a < GA; a++) { const c = e * GA + a; if (ok[c]) continue; let s = 0, q = 0;
+      for (const [ee, aa] of [[e, a - 1], [e, a + 1], [e - 1, a], [e + 1, a]]) { if (ee < 0 || ee >= GE) continue; const p = ee * GA + ((aa % GA) + GA) % GA; if (ok[p]) { s += dl[p]; q++; } }
+      if (q) { d2[c] = s / q; o2[c] = 1; } } dl = d2; ok = o2; }
+    const hairP = [];
+    for (let k = 0; k < n; k++) { const r = Math.round(R.getX(k)); if (!isHair(k, r)) continue;
+      const [c, l] = cell(P.getX(k), P.getY(k), P.getZ(k)), f = (Math.min(0.05, Math.max(-0.006, dl[c])) + 0.003) / l;
+      P.setXYZ(k, P.getX(k) + (P.getX(k) - cx) * f, P.getY(k) + (P.getY(k) - cy) * f, P.getZ(k) + (P.getZ(k) - cz) * f); hairP.push(P.getX(k), P.getY(k), P.getZ(k)); }
+    const HG = 0.02, hash = new Map(), hk = (x, y, z) => Math.floor(x / HG) + ',' + Math.floor(y / HG) + ',' + Math.floor(z / HG);
+    for (let q = 0; q < hairP.length; q += 3) { const key = hk(hairP[q], hairP[q + 1], hairP[q + 2]); let a = hash.get(key); if (!a) hash.set(key, a = []); a.push(q); }
+    const hairD = (x, y, z) => { let b = 1; const X = Math.floor(x / HG), Y = Math.floor(y / HG), Z = Math.floor(z / HG);
+      for (let a = -1; a <= 1; a++) for (let b2 = -1; b2 <= 1; b2++) for (let c = -1; c <= 1; c++) { const L = hash.get((X + a) + ',' + (Y + b2) + ',' + (Z + c)); if (L) for (const q of L) b = Math.min(b, Math.hypot(hairP[q] - x, hairP[q + 1] - y, hairP[q + 2] - z)); }
+      return b; };
+    const sp = hairP.length > 3000 ? 0.012 : 0.02;   // niveaux lointains : mèches plus clairsemées
+    /* 3. Coupe du corps et assemblage. La peau du cou (3/6) garde tout triangle qui a un sommet sous la coupe ; ses sommets au-dessus sont
+       ramenés sur la coupe le long de l'arête vers le plus bas voisin → bord du corps rectiligne, sans trou même aux niveaux grossiers. */
+    const cut = new Uint8Array(n), skin = (r) => r === 3 || r === 6;
+    for (let k = 0; k < n; k++) { const r = Math.round(R.getX(k)); cut[k] = ((r === 4 && !isHair(k, r)) || r === 5 || r === 9) ? 1 : skin(r) && dd(k) > CUT ? 2 : 0; }
+    const idx = [], bas = new Int32Array(n).fill(-1), Dk = new Float32Array(n); for (let k = 0; k < n; k++) Dk[k] = cut[k] === 2 ? dd(k) : 0;
+    for (let q = 0; q < I.count; q += 3) { const t3 = [I.getX(q), I.getX(q + 1), I.getX(q + 2)]; if (t3.some((v) => cut[v] === 1)) continue;
+      const lo = t3.filter((v) => cut[v] !== 2); if (!lo.length) continue;
+      if (lo.length < 3) { if (t3.some((v) => cut[v] !== 2 && !skin(Math.round(R.getX(v))))) continue;
+        let b = lo[0], bd = dd(lo[0]); for (const v of lo) { const e = dd(v); if (e < bd) { bd = e; b = v; } }
+        for (const v of t3) if (cut[v] === 2 && (bas[v] < 0 || bd < dd(bas[v]))) bas[v] = b; }
+      idx.push(t3[0], t3[1], t3[2]); }
+    for (let k = 0; k < n; k++) { const b = bas[k]; if (b < 0) continue; const db = dd(b), f = (CUT - db) / Math.max(1e-6, Dk[k] - db);
+      P.setXYZ(k, P.getX(b) + (P.getX(k) - P.getX(b)) * f, P.getY(b) + (P.getY(k) - P.getY(b)) * f, P.getZ(b) + (P.getZ(k) - P.getZ(b)) * f);
+      const mx = N.getX(b) + (N.getX(k) - N.getX(b)) * f, my = N.getY(b) + (N.getY(k) - N.getY(b)) * f, mz = N.getZ(b) + (N.getZ(k) - N.getZ(b)) * f, l = Math.hypot(mx, my, mz) || 1; N.setXYZ(k, mx / l, my / l, mz / l); }
     for (let q = 0; q < hi.length; q++) idx.push(n + hi[q]);
     for (const key of Object.keys(geo.attributes)) {
       const A = geo.attributes[key], d = A.itemSize, o = new Float32Array((n + m) * d);
       for (let k = 0; k < n; k++) for (let c = 0; c < d; c++) o[k * d + c] = c === 0 ? A.getX(k) : c === 1 ? A.getY(k) : c === 2 ? A.getZ(k) : A.getW(k);
+      if (key === 'aReg') for (let k = 0; k < n; k++) if (Math.round(R.getX(k)) === 3) { const f = sm(-0.065, -0.03, dd(k)); if (f > 0.001) o[k * d] = 3 - Math.min(f, 0.999) * 0.4; }  // peau du corps près de la coupe : unie (même ton que le bas du cou scanné)
       for (let k = 0; k < m; k++) { const w = n * d + k * d;
         if (key === 'position') { o[w] = hp[k * 3]; o[w + 1] = hp[k * 3 + 1]; o[w + 2] = hp[k * 3 + 2]; }
-        else if (key === 'normal') { const x = hn[k * 4], y = hn[k * 4 + 1], z = hn[k * 4 + 2], l = Math.hypot(x, y, z) || 1; o[w] = x / l; o[w + 1] = y / l; o[w + 2] = z / l; }
-        else if (key === 'aReg') { const px = hp[k * 3] - ox, py = hp[k * 3 + 1] - oy, pz = hp[k * 3 + 2] - oz, dh = px * nx + py * ny + pz * nz, rx = px - nx * dh, rz = pz - nz * dh;
-          const sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+        else if (key === 'normal') { o[w] = hnx[k * 3]; o[w + 1] = hnx[k * 3 + 1]; o[w + 2] = hnx[k * 3 + 2]; }
+        else if (key === 'aReg') { const X = hp[k * 3], Y = hp[k * 3 + 1], Z = hp[k * 3 + 2], px = X - ox, py = Y - oy, pz = Z - oz, dh = px * nx + py * ny + pz * nz, rx = px - nx * dh, rz = pz - nz * dh;
           const bl = Math.max(Math.max(0, hn[k * 4 + 3]) / 127, (1 - sm(0.012, 0.06, dh)) * (1 - sm(0.06, 0.075, Math.hypot(rx, rz))));  // cou : peau unie sur 1–6 cm (le scan y est taché), pas les cheveux longs
-          o[w] = 50 + i + Math.min(bl, 0.999) * 0.4; o[w + 1] = hu[k * 2] / 65535; o[w + 2] = hu[k * 2 + 1] / 65535; }
+          let hz = 0; if (bl < 0.01 && hairP.length && dh > 0.03) { const face = sm(ex - 0.065, ex - 0.035, X) * (1 - sm(ey + 0.025, ey + 0.05, Y)); hz = (1 - sm(sp * 0.6, sp * 1.4, hairD(X, Y, Z))) * (1 - face); }
+          o[w] = 50 + i + (bl > 0.001 ? Math.min(bl, 0.999) * 0.4 : -Math.min(hz, 0.999) * 0.4); o[w + 1] = hu[k * 2] / 65535; o[w + 2] = hu[k * 2 + 1] / 65535; }
         else if (key === 'aJ') { for (let c = 0; c < 4; c++) o[w + c] = hj[k * 8 + c] + Math.min(1, hj[k * 8 + 4 + c] / 255) * 0.99; }
         else if (key === 'color') { const rf = G.tetes[i].ref; for (let c = 0; c < d; c++) o[w + c] = c < 3 ? rf[c] : 1; } }  // couleur = peau de référence du scan (raccord du cou)
       geo.setAttribute(key, new THREE.BufferAttribute(o, d));
@@ -141,6 +204,17 @@
       rg[k * 3] = u.getX(k); rg[k * 3 + 1] = u4.getX(k); rg[k * 3 + 2] = u4.getY(k);
       const w3 = Math.max(0, 1 - w0 - w1 - w2); J.set([(p >> 5) + w0 * 0.99, (p & 31) + w1 * 0.99, (q >> 5) + w2 * 0.99, (q & 31) + w3 * 0.99], k * 4);  // os + poids dans un seul attribut (limite de 16)
     }
+    /* L2 : la décimation de Blender moyenne les UV où sont rangés les numéros d'os → quelques sommets liés au mauvais os (pointe à l'épaule,
+       tête cassée vers l'avant). On reprend os et poids du sommet L1 le plus proche de même région. */
+    if (nom === 'L1') G.refJ[i] = { P: A.position.array.slice(), J: J.slice(), R: rg.slice() };
+    else if (nom === 'L2' && G.refJ[i]) { const F = G.refJ[i], C = 0.04, H = new Map(), key = (x, y, z) => Math.floor(x / C) + ',' + Math.floor(y / C) + ',' + Math.floor(z / C);
+      for (let k = 0; k < F.P.length / 3; k++) { const s = key(F.P[k * 3], F.P[k * 3 + 1], F.P[k * 3 + 2]); let L = H.get(s); if (!L) H.set(s, L = []); L.push(k); }
+      const P = A.position;
+      for (let k = 0; k < n; k++) { const x = P.getX(k), y = P.getY(k), z = P.getZ(k), r = Math.round(rg[k * 3]), X = Math.floor(x / C), Y = Math.floor(y / C), Z = Math.floor(z / C); let b = -1, bd = Infinity;
+        for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (let e = -1; e <= 1; e++) { const L = H.get((X + a) + ',' + (Y + c) + ',' + (Z + e)); if (L) for (const q of L) {
+          const d = (F.P[q * 3] - x) ** 2 + (F.P[q * 3 + 1] - y) ** 2 + (F.P[q * 3 + 2] - z) ** 2 + (Math.round(F.R[q * 3]) === r ? 0 : 0.0004); if (d < bd) { bd = d; b = q; } } }
+        if (b >= 0) for (let c = 0; c < 4; c++) J[k * 4 + c] = F.J[b * 4 + c]; }
+      delete G.refJ[i]; }
     geo.setAttribute('aReg', new THREE.BufferAttribute(rg, 3)); geo.setAttribute('aJ', new THREE.BufferAttribute(J, 4));
     for (const k of ['uv', 'uv2', 'texcoord_2', 'texcoord_3']) geo.deleteAttribute(k);
     ourlet(geo, rg); lisseNormales(geo);
@@ -271,8 +345,18 @@
       G.anim = { meta: M, tex: t };
     });
   }
+  /* Mobilier urbain Sculta (tools/sculta/, assets/props/) : courbes lissées, ≤ 2 000 tri. ; « p:nom » = niveau proche (« _m » sur téléphone bas/moyen),
+     « p:nom_l » = niveau lointain. Absent → les anciens modèles / formes simples restent. */
+  const PROPS = ['lampadaire', 'banc', 'poubelle', 'panneau', 'fontaine', 'abribus', 'potelet', 'borne', 'jardiniere', 'cypres', 'feuillu'];
+  G.propsDir = 'assets/props/';
+  function loadProps() {
+    const near = LY.gfx && LY.gfx.lod < 2 ? '_m' : '';
+    return Promise.all(PROPS.map((n) => Promise.all([loadOne('p:' + n, G.propsDir + n + near + '.glb'), loadOne('p:' + n + '_l', G.propsDir + n + '_l.glb')])
+      .catch((e) => { delete G.models['p:' + n]; console.warn('LY10 : mobilier ' + n + ' indisponible.', e && e.message); })));
+  }
+  G.prop = (n) => G.models['p:' + n] ? 'p:' + n : null;
   G.humains = [];
-  G.promise = (!THREE.GLTFLoader ? Promise.reject(new Error('GLTFLoader indisponible')) : Promise.all(NAMES.map(loadOne)))
+  G.promise = (!THREE.GLTFLoader ? Promise.reject(new Error('GLTFLoader indisponible')) : Promise.all(NAMES.map((n) => loadOne(n)).concat([loadProps()])))
     .then(() => { const tp = loadTetes(); return Promise.all([loadAnim(), loadAtlas(), tp].concat(Array.from({ length: HUM }, (_, i) => loadHum(i, tp)))).catch((e) => { G.humains = []; console.warn('LY10 : humains indisponibles, anciens passants.', e && e.message); }); })
     .then(() => { G.ready = true; })
     .catch((e) => { G.failed = true; console.warn('LY10 : modèles GLB indisponibles, formes simples conservées.', e && e.message); });
@@ -334,6 +418,7 @@
         im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
         im.castShadow = p.kind !== 'glow' && p.kind !== 'feu' && o.shadow !== false && L === cg; im.receiveShadow = p.kind !== 'glow'; im.frustumCulled = !one;
         if (L === cg && M.mid) { im.userData.lv = [geo, wrap(M.mid[pi])]; MIDS.push(im); if (G.lite) im.geometry = im.userData.lv[1]; }
+        if (im.castShadow && /^p:/.test(name) && !/^p:(feuillu|cypres)/.test(name)) { PSH.push(im); if (G.lite) im.castShadow = false; }  // mobilier Sculta : sans ombre portée sur téléphone bas/moyen (budget)
         L.add(im); if (L === cg && lv[1]) (cg.userData.cell.hi = cg.userData.cell.hi || []).push(im); G.stats.draws++;
       }
       grp.add(cg);
@@ -353,14 +438,14 @@
     r.setIndex(out); r.computeBoundingSphere(); return r;
   }
   G.allege = allege;
-  const CELL = 48, CELLS = [], MIDS = [], cw0 = new THREE.Vector3(), cw1 = new THREE.Vector3();
+  const CELL = 48, CELLS = [], MIDS = [], PSH = [], cw0 = new THREE.Vector3(), cw1 = new THREE.Vector3();
   /* Écarte les cellules au-delà de la distance d'affichage du niveau graphique (appelé à chaque image). */
   G.cull = function (camera) {
     if (LY.gfx && LY.gfx.budget) LY.gfx.budget(LY.frameTris);
     const D = LY.gfx && LY.gfx.dist ? LY.gfx.dist(LY.gfx.drawDist, 600) : Infinity, kL = LY.gfx && LY.gfx.touch ? Math.sqrt(LY.gfx.budgetK) : 1, Lo = globalThis.__lod === 0 ? Infinity : ((LY.gfx && LY.gfx.treeLod) || 60) * kL, Lc = globalThis.__lod === 0 ? Infinity : (LY.gfx && LY.gfx.carLod ? LY.gfx.carLod[1] : 45) * kL;
     camera.getWorldPosition(cw0);
     const lite = LY.gfx && LY.gfx.touch && LY.gfx.lod < 2 ? 1 : 0;  // téléphone bas/moyen : arbres proches allégés (budget ≤ 300 000 triangles)
-    if (lite !== G.lite) { G.lite = lite; for (const im of MIDS) im.geometry = im.userData.lv[lite]; }
+    if (lite !== G.lite) { G.lite = lite; for (const im of MIDS) im.geometry = im.userData.lv[lite]; for (const im of PSH) im.castShadow = !lite; }
     for (const g of CELLS) { const c = g.userData.cell; g.updateWorldMatrix(true, false); cw1.copy(c.c).applyMatrix4(g.matrixWorld); const d = cw1.distanceTo(cw0) - c.r; g.visible = d < D;
       if (c.lo) { const near = d < (c.car ? Lc : Lo); c.lo.visible = !near; for (const im of c.hi) im.visible = near; } }
     if (LY.Vehicle && LY.Vehicle.ALL) for (const v of LY.Vehicle.ALL) v.m.root.visible = !!v.driver || D === Infinity || v.pos.distanceTo(cw0) < D + 8;
@@ -379,7 +464,13 @@
       buck[k].push(Object.assign({}, it, { s: (it.s || 1) * fac[k] * h0 / hgt(names[k]) }));
     }
     const grp = new THREE.Group(); grp.name = 'glb:arbres';
-    names.forEach((n, i) => { if (buck[i].length) grp.add(G.place(n, buck[i], o)); });
+    // cyprès : modèle Sculta lisse (évite les éclats du niveau allégé sur téléphone), repli sur arbre_c
+    // feuillus : couronne ronde Sculta lissée (au lieu des éclats anguleux du modèle allégé), hauteur alignée sur « arbre »
+    const cy = G.prop && G.prop('cypres'), fe = G.prop && G.prop('feuillu');
+    names.forEach((n, i) => { if (!buck[i].length) return;
+      if (i === 2 && cy) grp.add(G.place(cy, buck[i], Object.assign({}, o, { lo: G.prop('cypres_l') })));
+      else if (i < 2 && fe) { const k = h0 / hgt(fe) * (i ? 0.92 : 1); grp.add(G.place(fe, buck[i].map((it) => Object.assign({}, it, { s: it.s * hgt(n) / h0 * k })), Object.assign({}, o, { lo: G.prop('feuillu_l') }))); }
+      else grp.add(G.place(n, buck[i], o)); });
     return grp;
   };
   /* Instances dynamiques (mises à jour par image) : renvoie { group, set(i, x, y, z, rot, scale, col), count(n), flush() } */
@@ -549,7 +640,7 @@
       vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(det) * n - g); }
     uniform sampler2D uTete, uTeteN; float gEy = 0.0;
     vec3 hTete(vec3 c) {                                                                 // tête scannée : photo × teinte du passant, yeux peints animés (regard, clignement)
-      float r = floor(vHR + 0.5), bl = clamp((vHR - r) / 0.4, 0.0, 1.0); vec3 e = vPat; vec2 uv = vAt; vec3 rf = max(vSc, vec3(0.05)); c /= rf;  // c = teinte du passant (relative), rf = peau du scan
+      float r = floor(vHR + 0.5), bl = clamp((vHR - r) / 0.4, 0.0, 1.0), hz = clamp((r - vHR) / 0.4, 0.0, 1.0); vec3 e = vPat; vec2 uv = vAt; vec3 rf = max(vSc, vec3(0.05)); c /= rf;  // c = teinte du passant (relative), rf = peau du scan
       float w = 1.0 - e.x * e.x, en = e.y / max(w, 0.05), m = smoothstep(0.0, 0.18, w - abs(e.y)) * (1.0 - smoothstep(1.8, 2.6, abs(e.z)));
       vec2 ex = dFdx(e.xy), ey = dFdy(e.xy); float dt = ex.x * ey.y - ex.y * ey.x;
       mat2 J = abs(dt) > 1e-9 ? mat2(dFdx(uv), dFdy(uv)) * mat2(ey.y, -ex.y, -ey.x, ex.x) / dt : mat2(0.0);  // repère de l'œil → uv (dérivées écran)
@@ -564,6 +655,9 @@
         t = mix(t, lid * (1.0 - 0.45 * smoothstep(0.25, 0.0, abs(en - (1.0 - 2.2 * vFx.y)))), cov);                  // peau de la paupière, ligne de cils
         gEy = m * (1.0 - cov); }
       vec3 tb = texture2D(uTete, vAt, 3.0).rgb; t = mix(t, rf * (0.94 + 0.06 * clamp(hLu(t) / max(hLu(tb), 0.05), 0.85, 1.15)), smoothstep(0.0, 0.35, bl));  // près de la coupe : peau unie au ton du corps (le scan y est taché)
+      float lt = hLu(t), lr = max(hLu(rf), 0.02), q = lt / lr, st = (max(t.r, max(t.g, t.b)) - min(t.r, min(t.g, t.b))) / max(max(t.r, max(t.g, t.b)), 0.02), sr = (max(rf.r, max(rf.g, rf.b)) - min(rf.r, min(rf.g, rf.b))) / max(max(rf.r, max(rf.g, rf.b)), 0.02);
+      t = mix(t, rf * min(q, 1.1), smoothstep(1.22, 1.55, q) * smoothstep(0.25, 0.6, 1.0 - st / max(sr, 0.05)) * (1.0 - smoothstep(0.0, 0.2, m)) * (1.0 - hz));  // taches pâles du scan (reflets, bords d'îlots) → peau
+      vec3 hc = vA.rgb; t = mix(t, hc * (0.62 + 0.38 * clamp(lt / max(hLu(tb), 0.05), 0.6, 1.5)), hz); c = mix(c, vec3(1.0), hz);  // crâne sous les mèches : teinte des cheveux du passant
       return t * c;
     }
     vec3 hTN(vec3 n, vec3 p) {                                                                   // relief photo (pores, rides) : repère tangent par dérivées
@@ -595,6 +689,7 @@
         return t; }
       if (r > 2.5 && r < 3.5) {                                                          // peau : atlas MakeHuman (pores, rides, lèvres) × teinte
         vec3 t = texture2D(uAtA, vAt).rgb; t = mix(t, vec3(0.5), smoothstep(0.62, 0.8, hLu(t))) * 2.0; vec2 q = vec2(atan(vHP.z, vHP.x), vHP.y);  // fond blanc de l'atlas (couture manche) ramené au ton moyen : plus de carrés clairs
+        t = mix(t, vec3(1.0), clamp((floor(vHR + 0.5) - vHR) / 0.4, 0.0, 1.0));  // cou sous la coupe : peau unie, raccord invisible avec le scan
         float tl = hLu(t); t *= clamp(tl, 0.8, 1.1) / max(tl, 0.01);                     // relief de peau borné : plus de plaques claires sur les bras
         c *= mix(vec3(1.0), vec3(1.1, 0.86, 0.84), 0.5 * clamp((vHR - floor(vHR + 0.5)) / 0.24, 0.0, 1.0));  // rougeur des joues
         float rr = fract(vNeo * 13.7), cl = clamp((vHR - floor(vHR + 0.5)) / 0.24, 0.0, 1.0);
@@ -661,7 +756,7 @@
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
       let v = HUM_VS + sh.vertexShader.replace('void main() {', 'void main() {\n  aReg = aRegV;');
-      v = depth ? v.replace('#include <begin_vertex>', HUM_PD) : v.replace('#include <beginnormal_vertex>', HUM_N).replace('#include <begin_vertex>', HUM_P).replace('#include <color_vertex>', '#include <color_vertex>\n  vSc = color; vA = vec4(hHex(aSh.z), floor(aSh.w / 64.0) / 100.0); vB = vec2(mod(floor(aSh.x / 8.0), 64.0), mod(aSh.w, 64.0));\n  if (aReg.x > 9.5 && aReg.x < 49.5) vColor.xyz = hHex(aSh.y); else vColor.xyz *= hTint();');
+      v = depth ? v.replace('#include <begin_vertex>', HUM_PD) : v.replace('#include <beginnormal_vertex>', HUM_N).replace('#include <begin_vertex>', HUM_P).replace('#include <color_vertex>', '#include <color_vertex>\n  vSc = color; vA = vec4(hHex(aSh.z), floor(aSh.w / 64.0) / 100.0); vB = vec2(mod(floor(aSh.x / 8.0), 64.0), mod(aSh.w, 64.0));\n  if (aReg.x > 9.5 && aReg.x < 49.5) vColor.xyz = hHex(aSh.y); else vColor.xyz *= hTint();\n  if (aReg.x > 49.4) vA = vec4(aC4.xyz, 0.0);');
       sh.vertexShader = v;
       if (!depth) sh.fragmentShader = HUM_FS + sh.fragmentShader.replace('#include <lights_phong_pars_fragment>', HUM_SSS()).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  { float hR0 = floor(vHR + 0.5); if (hR0 > 0.5 && hR0 < 2.5 || hR0 > 7.5 && hR0 < 8.5) normal = hBosse(normal, -vViewPosition, hPli() * 0.006);\n    else if (hR0 > 49.5) normal = hTN(normal, -vViewPosition);\n    else if (hR0 > 2.5 && hR0 < 3.5 && length(vViewPosition) < 3.0) { vec2 hq = vec2(vHP.z + vHP.x * 0.7, vHP.y);  // pores et rides légères, près de la caméra seulement\n      normal = hBosse(normal, -vViewPosition, (hN(hq * 380.0) * 0.00013 + hN(hq * 900.0) * 0.00005 + hN(hq * vec2(60.0, 340.0)) * 0.00006) * (1.0 - smoothstep(1.5, 3.0, length(vViewPosition)))); } }')
         .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = hTissu(diffuseColor.rgb); diffuseColor.a = gA; { float hR1 = floor(vHR + 0.5); hSkF = hR1 > 2.5 && hR1 < 3.5 || hR1 > 49.5 ? 1.0 : 0.0; }')
@@ -669,7 +764,7 @@
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  float hNk = 0.0; if (hRg > 49.5) { float hBn = smoothstep(0.0, 0.5, (vHR - hRg) / 0.4); hNk = hBn; reflectedLight.directSpecular *= 1.0 - hBn; reflectedLight.indirectDiffuse *= 1.0 + 0.5 * hBn; }  // cou sous le menton : ombre douce (le scan y laisse passer la lumière)\n  if (hRg > 2.5 && hRg < 3.5 || hRg > 49.5) { float hV = 1.0 - max(dot(normal, normalize(vViewPosition)), 0.0);\n    reflectedLight.directDiffuse += reflectedLight.directDiffuse * vec3(0.05, 0.015, 0.0) + diffuseColor.rgb * vec3(0.8, 0.45, 0.3) * pow(hV, 3.0) * 0.26;\n    reflectedLight.indirectDiffuse *= vec3(1.02, 0.99, 0.98); reflectedLight.directDiffuse *= 1.0 - hNk; }\n  if (hRg > 3.5 && hRg < 4.5) { vec3 hVh = normalize(vViewPosition), hTg = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float hm2 = hMeche();\n    vec3 hH = normalize(normalize(vec3(-0.3, 0.75, 0.55)) + hVh); float hS1 = dot(normalize(hTg + normal * (0.12 + 0.3 * (hm2 - 0.5))), hH), hS2 = dot(normalize(hTg - normal * 0.15), hH);\n    float hK = pow(sqrt(max(1.0 - hS1 * hS1, 0.0)), 90.0) * 0.22 + pow(sqrt(max(1.0 - hS2 * hS2, 0.0)), 24.0) * 0.12;  // reflets anisotropes le long des mèches\n    reflectedLight.directSpecular += mix(vec3(1.0, 0.95, 0.85), diffuseColor.rgb * 1.6 + 0.04, 0.4) * hK * smoothstep(0.25, 0.75, hm2) * (1.0 - 0.75 * uNuit) * max(dot(normal, hVh), 0.0); }\n  if (hRg > 4.5 && hRg < 5.5) { vec3 hVv = normalize(vViewPosition); float hC = pow(max(dot(reflect(-hVv, normal), normalize(vec3(-0.35, 0.55, 0.75))), 0.0), 700.0);\n    reflectedLight.directSpecular += vec3(1.0, 0.95, 0.88) * (hC * 0.9 * (1.0 - vFx.x) + pow(1.0 - max(dot(normal, hVv), 0.0), 4.0) * 0.06 * (0.5 + uNuit)); }\n  { float hF = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.5), hSk = (hRg > 2.5 && hRg < 3.5) ? 1.0 : 0.45;\n    vec3 hNeo = mix(vec3(1.0, 0.5, 0.18), vec3(1.0, 0.7, 0.42), vNeo);\n    vec3 hL = hNeo * uNuit * 0.3 + vec3(1.0, 0.62, 0.3) * uDore * 0.75;\n    reflectedLight.directDiffuse += diffuseColor.rgb * hL * hF * hSk * (1.0 - hNk); reflectedLight.directSpecular += hL * hF * hF * 0.12 * hSk * (1.0 - hNk); }');
     };
     const a2c = !depth && !!(LY.gfx && LY.gfx.msaa); if (a2c) { m.alphaToCoverage = true; m.defines = { HUM_A2C: '' }; }
-    m.customProgramCacheKey = () => 'lyhum18' + (depth ? 'd' : a2c ? 'a' : 'c');
+    m.customProgramCacheKey = () => 'lyhum20' + (depth ? 'd' : a2c ? 'a' : 'c');
     return m;
   }
   // peaux réelles (très claire → très foncée) et cheveux (noir, bruns, châtain, blond, roux) ; gris avec l'âge

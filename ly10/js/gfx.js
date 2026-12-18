@@ -6,11 +6,13 @@
   const LEVELS = ['bas', 'moyen', 'haut', 'ultra', 'cine'];
   const NAMES = { bas: 'Bas', moyen: 'Moyen', haut: 'Haut', ultra: 'Ultra', cine: 'Cinéma' };
   const dpr = window.devicePixelRatio || 1;
+  // téléphone moyen : écran dense (dpr 2,5–3) rendu à 1,25 puis agrandi ×2 = fond flou et feuillages en escaliers ; 1,6 reste dans le budget
+  const prTel = (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) ? 1.6 : 1.25;
   // pr : résolution de rendu · sm : carte d'ombre (0 = pas d'ombres) · msaa · bloom : niveaux de flou
   // peds/cars/crowd/rain : densité · far/fog : distance d'affichage · lod : détail des modèles
   const PRESETS = {
     bas:   { pr: Math.min(dpr, 1) * 0.9, sm: 0,    msaa: false, bloom: 1, peds: 10, cars: 6,  crowd: 8,  rain: 350,  far: 420,  fog: 0.0080, pedDist: 45,  lod: 0, gltfPeds: true, env: 0,   grain: false, ao: 0, shr: 1, drawDist: 110, treeLod: 15, vivDist: 30, carLod: [5, 14], hLod: [3, 9] },
-    moyen: { pr: Math.min(dpr, 1.25),       sm: 1024, msaa: false, bloom: 2, peds: 18, cars: 10, crowd: 12, rain: 700,  far: 650,  fog: 0.0064, pedDist: 65,  lod: 1, gltfPeds: true,  env: 64,  grain: true, ao: 0.55, shr: 1.5, drawDist: 160, treeLod: 25, vivDist: 45, carLod: [7, 20], hLod: [3, 10] },
+    moyen: { pr: Math.min(dpr, prTel),       sm: 1024, msaa: false, bloom: 2, peds: 18, cars: 10, crowd: 12, rain: 700,  far: 650,  fog: 0.0064, pedDist: 65,  lod: 1, gltfPeds: true,  env: 64,  grain: true, ao: 0.55, shr: 1.5, drawDist: 160, treeLod: 25, vivDist: 45, carLod: [7, 20], hLod: [3, 10] },
     haut:  { pr: Math.min(dpr, 1.5),      sm: 2048, msaa: true,  bloom: 2, peds: 30, cars: 16, crowd: 18, rain: 1100, far: 950,  fog: 0.0052, pedDist: 90,  lod: 2, gltfPeds: true,  env: 128, grain: true, ao: 0.8, shr: 2.5, drawDist: 380, treeLod: 50, vivDist: 110, carLod: [16, 45], hLod: [7, 22] },
     ultra: { pr: Math.min(dpr, 2),        sm: 4096, msaa: true,  bloom: 3, peds: 44, cars: 24, crowd: 26, rain: 1700, far: 1500, fog: 0.0048, pedDist: 130, lod: 3, gltfPeds: true,  env: 256, grain: true, ao: 1, shr: 4, drawDist: Infinity, treeLod: 90, carLod: [24, 70], hLod: [9, 30] },
     // Cinéma : résolution native (PC) ou 2× max (mobile), ajustée en continu pour viser 60 i/s ; détails au maximum

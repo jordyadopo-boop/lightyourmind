@@ -27,7 +27,7 @@
     const plain = new LY.Builder(), facade = new LY.Builder(), glow = new LY.Builder();
     const lampPos = [];
     // Repli : formes simples (arbres, bancs, voitures, lampadaires) dans leurs propres maillages, masqués si les modèles GLB sont chargés.
-    const fbP = new LY.Builder(), fbG = new LY.Builder(), GL = { trees: [], palms: [], benches: [], cars: [] };
+    const fbP = new LY.Builder(), fbG = new LY.Builder(), fbF = new LY.Builder(), fbFG = new LY.Builder(), GL = { trees: [], palms: [], benches: [], cars: [], fountains: [] };
 
     function collider(x0, y0, z0, x1, y1, z1, tag) {
       const b = { x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0, y1, z0: Math.min(z0, z1), z1: Math.max(z0, z1), on: true, tag };
@@ -214,10 +214,12 @@
       // petite place : fontaine, arbres, bancs
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       plain.box(x0, 0.16, z0, x1, 0.175, z1, 0x9a7658, {}); // dallage mince : les pieds (sol 0.16) restent à fleur
-      solidBox(cx - 3, 0.16, cz - 3, cx + 3, 0.7, cz + 3, 0xd9b48a, {});
-      plain.box(cx - 2.6, 0.7, cz - 2.6, cx + 2.6, 0.72, cz + 2.6, new THREE.Color(0x6a3a26), {});
-      solidBox(cx - 0.4, 0.7, cz - 0.4, cx + 0.4, 2.4, cz + 0.4, 0xe8c9a0, {});
-      glow.box(cx - 0.6, 2.4, cz - 0.6, cx + 0.6, 2.55, cz + 0.6, new THREE.Color(0xffc27a), {});
+      // fontaine : modèle Sculta (vasque ronde r 3 m) si chargé, sinon formes simples ; collisions identiques
+      GL.fountains.push({ x: cx, z: cz });
+      fbF.box(cx - 3, 0.16, cz - 3, cx + 3, 0.7, cz + 3, 0xd9b48a, {}); collider(cx - 3, 0.16, cz - 3, cx + 3, 0.7, cz + 3);
+      fbF.box(cx - 2.6, 0.7, cz - 2.6, cx + 2.6, 0.72, cz + 2.6, new THREE.Color(0x6a3a26), {});
+      fbF.box(cx - 0.4, 0.7, cz - 0.4, cx + 0.4, 2.4, cz + 0.4, 0xe8c9a0, {}); collider(cx - 0.4, 0.7, cz - 0.4, cx + 0.4, 2.4, cz + 0.4);
+      fbFG.box(cx - 0.6, 2.4, cz - 0.6, cx + 0.6, 2.55, cz + 0.6, new THREE.Color(0xffc27a), {});
       for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; tree(cx + Math.cos(a) * 9, cz + Math.sin(a) * 9); }
       bench(cx - 6, cz, Math.PI / 2); bench(cx + 6, cz, -Math.PI / 2);
     }
@@ -1054,6 +1056,8 @@
     // Repli (formes simples) : visible seulement si les GLB ne se chargent pas.
     const fbPM = fbP.mesh(new THREE.MeshPhongMaterial({ shininess: 0, specular: 0, vertexColors: true })), fbGM = fbG.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }));
     fbPM.castShadow = true; fbPM.receiveShadow = true; fbPM.frustumCulled = false; fbGM.frustumCulled = false; scene.add(fbPM); scene.add(fbGM);
+    const fbFM = fbF.mesh(W.plainMat || new THREE.MeshPhongMaterial({ vertexColors: true })), fbFGM = fbFG.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }));
+    fbFM.castShadow = fbFM.receiveShadow = true; scene.add(fbFM, fbFGM);  // fontaine simple : visible tant que le modèle Sculta n'est pas posé
     W.fallbackMeshes = [fbPM, fbGM]; W.glbGroup = new THREE.Group(); W.glbGroup.name = 'glb-ville'; scene.add(W.glbGroup);
     function useGlb(ok) {
       fbPM.visible = fbGM.visible = !ok; W.glbGroup.visible = ok; W.glbOk = ok;
@@ -1066,10 +1070,14 @@
         const hash = (x, z) => Math.abs(Math.sin(x * 12.9898 + z * 78.233)) % 1;
         const carTint = [0xc94f2c, 0xe8a25a, 0xf4e2c8, 0x9a3a4a, 0x7a8a3a, 0x4a3a30, 0xb87a3a];
         const add = (g) => W.glbGroup.add(g);
-        add(Gb.place('lampadaire', lampPos.map(([x, z, rot]) => ({ x, y: 0.16, z, rot: rot - Math.PI / 2 }))));
+        // Mobilier Sculta (assets/props) quand il est chargé, sinon anciens modèles : P(nom) → [modèle, options niveau lointain]
+        const P = (n) => Gb.prop(n) ? [Gb.prop(n), { lo: Gb.prop(n + '_l'), cell: 20 }] : [n, {}];
+        const [lpN, lpO] = P('lampadaire'), lpS = Gb.prop('lampadaire') ? 1.2 : 1;  // lanterne Sculta à 1,1 m du fût, 4,6–5 m de haut (comme les halos)
+        add(Gb.place(lpN, lampPos.map(([x, z, rot]) => ({ x, y: 0.16, z, rot: rot - Math.PI / 2, s: lpS })), lpO));
         add(Gb.placeTrees(GL.trees.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: hash(o.x, o.z) * 6.28, s: o.h / 5.2 })), { wind: true }));
         add(Gb.place('palmier', GL.palms.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: hash(o.x, o.z) * 6.28, s: o.h / 6 })), { wind: true }));
-        add(Gb.place('banc', GL.benches.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: o.rot }))));
+        add(Gb.place(P('banc')[0], GL.benches.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: o.rot })), P('banc')[1]));
+        if (Gb.prop('fontaine') && GL.fountains.length) { add(Gb.place(Gb.prop('fontaine'), GL.fountains.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: 0 })))); fbFM.visible = fbFGM.visible = false; }
         // voitures garées : 6 modèles (taxi en livrée), niveau lointain L2 pour les cellules éloignées
         const cars = Gb.CARS.map(() => []);
         GL.cars.forEach((o, i) => { const t = (i * 7 + ((hash(o.z, o.x) * 6) | 0)) % 6;
@@ -1085,7 +1093,7 @@
           for (const l of [[cx, cz], [ox, oz]]) collider(l[0] - 0.15, 0, l[1] - 0.15, l[0] + 0.15, 4.2, l[1] + 0.15);
           collider(ox - 0.12, 0, cz - 0.12, ox + 0.12, 2.5, cz + 0.12);
         }
-        add(Gb.place('poubelle', bins)); add(Gb.place('panneau', signs)); add(Gb.place('feux', lights)); W.glbFeux = lights;
+        add(Gb.place(P('poubelle')[0], bins, P('poubelle')[1])); add(Gb.place(P('panneau')[0], signs, P('panneau')[1])); add(Gb.place('feux', lights)); W.glbFeux = lights;
         // AO de contact au sol (réglée par LY.gfx.ao)
         const ao = [];
         for (const o of GL.cars) ao.push({ x: o.x, z: o.z, y: 0.01, rx: o.alongX ? 3.0 : 1.5, rz: o.alongX ? 1.5 : 3.0 });
@@ -1095,7 +1103,7 @@
         for (const o of bins.concat(signs, lights)) ao.push({ x: o.x, z: o.z, rx: 0.6, rz: 0.6 });
         W.glbGroup.add(Gb.contactAO(ao));
         useGlb(true);
-      } catch (e) { console.warn('LY10 : placement des modèles GLB impossible, repli.', e && e.message); W.glbGroup.clear(); useGlb(false); }
+      } catch (e) { console.warn('LY10 : placement des modèles GLB impossible, repli.', e && e.message); W.glbGroup.clear(); fbFM.visible = fbFGM.visible = true; useGlb(false); }
     }).catch(() => useGlb(false));
     else useGlb(false);
     W.useGlb = useGlb;

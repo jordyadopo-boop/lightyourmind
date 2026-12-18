@@ -159,6 +159,7 @@
     if (/^Digit[1-5]$/.test(e.code) && !e.repeat && P.ly10 && !document.body.classList.contains('choosing')) slotReq = +e.code.slice(5) - 1;
     if (e.code === 'KeyG' && !e.repeat && playing) ar.toggle();
     if (e.code === 'KeyH' && !e.repeat) LY.sfx('horn');
+    if (e.code === 'KeyM' && !e.repeat && LY.bigmap && !LY.bigmap.isOpen()) setTimeout(() => LY.bigmap.show(), 0); // après l'écouteur « M ferme la carte » (même cible, ordre d'inscription)
     if (e.code === 'KeyT' && !e.repeat && playing) avia.toggleChrono();
     if (e.code === 'KeyV' && !e.repeat && !P.ly10 && !P.ship) ciel.toggleDrone();
     if (e.code === 'KeyB' && !e.repeat && drive && drive.spec.air) ciel.toggleCine();
@@ -220,7 +221,7 @@
   }, { passive: false });
   const endTouch = (e) => {
     for (const t of e.changedTouches) {
-      if (t.identifier === joy.id) { joy.id = null; joy.x = joy.y = 0; runTouch = false; knob.style.transform = ''; joyEl.classList.remove('on'); }
+      if (t.identifier === joy.id) { joy.id = null; joy.x = joy.y = 0; runTouch = false; knob.style.transform = ''; joyEl.classList.remove('on'); joyEl.style.left = joyEl.style.top = ''; }
       delete looks[t.identifier];
     }
   };

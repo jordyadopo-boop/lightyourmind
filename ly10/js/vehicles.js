@@ -157,7 +157,7 @@
   const TAIL_GLOW = new THREE.MeshBasicMaterial({ map: TAIL_POOL.map, color: 0xff3018, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   // traînées lumineuses des feux à haute vitesse (Haut/Ultra)
   const TRAIL = new THREE.MeshBasicMaterial({ color: 0xff5a2a, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  LY.carNight = function (n) { HEAD_POOL.opacity = 0.55 * n; TAIL_POOL.opacity = 0.35 * n; TAIL_GLOW.opacity = 0.3 + 0.7 * n; TRAIL.opacity = 0.25 + 0.45 * n; };
+  LY.carNight = function (n) { HEAD_POOL.opacity = 0.55 * n; TAIL_POOL.opacity = 0.5 * n; TAIL_GLOW.opacity = 0.3 + 1.0 * n; TRAIL.opacity = 0.25 + 0.45 * n; };
   const FLAME_O = new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
   const FLAME_I = new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
   const BLOB = new THREE.MeshBasicMaterial({ color: 0x1a0f0a, transparent: true, opacity: 0.4, depthWrite: false });

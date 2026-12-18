@@ -85,6 +85,8 @@
       }
       // Pourtour des îlots : potelets aux angles, puis arbres, bacs, corbeilles, bornes, arceaux
       const step = lod === 0 ? 6.5 : lod === 1 ? 5 : 4.2;
+      // Abribus (mobilier Sculta) : un sur la façade nord d'un îlot sur trois, au milieu, ouvert côté rue (choix fixe, indépendant du niveau)
+      for (const b of blocks) if ((b.ix * 2 + b.iz) % 3 === 0) { const e = edges(b)[0]; if (e.L > 24) for (const du of [0, -7, 7]) if (add('abribus', e, e.L / 2 + du, 0.68, 1.7, 0.5, 2.7)) break; }
       for (const b of blocks) for (const e of edges(b)) {
         for (const u of [2.9, e.L - 2.9]) if (lod > 0 || u < 3) add('potelet', e, u, 0.32, 0.1, 0.1, 0.9);
         for (let u = 4.5; u < e.L - 4.5; u += step) {
@@ -104,7 +106,8 @@
       new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry || 0, 0)), new V3(sx == null ? 1 : sx, sy == null ? (sx == null ? 1 : sx) : sy, sz == null ? (sx == null ? 1 : sx) : sz));
     function build(P) {
       const lod = P.lod, SEG = [6, 8, 10, 14][lod];
-      const B = new LY.Builder(), G = new LY.Builder(), T = new LY.Builder(), FX = [];   // T : arbres simples (repli si GLB absent) ; FX : optiques de feux (allumées par LY.RueDense)
+      const B = new LY.Builder(), G = new LY.Builder(), T = new LY.Builder(), F = new LY.Builder(), FX = [];   // F : mobilier simple (repli si le mobilier Sculta manque)
+        // T : arbres simples (repli si GLB absent) ; FX : optiques de feux (allumées par LY.RueDense)
       const cyl = (r0, r1, h, seg) => new THREE.CylinderGeometry(r0, r1, h, seg || SEG, 1);
       const feuil = (() => {   // feuillage : sphère fine bosselée à normales lissées (pas de facettes)
         const g = new THREE.IcosahedronGeometry(1, [1, 2, 4, 5][lod]), p = g.attributes.position;
@@ -121,7 +124,7 @@
         const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), D.clone().normalize());
         T.geom(cyl(r, r, h, Math.max(5, SEG - 2)), new THREE.Matrix4().compose(A.add(D.multiplyScalar(0.5)), q, new V3(1, 1, 1)), col);
       };
-      const cnt = { trottoir: 0, bordure: 0, marquage: 0, podotactile: 0, feu: 0, potelet: 0, corbeille: 0, borne: 0, arceaux: 0, bac: 0, arbre: 0 };
+      const cnt = { trottoir: 0, bordure: 0, marquage: 0, podotactile: 0, feu: 0, abribus: 0, potelet: 0, corbeille: 0, borne: 0, arceaux: 0, bac: 0, arbre: 0 };
       // Bande de service le long des bordures (3 mm au-dessus du trottoir) + bordures est/ouest manquantes
       for (const b of blocks) {
         B.box(b.x0, Y, b.z0, b.x1, Y + 0.003, b.z0 + BAND, COL.band, {}); B.box(b.x0, Y, b.z1 - BAND, b.x1, Y + 0.003, b.z1, COL.band, {});
@@ -139,21 +142,25 @@
       for (const it of P.items) {
         const { x, z, rot } = it; cnt[it.k]++;
         if (it.k === 'potelet') {
-          B.geom(cyl(0.075, 0.09, 0.82), M(x, Y + 0.41, z), COL.iron);
-          B.geom(lod > 0 ? new THREE.SphereGeometry(0.08, SEG, 4, 0, PI * 2, 0, PI / 2) : cyl(0.05, 0.075, 0.06), M(x, Y + 0.82, z), COL.iron);
-          if (lod > 0) B.geom(cyl(0.092, 0.092, 0.05), M(x, Y + 0.64, z), COL.ochre);
+          F.geom(cyl(0.075, 0.09, 0.82), M(x, Y + 0.41, z), COL.iron);
+          F.geom(lod > 0 ? new THREE.SphereGeometry(0.08, SEG, 4, 0, PI * 2, 0, PI / 2) : cyl(0.05, 0.075, 0.06), M(x, Y + 0.82, z), COL.iron);
+          if (lod > 0) F.geom(cyl(0.092, 0.092, 0.05), M(x, Y + 0.64, z), COL.ochre);
         } else if (it.k === 'corbeille') {
-          B.geom(cyl(0.035, 0.035, 0.95, 5), M(x - Math.cos(rot) * 0.22, Y + 0.475, z + Math.sin(rot) * 0.22), COL.iron);
-          B.geom(cyl(0.035, 0.035, 0.95, 5), M(x + Math.cos(rot) * 0.22, Y + 0.475, z - Math.sin(rot) * 0.22), COL.iron);
-          B.geom(cyl(0.2, 0.17, 0.62), M(x, Y + 0.55, z), COL.bin);
-          B.geom(cyl(0.215, 0.215, 0.05), M(x, Y + 0.86, z), COL.binTop);
-          if (lod > 1) B.geom(cyl(0.205, 0.205, 0.04), M(x, Y + 0.42, z), COL.ochre);
+          F.geom(cyl(0.035, 0.035, 0.95, 5), M(x - Math.cos(rot) * 0.22, Y + 0.475, z + Math.sin(rot) * 0.22), COL.iron);
+          F.geom(cyl(0.035, 0.035, 0.95, 5), M(x + Math.cos(rot) * 0.22, Y + 0.475, z - Math.sin(rot) * 0.22), COL.iron);
+          F.geom(cyl(0.2, 0.17, 0.62), M(x, Y + 0.55, z), COL.bin);
+          F.geom(cyl(0.215, 0.215, 0.05), M(x, Y + 0.86, z), COL.binTop);
+          if (lod > 1) F.geom(cyl(0.205, 0.205, 0.04), M(x, Y + 0.42, z), COL.ochre);
         } else if (it.k === 'borne') {
-          B.geom(cyl(0.15, 0.16, 0.06), M(x, Y + 0.03, z), COL.hyd);
-          B.geom(cyl(0.11, 0.12, 0.5), M(x, Y + 0.31, z), COL.hyd);
-          B.geom(lod > 0 ? new THREE.SphereGeometry(0.12, SEG, 5, 0, PI * 2, 0, PI / 2) : cyl(0.06, 0.12, 0.1), M(x, Y + 0.56, z), COL.hyd);
-          B.geom(cyl(0.035, 0.035, 0.06, 6), M(x, Y + 0.7, z), COL.hydCap);
-          if (lod > 0) { const r = rot + PI / 2; for (const sgn of [-1, 1]) B.geom(cyl(0.05, 0.05, 0.1, 6), new THREE.Matrix4().compose(new V3(x + Math.sin(r) * 0.14 * sgn, Y + 0.42, z + Math.cos(r) * 0.14 * sgn), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r, PI / 2, 'YXZ')), new V3(1, 1, 1)), COL.hydCap); }
+          F.geom(cyl(0.15, 0.16, 0.06), M(x, Y + 0.03, z), COL.hyd);
+          F.geom(cyl(0.11, 0.12, 0.5), M(x, Y + 0.31, z), COL.hyd);
+          F.geom(lod > 0 ? new THREE.SphereGeometry(0.12, SEG, 5, 0, PI * 2, 0, PI / 2) : cyl(0.06, 0.12, 0.1), M(x, Y + 0.56, z), COL.hyd);
+          F.geom(cyl(0.035, 0.035, 0.06, 6), M(x, Y + 0.7, z), COL.hydCap);
+          if (lod > 0) { const r = rot + PI / 2; for (const sgn of [-1, 1]) F.geom(cyl(0.05, 0.05, 0.1, 6), new THREE.Matrix4().compose(new V3(x + Math.sin(r) * 0.14 * sgn, Y + 0.42, z + Math.cos(r) * 0.14 * sgn), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r, PI / 2, 'YXZ')), new V3(1, 1, 1)), COL.hydCap); }
+        } else if (it.k === 'abribus') {   // repli simple : toit, fond et deux montants
+          const e = it.e, P = (u, v) => [x + e.a[0] * u + e.n[0] * v, z + e.a[1] * u + e.n[1] * v], bx = (u0, v0, u1, v1, y0, y1, c) => { const A = P(u0, v0), C = P(u1, v1); F.box(Math.min(A[0], C[0]), y0, Math.min(A[1], C[1]), Math.max(A[0], C[0]), y1, Math.max(A[1], C[1]), c, {}); };
+          bx(-1.65, -0.82, 1.65, 0.82, Y + 2.42, Y + 2.52, COL.iron); bx(-1.55, 0.55, 1.55, 0.62, Y + 0.3, Y + 2.42, COL.binTop);
+          for (const u of [-1.55, 1.55]) bx(u - 0.04, -0.6, u + 0.04, 0.62, Y, Y + 2.42, COL.iron);
         } else if (it.k === 'arceaux') {
           const e = it.e, n = 3;
           for (let i = 0; i < n; i++) {
@@ -169,14 +176,14 @@
           }
         } else if (it.k === 'bac') {
           const e = it.e, hu = 0.8, hv = 0.33, ax = Math.abs(e.a[0]) * hu + Math.abs(e.n[0]) * hv, az = Math.abs(e.a[1]) * hu + Math.abs(e.n[1]) * hv;
-          B.box(x - ax, Y, z - az, x + ax, Y + 0.5, z + az, COL.conc, {});
-          B.box(x - ax - 0.03, Y + 0.5, z - az - 0.03, x + ax + 0.03, Y + 0.55, z + az + 0.03, COL.wood, {});
-          B.box(x - ax + 0.05, Y + 0.5, z - az + 0.05, x + ax - 0.05, Y + 0.555, z + az - 0.05, COL.soil, {});
+          F.box(x - ax, Y, z - az, x + ax, Y + 0.5, z + az, COL.conc, {});
+          F.box(x - ax - 0.03, Y + 0.5, z - az - 0.03, x + ax + 0.03, Y + 0.55, z + az + 0.03, COL.wood, {});
+          F.box(x - ax + 0.05, Y + 0.5, z - az + 0.05, x + ax - 0.05, Y + 0.555, z + az - 0.05, COL.soil, {});
           const nb = lod === 0 ? 1 : 3;
           for (let i = 0; i < nb; i++) {
             const du = nb === 1 ? 0 : (i - 1) * 0.5;
-            B.geom(feuil, M(x + e.a[0] * du, Y + 0.78, z + e.a[1] * du, i, 0.3, 0.26, 0.26), COL.leaf[i % 4]);
-            if (lod > 1) B.geom(new THREE.IcosahedronGeometry(1, 0), M(x + e.a[0] * du + 0.08, Y + 0.98, z + e.a[1] * du, i, 0.07), COL.flower[i % 3]);
+            F.geom(feuil, M(x + e.a[0] * du, Y + 0.78, z + e.a[1] * du, i, 0.3, 0.26, 0.26), COL.leaf[i % 4]);
+            if (lod > 1) F.geom(new THREE.IcosahedronGeometry(1, 0), M(x + e.a[0] * du + 0.08, Y + 0.98, z + e.a[1] * du, i, 0.07), COL.flower[i % 3]);
           }
         } else if (it.k === 'arbre') {
           const h = 3.35 + ((x * 7 + z * 13) % 1 + 1) % 1 * 0.5;           // tronc dégagé : houppier au-dessus des auvents (3,15 m)
@@ -213,7 +220,7 @@
           }
         }
       }
-      return { B, G, T, FX, cnt, tris: (B.p.length + G.p.length + T.p.length) / 9 };
+      return { B, G, T, F, FX, cnt, tris: (B.p.length + G.p.length + T.p.length + F.p.length) / 9 };
     }
 
     /* ---------- Assemblage ---------- */
@@ -232,6 +239,17 @@
       if (!LY.Glb.ready) return;
       const g = LY.Glb.placeTrees(trees.map((it, i) => ({ x: it.x, y: Y, z: it.z, rot: i * 2.1 + it.x, s: (it.y1 - Y) / 6.3 })), { wind: true }, [0.6, 0.15, 0.25]);
       g.name = 'ruesArbresGlb'; scene.add(g); tmesh.visible = false; S.treeGlb = g;
+    });
+    // Mobilier Sculta (assets/props) en instances à la place des formes simples : potelets, corbeilles, bornes, bacs, abribus
+    const fcells = R.F.meshCells(W.plainMat || new THREE.MeshPhongMaterial({ vertexColors: true }), 32, 'ruesMobilier');
+    for (const m of fcells.children) { m.castShadow = lod > 0; m.receiveShadow = true; }
+    scene.add(fcells);
+    const PK = { potelet: ['potelet', 0], corbeille: ['poubelle', 0], borne: ['borne', -PI / 2], bac: ['jardiniere', 0], abribus: ['abribus', PI] };
+    if (LY.Glb) LY.Glb.promise.then(() => {
+      const Gb = LY.Glb; if (!Gb.ready || Object.values(PK).some(([n]) => !Gb.prop(n))) return;
+      const g = new THREE.Group(); g.name = 'ruesMobilierGlb';
+      for (const k in PK) { const l = P.items.filter(it => it.k === k); if (l.length) g.add(Gb.place(Gb.prop(PK[k][0]), l.map(it => ({ x: it.x, y: Y, z: it.z, rot: it.rot + PK[k][1] })), { lo: Gb.prop(PK[k][0] + '_l'), cell: 32 })); }
+      scene.add(g); fcells.visible = false; S.mobGlb = g;
     });
     const cols = [];
     for (const it of P.items) {
