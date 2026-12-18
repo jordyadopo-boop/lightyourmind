@@ -105,6 +105,18 @@
     h.box(-0.1, 1.45, -0.1, 0.1, 1.68, 0.1, 0xffffff); h.box(-0.105, 1.6, -0.105, 0.105, 1.7, 0.1, 0x3a2418);
     return [b, h].map((x) => { const m = x.mesh(MAT); return m.geometry; });
   }
+  /* voiture lointaine des autres villes : berline Sculta (niveau _l2) fusionnée en une géométrie, couleurs de sommet RVB */
+  function glbCarGeom() {
+    const G = LY.Glb, M = G && G.ready && G.models['voiture_berline_l2']; if (!M) return null;
+    const P = [], N = [], C = []; const v = new THREE_.Vector3();
+    for (const p of M.parts) {
+      const g = p.geo.index ? p.geo.toNonIndexed() : p.geo, pa = g.attributes.position, na = g.attributes.normal, ca = g.attributes.color;
+      for (let i = 0; i < pa.count; i++) { P.push(pa.getX(i), pa.getY(i), pa.getZ(i)); v.set(na.getX(i), na.getY(i), na.getZ(i)); N.push(v.x, v.y, v.z);
+        if (ca) C.push(ca.getX(i), ca.getY(i), ca.getZ(i)); else C.push(1, 1, 1); }
+    }
+    const g = new THREE_.BufferGeometry(); g.setAttribute('position', new THREE_.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE_.Float32BufferAttribute(N, 3));
+    g.setAttribute('color', new THREE_.Float32BufferAttribute(C, 3)); g.computeBoundingSphere(); return g;
+  }
   function carGeom() {
     const B = new LY.Builder();
     B.box(-2.1, 0.32, -0.9, 2.1, 0.95, 0.9, 0xffffff); B.box(-1.1, 0.95, -0.8, 1.2, 1.5, 0.8, 0xe8e0d0); B.box(-1.12, 1.0, -0.82, 1.22, 1.45, 0.82, 0x2c1a10);
@@ -128,7 +140,7 @@
 
     function ensurePools() {
       if (pool.peds) return;
-      const [gb, gh] = pedGeoms(); geo.car = carGeom();
+      const [gb, gh] = pedGeoms(); geo.car = glbCarGeom() || carGeom();
       const np = Math.max(24, (LY.gfx.peds || 14) * 4), nc = Math.max(10, (LY.gfx.cars || 10) * 2);
       pool.nPed = np; pool.nCar = nc;
       pool.peds = new THREE_.InstancedMesh(gb, MAT, np); pool.heads = new THREE_.InstancedMesh(gh, MAT, np); pool.cars = new THREE_.InstancedMesh(geo.car, MAT, nc);

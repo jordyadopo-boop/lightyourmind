@@ -338,7 +338,7 @@
     L.rue = RD;
     L.update = function (dt, T) {
       if (!L.active && !L.prev) return;
-      if (RD && L.active) RD.update(dt, T, P.pos.x, P.pos.z);
+      if (RD && L.active) { RD.update(dt, T, P.pos.x, P.pos.z); if (!document.body.classList.contains('driving')) RD.pushOut(P.pos, 0.35); }
       if (crowd && L.active) crowd(Math.min(dt, 0.1), T);
       ring.rotation.z = T * 0.6; ring2.rotation.x = T * 0.9; holo.rotation.y = T * 0.3; holo.material.opacity = 0.1 + Math.sin(T * 2) * 0.03;
       for (const s of signs) s.material.opacity = 0.85 + Math.sin(T * 3 + s.position.x) * 0.15;

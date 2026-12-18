@@ -36,6 +36,28 @@
       [box(6, 0.25, 1.4, 0, 0.2, -6.2), 0xe8d8c4], [box(1.1, 1.1, 2.2, 3.4, -0.9, 1.4), 0x9a8a7a], [box(1.1, 1.1, 2.2, -3.4, -0.9, 1.4), 0x9a8a7a]
     ]);
     const planes = new THREE.InstancedMesh(planeGeo, mat, NP); planes.frustumCulled = false; G.add(planes);
+    // avion de ligne Sculta (models/city/avion_ligne.glb, nez +X) : remplace la forme de repli dès que les GLB sont prêts
+    // bas/moyen (téléphone) : avion_ligne_l1 ≈ 1,7k tri au lieu de 3,9k ; rechargé si le niveau change
+    let skinned = '';
+    const planeVariant = () => (LY.gfx && (LY.gfx.level === 'bas' || LY.gfx.level === 'moyen') ? 'avion_ligne_l1' : 'avion_ligne');
+    function skinPlane() {
+      const Gb = LY.Glb, v = planeVariant(), M = Gb && Gb.ready && (Gb.models[v] || Gb.models.avion_ligne); skinned = v; if (!M) return;
+      const P = [], N = [], C = [];
+      for (const q of M.parts) {
+        const g = (q.geo.index ? q.geo.toNonIndexed() : q.geo.clone()).rotateY(-Math.PI / 2), pa = g.attributes.position, na = g.attributes.normal, ca = g.attributes.color;
+        for (let i = 0; i < pa.count; i++) { P.push(pa.getX(i), pa.getY(i), pa.getZ(i)); N.push(na.getX(i), na.getY(i), na.getZ(i)); if (ca) C.push(ca.getX(i), ca.getY(i), ca.getZ(i)); else C.push(1, 1, 1); }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeBoundingSphere();
+      if (planes.userData.sculta) planes.geometry.dispose();
+      planes.geometry = g; planes.userData.sculta = true;
+    }
+    // altitude plancher : toujours au-dessus du plus haut bâtiment (+ 60 m), recalculée si la ville change
+    let roof = 0, nCol = -1;
+    function minAlt() {
+      if (W.colliders.length !== nCol) { nCol = W.colliders.length; roof = 0; for (const b of W.colliders) if (!b.veh && b.y1 < 2000) roof = Math.max(roof, b.y1); }
+      return Math.max(170, roof + 60);
+    }
     // traînées de condensation : ruban qui s'estompe vers l'arrière (shader minimal instancié)
     const trailGeo = new THREE.BoxGeometry(1.4, 0.6, 1, 1, 1, 1).translate(0, 0, -0.5);
     const trailMat = new THREE.ShaderMaterial({
@@ -52,7 +74,7 @@
       // trajectoire rectiligne passant à |off| m de la caméra
       const t0 = mid ? (rnd() - 0.5) * R : -R;
       p.x = cx - p.dz * off + p.dx * t0; p.z = cz + p.dx * off + p.dz * t0;
-      p.y = 170 + rnd() * 140; p.v = 55 + rnd() * 35; p.ph = rnd() * 10; p.trail = 90 + rnd() * 110;
+      p.y = minAlt() + rnd() * 140; p.v = 55 + rnd() * 35; p.ph = rnd() * 10; p.trail = 90 + rnd() * 110;
     }
     for (let i = 0; i < NP; i++) { const p = {}; spawnPlane(p, true); PL.push(p); }
 
@@ -70,7 +92,7 @@
     function spawnBalloon(b) {
       const a = rnd() * 6.283, d = 260 + rnd() * 300;
       b.x = camera.position.x + Math.cos(a) * d; b.z = camera.position.z + Math.sin(a) * d;
-      b.y = 70 + rnd() * 90; b.ph = rnd() * 6.283; b.s = 0.8 + rnd() * 0.5; b.k = 0;
+      b.y = Math.max(70, minAlt() - 35) + rnd() * 90; b.ph = rnd() * 6.283; b.s = 0.8 + rnd() * 0.5; b.k = 0;
     }
     for (let i = 0; i < NB; i++) { const b = {}; spawnBalloon(b); b.k = 1; BL.push(b); }
 
@@ -81,7 +103,7 @@
     const lm = new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     const lights = new THREE.Points(lg, lm); lights.frustumCulled = false; G.add(lights);
 
-    const A = { planes: PL, balloons: BL, group: G };
+    const A = { planes: PL, balloons: BL, group: G, mesh: planes, minAlt };
     let night = 0;
     A.update = function (dt, T) {
       const away = !!(P && (P.room || P.ship || P.ly10));
@@ -95,8 +117,10 @@
       let li = 0;
       const setL = (x, y, z, r, g, b) => { lp[li * 3] = x; lp[li * 3 + 1] = y; lp[li * 3 + 2] = z; lc[li * 3] = r; lc[li * 3 + 1] = g; lc[li * 3 + 2] = b; li++; };
       const lk = 0.25 + night * 0.75;
+      if (skinned !== planeVariant() && LY.Glb && LY.Glb.ready) skinPlane();
+      const floor = minAlt();
       for (let i = 0; i < np; i++) {
-        const p = PL[i];
+        const p = PL[i]; if (p.y < floor) p.y = floor + 10;
         p.x += p.dx * p.v * dt; p.z += p.dz * p.v * dt;
         const rx = p.x - cx, rz = p.z - cz;
         if (rx * rx + rz * rz > 1200 * 1200 && rx * p.dx + rz * p.dz > 0) spawnPlane(p, false);

@@ -1270,6 +1270,7 @@
     W.apt = W.rooms.find((r) => r.id === 'apt'); W.bar = W.rooms.find((r) => r.id === 'bar');
     W.XS = XS; W.ZS = ZS; W.RW = RW; W.WALK = WALK;
     void quality;
+    W.parkedCars = GL.cars;
     return W;
   };
 })();

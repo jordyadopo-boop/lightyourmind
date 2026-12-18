@@ -260,7 +260,7 @@
     F.onRespawn = () => { if (prevRespawn) prevRespawn(); if (fight(step())) fail('Tu es tombé·e au combat.'); };
 
     /* ---------- Récompenses uniques ---------- */
-    const CARS = { comete: () => ({ x: W.garage.x1 + 4, z: W.garage.z1 + 4.5, yaw: Math.PI / 2 }), braise: () => ({ x: 106, z: 47, yaw: -Math.PI / 2 }), eclat: () => ({ x: 91, z: 52, yaw: -Math.PI / 2 }) };
+    const CARS = { comete: () => ({ x: W.garage.x1 + 4, z: W.garage.z1 + 4.5, yaw: Math.PI / 2 }), braise: () => ({ x: 106, z: 47, yaw: -Math.PI / 2 }), eclat: () => ({ x: 91, z: 56, yaw: -Math.PI / 2 }) };
     const cars = {};
     function spawnCar(id) {
       if (cars[id] || !VS) return; const p = CARS[id](); const v = VS.add(id, p.x, 0.16, p.z, p.yaw); cars[id] = v;

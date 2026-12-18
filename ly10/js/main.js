@@ -40,7 +40,7 @@
   let drive = null;
   const garageCars = VS.list.slice();
   // Prototype d'Exode (étape 7) : garé sur le quai, près d'Inès, utilisable une fois « Le prototype volé » terminé
-  const zeph = VS.add('volante', 98, 0.16, 52, -Math.PI / 2);
+  const zeph = VS.add('volante', 108, 0.16, 52, -Math.PI / 2);
   W.interactions.push({
     get x() { return zeph.pos.x; }, get z() { return zeph.pos.z; }, get y() { return zeph.pos.y; }, r: 3.4,
     get label() { return unlocked() ? 'Monter — ' + zeph.spec.name : 'Prototype d’Exode — réservé aux pilotes recrutés'; },
@@ -52,7 +52,7 @@
     g.strokeStyle = '#ffb347'; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.stroke();
     g.fillStyle = '#ffc86b'; g.font = '700 120px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('E', 128, 134);
     const pad = new THREE.Mesh(new THREE.CircleGeometry(6, 40), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
-    pad.rotation.x = -Math.PI / 2; pad.position.set(98, 0.05, 52); scene.add(pad);
+    pad.rotation.x = -Math.PI / 2; pad.position.set(108, 0.05, 52); scene.add(pad);
   }
   const unlocked = () => !!(mis && mis.done.includes('proto'));
   for (const v of garageCars) W.interactions.push({
@@ -1020,7 +1020,7 @@
     cam.curDist = hit < cam.curDist ? hit : cam.curDist + (hit - cam.curDist) * (1 - Math.exp(-dt * 4));
     camPos.copy(tgt).addScaledVector(dir, cam.curDist);
     if (P.diving) camPos.y = Math.min(camPos.y, W.waterY - 0.55); // plongée : la caméra passe sous la surface
-    camera.position.copy(camPos);
+    camera.position.copy(camPos); if (LY.Glb && LY.Glb.camFade) LY.Glb.camFade(camPos, tgt);  // couronnes proches effacées : vue jamais obstruée
     camera.lookAt(tgt);
   }
 
@@ -1053,7 +1053,7 @@
     camPos.copy(tgt).addScaledVector(dir, cam.curDist);
     shake *= Math.exp(-dt * 6);
     if (shake > 0.01) camPos.add(tmp.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(shake * 0.5));
-    camera.position.copy(camPos);
+    camera.position.copy(camPos); if (LY.Glb && LY.Glb.camFade) LY.Glb.camFade(camPos, tgt);
     camera.lookAt(tgt.x, tgt.y + 0.3, tgt.z);
     const fov = 62 + Math.min(1, sp / (air ? s.flight.maxSpeed : s.maxSpeed)) * 10 + (v.boosting ? 6 : 0);
     if (Math.abs(fov - camera.fov) > 0.05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 4)); camera.updateProjectionMatrix(); }
@@ -1231,7 +1231,7 @@
     }
     W.update(T, dt);
     if (playing) mis.update(dt, T);
-    life.update(T, dt, minutes / 60); if (quart.update) quart.update(dt, T); metro.update(dt, T); marche.update(dt, T); quart.ambience(P.pos.x, P.pos.z); rue.update(dt); if (rueDense) rueDense.update(dt, T, P.pos.x, P.pos.z); meteo.update(T, dt); aero.update(dt, T);
+    life.update(T, dt, minutes / 60); if (quart.update) quart.update(dt, T); metro.update(dt, T); marche.update(dt, T); quart.ambience(P.pos.x, P.pos.z); rue.update(dt); if (rueDense) { rueDense.update(dt, T, P.pos.x, P.pos.z); if (!document.body.classList.contains('driving')) rueDense.pushOut(P.pos, 0.35); } meteo.update(T, dt); aero.update(dt, T);
     arche.update(dt, T); ly10.update(dt, T); zones.update(dt, T); meteo.planet(T, dt); voyage.update(dt, T, playing && !paused);
     failles.tick(T);
     if (playing && !paused) {

@@ -157,6 +157,7 @@
   const TAIL_GLOW = new THREE.MeshBasicMaterial({ map: TAIL_POOL.map, color: 0xff3018, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   // traînées lumineuses des feux à haute vitesse (Haut/Ultra)
   const TRAIL = new THREE.MeshBasicMaterial({ color: 0xff5a2a, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  LY.carPools = { head: HEAD_POOL, tail: TAIL_POOL };   // flaques de phares / feux au sol, partagées avec le trafic GLB (rue_dense)
   LY.carNight = function (n) { HEAD_POOL.opacity = 0.55 * n; TAIL_POOL.opacity = 0.5 * n; TAIL_GLOW.opacity = 0.3 + 1.0 * n; TRAIL.opacity = 0.25 + 0.45 * n; };
   const FLAME_O = new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
   const FLAME_I = new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -824,6 +825,21 @@
   }
 
   /* ---------- Véhicule ---------- */
+  /* Voitures au sol : carrosserie Sculta (models/city/voiture_<id>.glb) à la place du modèle code, une fois les GLB chargés.
+     Le modèle code reste en mémoire (gabarit, accessoires, contrôles e2e) mais n'est plus affiché. */
+  function glbSkin(v) {
+    const s = v.spec, m = v.m, G = LY.Glb; m.glbTried = true;
+    if (s.kind !== 'car' || s.flight || s.model || !G.models['voiture_' + s.id]) return;
+    const name = G.car(s.id, lodN() >= 2 ? 0 : 1), M = G.models[name]; if (!M) return;
+    const bb = new THREE.Box3(); for (const p of M.parts) { p.geo.computeBoundingBox(); bb.union(p.geo.boundingBox); }
+    const g = G.place(name, [{ x: 0, z: 0, col: v._painted == null ? s.color : v._painted }], { shiny: true });
+    g.rotation.y = -Math.PI / 2; g.scale.setScalar(s.len / (bb.max.x - bb.min.x)); g.name = 'carrosserie';
+    const hide = new Set([m.body, m.glass].concat(m.wheels.map((w) => w.spin))); m.tilt.children.forEach((o) => { if (o.isMesh && (hide.has(o) || o.name === 'plaque' || o.material === GLOW)) o.visible = false; });
+    m.tilt.add(g); m.glb = g;
+    g.traverse((o) => { if (o.isInstancedMesh && o.instanceColor) m.glbTint = o; });
+  }
+  LY.glbPaint = function (v, col) { const t = v.m && v.m.glbTint; if (t) { t.setColorAt(0, new THREE.Color(col == null ? v.spec.color : col)); t.instanceColor.needsUpdate = true; } };
+
   class Vehicle {
     constructor(id, x, y, z, yaw, scene) {
       const s = (this.spec = Object.assign({ id }, LY.VEHICLES[id]));
@@ -1023,6 +1039,7 @@
     // Pose du modèle : assiette, roulis/inclinaison, roues, flammes
     sync(dt, near, sys) {
       const s = this.spec, m = this.m, vf = this.speed;
+      if (!m.glbTried && LY.Glb && LY.Glb.ready) glbSkin(this);
       this.dy += (this.pos.y - this.dy) * (this.pos.y < this.dy - 0.5 ? 1 : 1 - Math.exp(-dt * 22));
       m.root.position.set(this.pos.x, this.dy, this.pos.z);
       m.root.rotation.y = this.yaw;

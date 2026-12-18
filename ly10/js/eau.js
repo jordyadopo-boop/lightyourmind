@@ -43,10 +43,14 @@
     }
 
     /* ---------- Particules : écume, sillages, éclaboussures (nombre selon gfx) ---------- */
-    const FOAM_G = new THREE.CircleGeometry(1, 8); FOAM_G.rotateX(-Math.PI / 2);
+    const FOAM_G = new THREE.CircleGeometry(1, 32); FOAM_G.rotateX(-Math.PI / 2);
+    // écume ronde et douce : dégradé radial (opaque au cœur, nul au bord) — aucune facette visible
+    const FOAM_T = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, 'rgba(255,255,255,0.85)'); g.addColorStop(0.45, 'rgba(255,255,255,0.55)'); g.addColorStop(0.8, 'rgba(255,255,255,0.15)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
     const parts = [];
     for (let i = 0; i < 110; i++) {
-      const m = new THREE.Mesh(FOAM_G, new THREE.MeshBasicMaterial({ color: 0xfff1d6, transparent: true, opacity: 0, depthWrite: false }));
+      const m = new THREE.Mesh(FOAM_G, new THREE.MeshBasicMaterial({ color: 0xfff1d6, map: FOAM_T, transparent: true, opacity: 0, depthWrite: false }));
       m.visible = false; m.renderOrder = 3; scene.add(m); parts.push({ m, life: 0, max: 1, vx: 0, vy: 0, vz: 0, s: 1, flat: true });
     }
     const cap = () => [16, 45, 80, 110][Math.max(0, Math.min(3, G.lod | 0))];
@@ -92,7 +96,7 @@
       g.computeVertexNormals(); return g;
     }
     function hull(W, y0, y1, z0, z1, m, p, rise) {
-      const o = new THREE.Mesh(hullGeo(W, y0, y1, z0, z1, rise), m); o.castShadow = true; o.receiveShadow = true; p.add(o); return o;
+      const o = new THREE.Mesh(hullGeo(W, y0, y1, z0, z1, rise), m); o.userData.sk = 1; o.castShadow = true; o.receiveShadow = true; p.add(o); return o;
     }
     // pont à la forme de la coque
     function deck(W, y, th, z0, z1, m, p) {
@@ -101,32 +105,41 @@
       for (let i = n; i >= 0; i--) { const t = i / n; sh.lineTo(-W / 2 * hullW(t), z0 + t * (z1 - z0)); }
       const g = new THREE.ExtrudeGeometry(sh, { depth: th, bevelEnabled: false }); g.rotateX(Math.PI / 2); g.translate(0, y + th / 2, 0);
       g.computeVertexNormals();
-      const o = new THREE.Mesh(g, m); o.receiveShadow = true; p.add(o); return o;
+      const o = new THREE.Mesh(g, m); o.userData.sk = 1; o.receiveShadow = true; p.add(o); return o;
+    }
+    /* lot 6 : coques et superstructures Sculta (models/city/bateau_<id>{,_l1}.glb) posées dès que LY.Glb est prêt ;
+     * les pièces de code marquées « sk » sont alors masquées (cabine du yacht conservée à l'intérieur de la coque Sculta). */
+    const pend = [], sk = (o) => { o.userData.sk = 1; return o; };
+    function skin(out) {
+      const Gb = LY.Glb, name = 'bateau_' + out.id + ((LY.gfx && LY.gfx.lod >= 2) ? '' : '_l1');
+      if (!Gb.models[name]) return;
+      const g = Gb.place(name, [{ x: 0, z: 0, col: out.col }], { shiny: true }); g.rotation.y = -Math.PI / 2; g.name = 'coque_sculta';
+      out.root.traverse((o) => { if (o.userData.sk) o.visible = false; }); out.root.add(g); out.glb = g;
     }
     function build(s) {
       const root = new THREE.Group(), hullM = mat(s.col, { roughness: 0.4, metalness: 0.1 });
       const seat = new THREE.Group(); root.add(seat);
-      const L = s.len, Wd = s.wid, out = { root, seat };
+      const L = s.len, Wd = s.wid, out = { root, seat, id: s.id, col: s.col }; pend.push(out);
       if (s.id === 'jetski') {
         hull(Wd, 0, 0.5, -L * 0.48, L * 0.52, hullM, root, 0.7);
         hull(Wd + 0.05, 0.02, 0.12, -L * 0.49, L * 0.4, dark, root, 0.2);
         deck(Wd * 0.9, 0.5, 0.04, -L * 0.46, L * 0.4, mat(0x2a1e18), root);
-        box(0.4, 0.25, 1.1, dark, 0, 0.62, -0.3, root); box(0.9, 0.06, 0.06, chrome, 0, 0.95, 0.45, root); box(0.08, 0.35, 0.08, chrome, 0, 0.78, 0.45, root);
+        sk(box(0.4, 0.25, 1.1, dark, 0, 0.62, -0.3, root)); sk(box(0.9, 0.06, 0.06, chrome, 0, 0.95, 0.45, root)); sk(box(0.08, 0.35, 0.08, chrome, 0, 0.78, 0.45, root));
         seat.position.set(0, 0.05, -0.45);
       } else if (s.id === 'vedette' || s.id === 'voilier') {
         hull(Wd, 0, 0.9, -L * 0.5, L * 0.32 + 1.05, hullM, root);
         hull(Wd + 0.05, 0.1, 0.22, -L * 0.505, L * 0.32 + 0.95, mat(0x3b2418), root, 0.3);
         deck(Wd * 0.92, 0.92, 0.05, -L * 0.47, L * 0.32 + 0.9, wood, root);
         if (s.id === 'vedette') {
-          const ws = box(Wd * 0.8, 0.5, 0.06, new THREE.MeshStandardMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.45 }), 0, 1.2, 0.6, root); ws.rotation.x = -0.4;
-          box(0.9, 0.5, 0.7, dark, 0, 1.15, -0.4, root); box(1.4, 0.4, 0.8, mat(0xf1dcb7), 0, 1.1, -1.8, root);
+          const ws = sk(box(Wd * 0.8, 0.5, 0.06, new THREE.MeshStandardMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.45 }), 0, 1.2, 0.6, root)); ws.rotation.x = -0.4;
+          sk(box(0.9, 0.5, 0.7, dark, 0, 1.15, -0.4, root)); sk(box(1.4, 0.4, 0.8, mat(0xf1dcb7), 0, 1.1, -1.8, root));
         } else {
-          box(0.12, 7, 0.12, chrome, 0, 4.4, 0.6, root);
+          { const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 7, 12), chrome); mast.position.set(0, 4.4, 0.6); mast.castShadow = true; root.add(mast); }
           const boom = new THREE.Group(); boom.position.set(0, 1.4, 0.6); root.add(boom);
           box(0.08, 0.08, 3.2, chrome, 0, 0, -1.6, boom);
           const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.1, 0, 0, 6.2, 0, 0, 0.1, -3.1], 3)); sg.computeVertexNormals();
           const sail = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: 0xfff1d6, side: THREE.DoubleSide, roughness: 0.9 })); sail.castShadow = true; boom.add(sail);
-          box(1.2, 0.5, 1.6, mat(0xf1dcb7), 0, 1.15, -1.6, root);
+          sk(box(1.2, 0.5, 1.6, mat(0xf1dcb7), 0, 1.15, -1.6, root));
           out.boom = boom;
         }
       } else {
@@ -627,6 +640,7 @@
 
     function update(dt, T) {
       tNow = T; fondUpdate(dt, T);
+      if (pend.length && LY.Glb && LY.Glb.ready) pend.splice(0).forEach(skin);
       const drv = getDrive();
       for (const b of boats) {
         b.m.root.visible = b.world === 'ly10' ? ly10.active : !ly10.active;

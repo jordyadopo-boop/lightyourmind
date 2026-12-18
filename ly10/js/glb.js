@@ -7,7 +7,8 @@
   /* Voitures (tools/make_voitures.py) : 6 modèles de marques inventées, chacun en 3 niveaux de détail (L0 ~15k, L1 ~5k, L2 ~0,8k triangles). */
   const CARS = ['citadine', 'berline', 'suv', 'sportive', 'utilitaire', 'taxi'], CAR_LV = ['', '_l1', '_l2'];
   const CAR_NAMES = []; for (const c of CARS) for (const l of CAR_LV) CAR_NAMES.push('voiture_' + c + l);
-  const NAMES = CAR_NAMES.concat(['pieton', 'lampadaire', 'banc', 'arbre', 'palmier', 'poubelle', 'panneau', 'feux', 'passant_corps', 'passant_jambe', 'passant_bras', 'globe', 'etal', 'arbre_b', 'arbre_c', 'passant_corps_b','passant_corps_c','passant_corps_d','passant_corps_e','passant_corps_f','passant_corps_g','passant_corps_h','passant_bras_c','passant_bras_f']);
+  const BOAT_NAMES = []; for (const b of ['jetski', 'vedette', 'voilier', 'yacht']) BOAT_NAMES.push('bateau_' + b, 'bateau_' + b + '_l1');
+  const NAMES = CAR_NAMES.concat(BOAT_NAMES, ['avion_ligne', 'avion_ligne_l1', 'pieton', 'lampadaire', 'banc', 'arbre', 'palmier', 'poubelle', 'panneau', 'feux', 'passant_corps', 'passant_jambe', 'passant_bras', 'globe', 'etal', 'arbre_b', 'arbre_c', 'passant_corps_b','passant_corps_c','passant_corps_d','passant_corps_e','passant_corps_f','passant_corps_g','passant_corps_h','passant_bras_c','passant_bras_f']);
   const G = LY.Glb = { ready: false, failed: false, models: {}, loaded: 0, wanted: NAMES.length, dir: 'models/city/', stats: { instances: 0, draws: 0 } };
   const mats = {};
   function mat(kind, shiny) {
@@ -420,6 +421,7 @@
         if (L === cg && M.mid) { im.userData.lv = [geo, wrap(M.mid[pi])]; MIDS.push(im); if (G.lite) im.geometry = im.userData.lv[1]; }
         if (im.castShadow && /^p:/.test(name) && !/^p:(feuillu|cypres)/.test(name)) { PSH.push(im); if (G.lite) im.castShadow = false; }  // mobilier Sculta : sans ombre portée sur téléphone bas/moyen (budget)
         L.add(im); if (L === cg && lv[1]) (cg.userData.cell.hi = cg.userData.cell.hi || []).push(im); G.stats.draws++;
+        if (o.wind || o.camFade) cl.forEach((it, i) => camFadeAdd(M, it, im, i));  // couronnes : effacées si la caméra y entre ou si elles masquent le joueur
       }
       grp.add(cg);
     }
@@ -439,6 +441,32 @@
   }
   G.allege = allege;
   const CELL = 48, CELLS = [], MIDS = [], PSH = [], cw0 = new THREE.Vector3(), cw1 = new THREE.Vector3();
+  /* Caméra jamais obstruée : registre des instances « volumineuses » (couronnes d'arbres…) par cases de 8 m ;
+     G.camFade(cam, cible) efface (échelle nulle) celles où la caméra pénètre ou qui coupent la ligne caméra → joueur, et les rétablit ensuite. */
+  const FADE = new Map(), FADED = new Map(), fv = new THREE.Vector3(), fw = new THREE.Vector3(), Z16 = new THREE.Matrix4().makeScale(0, 0, 0);
+  function camFadeAdd(M, it, im, i) {
+    if (!M.crown) { const bx = new THREE.Box3(); for (const p of M.parts) { if (!p.geo.boundingBox) p.geo.computeBoundingBox(); bx.union(p.geo.boundingBox); }
+      const r = Math.max(bx.max.x - bx.min.x, bx.max.z - bx.min.z) / 2; M.crown = { r, y: Math.max(bx.min.y + r, bx.max.y - r), cx: (bx.min.x + bx.max.x) / 2, cz: (bx.min.z + bx.max.z) / 2 }; }
+    const k = it.s || 1, C = M.crown, a = it.rot || 0, ca = Math.cos(a), sa = Math.sin(a);
+    const key = Math.floor(it.x / 8) + ',' + Math.floor(it.z / 8), id = it.x.toFixed(2) + ',' + it.z.toFixed(2);
+    let L = FADE.get(key); if (!L) FADE.set(key, L = []);
+    let e = L.find((q) => q.id === id);
+    if (!e) L.push(e = { id, x: it.x + (C.cx * ca + C.cz * sa) * k, y: (it.y || 0) + C.y * k, z: it.z + (-C.cx * sa + C.cz * ca) * k, r: C.r * k, ims: [] });
+    const m = new THREE.Matrix4(); im.getMatrixAt(i, m); e.ims.push({ im, i, m });
+  }
+  G.camFade = function (cam, tgt) {
+    const seen = new Set(), cx = Math.floor(cam.x / 8), cz = Math.floor(cam.z / 8);
+    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) { const L = FADE.get((cx + dx) + ',' + (cz + dz)); if (!L) continue;
+      for (const e of L) {
+        fv.set(e.x, e.y, e.z); const was = FADED.has(e), pad = was ? 1.0 : 0.6;
+        let hit = fv.distanceTo(cam) < e.r + pad;  // caméra dans (ou au ras de) la couronne
+        if (!hit) { fw.subVectors(tgt, cam); const t = Math.max(0, Math.min(1, fv.clone().sub(cam).dot(fw) / Math.max(1e-6, fw.lengthSq()))); hit = fw.multiplyScalar(t).add(cam).distanceTo(fv) < e.r * 0.8 + (was ? 0.3 : 0); }
+        if (hit) seen.add(e);
+      } }
+    for (const e of seen) if (!FADED.has(e)) { FADED.set(e, 1); for (const q of e.ims) { q.im.setMatrixAt(q.i, Z16); q.im.instanceMatrix.needsUpdate = true; } }
+    for (const e of FADED.keys()) if (!seen.has(e)) { FADED.delete(e); for (const q of e.ims) { q.im.setMatrixAt(q.i, q.m); q.im.instanceMatrix.needsUpdate = true; } }
+    return FADED.size;
+  };
   /* Écarte les cellules au-delà de la distance d'affichage du niveau graphique (appelé à chaque image). */
   G.cull = function (camera) {
     if (LY.gfx && LY.gfx.budget) LY.gfx.budget(LY.frameTris);

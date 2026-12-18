@@ -79,7 +79,7 @@
         const hit = Math.abs(src[i] - k.r) < 0.004 && Math.abs(src[i + 1] - k.g) < 0.004 && Math.abs(src[i + 2] - k.b) < 0.004;
         c.array[i] = hit ? to.r : src[i]; c.array[i + 1] = hit ? to.g : src[i + 1]; c.array[i + 2] = hit ? to.b : src[i + 2];
       }
-      c.needsUpdate = true; v._painted = col;
+      c.needsUpdate = true; v._painted = col; if (LY.glbPaint) LY.glbPaint(v, col);
     }
     Pg.apply = function () {
       const u = st.up, sm = 1 + 0.07 * u.speed;

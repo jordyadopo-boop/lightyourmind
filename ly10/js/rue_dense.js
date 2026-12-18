@@ -359,6 +359,11 @@
           const nm = G.car(t, lv); if (dyn['c' + nm]) continue;
           const d = G.dynamic(nm, NC, { shadow: lod >= 1 && lv < 2, shiny: true }); if (d) { dyn['c' + nm] = d; d.n = 0; }
         }
+        if (LY.carPools) { // nuit : flaques de phares (devant) et de feux rouges (derrière), 2 triangles chacune, instanciées
+          const mk = (w, l, dx, m) => { const g = new THREE.PlaneGeometry(w, l); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 2); g.translate(dx, 0.04, 0);
+            const im = new THREE.InstancedMesh(g, m, NC); im.count = 0; im.frustumCulled = false; im.renderOrder = 2; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); root.add(im); return im; };
+          pools = [mk(6, 14, 9.2, LY.carPools.head), mk(3, 2.2, -3.1, LY.carPools.tail)];
+        }
         for (const k in dyn) if (dyn[k]) root.add(dyn[k].group);
         D.glb = true;
       }) : Promise.resolve();
@@ -486,6 +491,7 @@
           if (w.s < lo || w.s > hi || dp > RW_) w.on = false;
         }
       }
+      let pools = null, nightK = 0; const qP = new THREE.Quaternion(), mP = new THREE.Matrix4(), vP = new THREE.Vector3(), sP = new THREE.Vector3(1, 1, 1), upP = new THREE.Vector3(0, 1, 0);
       function draw() {
         if (!dyn || !dyn.foule) return;
         dyn.foule.begin();
@@ -498,13 +504,15 @@
           dyn.foule.add(w.vr, p[0], y, p[1], rot, k, w.shirt, w.pants, w.v > 0.15 ? 0.5 : 0, 0, 0, w.v > 0.15 ? w.ph : null);
         }
         dyn.foule.end();
-        const CD = [], cl0 = LY.gfx && LY.gfx.carLod || [16, 45], kk = LY.gfx && LY.gfx.touch ? Math.sqrt(LY.gfx.budgetK) : 1, cl = [cl0[0] * kk, cl0[1] * kk];
+        let np = 0; const CD = [], cl0 = LY.gfx && LY.gfx.carLod || [16, 45], kk = LY.gfx && LY.gfx.touch ? Math.sqrt(LY.gfx.budgetK) : 1, cl = [cl0[0] * kk, cl0[1] * kk], cfar = LY.gfx && LY.gfx.touch ? cl[1] * 5 : Infinity; // tél. : voitures lointaines omises (budget triangles)
         for (const k in dyn) if (k[0] === 'c' && dyn[k]) { dyn[k].n = 0; CD.push(dyn[k]); }
         for (const c of cars) {
           if (!c.on) continue; const p = carPos(c), rot = c.axis === 'x' ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? -Math.PI / 2 : Math.PI / 2);
-          const dd = Math.hypot(p[0] - player.x, p[1] - player.z), d = dyn['c' + LY.Glb.car(c.m | 0, dd < cl[0] ? 0 : dd < cl[1] ? 1 : 2)]; if (!d) continue;
+          const dd = Math.hypot(p[0] - player.x, p[1] - player.z); if (dd > cfar) continue; const d = dyn['c' + LY.Glb.car(c.m | 0, dd < cl[0] ? 0 : dd < cl[1] ? 1 : 2)]; if (!d) continue;
           d.set(d.n++, p[0], o.carY ? o.carY(p[0], p[1]) : RY, p[1], rot, 1, c.col, 0);
+          if (pools && nightK > 0.05 && dd < 90) { qP.setFromAxisAngle(upP, rot); mP.compose(vP.set(p[0], o.carY ? o.carY(p[0], p[1]) : RY, p[1]), qP, sP); for (const im of pools) im.setMatrixAt(np, mP); np++; }
         }
+        if (pools) for (const im of pools) { im.count = np; im.instanceMatrix.needsUpdate = true; }
         for (const d of CD) { d.count(d.n); d.flush(); }
       }
       let inited = false;
@@ -522,7 +530,7 @@
         player.x = px; player.z = pz;
         const env = o.env ? o.env() : { night: 0, wet: 0, wind: 0 };
         // éclairage des vitrines/enseignes selon la nuit ; reflets selon la pluie
-        const n = env.night || 0, kw = 0.62 + 0.6 * n, ks = 0.8 + 0.45 * n;
+        const n = env.night || 0; nightK = n; const kw = 0.62 + 0.6 * n, ks = 0.8 + 0.45 * n;
         mWin.color.setScalar(kw); mSign.color.setScalar(ks); mBlade.color.setScalar(0.45 + 0.9 * n);
         mRef.opacity = Math.min(1, (env.wet || 0) * (0.22 + 0.7 * n));
         bMat.opacity = 0.25 + 0.75 * n; bMat.size = 0.4 + 0.25 * n; hMat.opacity = n * 0.85;
@@ -533,6 +541,23 @@
         lastP = [px, pz];
         updateCars(dt, T); updateWalkers(dt, T); draw();
       };
+      // le joueur à pied ne traverse pas les voitures du trafic (boîte orientée 4.6 × 2 m)
+      D.pushOut = function (pos, r) {
+        if (!inited || (o.active && !o.active()) || pos.y > 2.2) return false;
+        let hit = false;
+        for (const c of cars) {
+          if (!c.on) continue;
+          const p = carPos(c), dx = pos.x - p[0], dz = pos.z - p[1];
+          const a = c.axis === 'x' ? dx : dz, l = c.axis === 'x' ? dz : dx;
+          const ha = 2.35 + r, hl = 1.0 + r, oa = ha - Math.abs(a), ol = hl - Math.abs(l);
+          if (oa <= 0 || ol <= 0) continue;
+          hit = true;
+          if (oa < ol) { const s = (a < 0 ? -1 : 1) * oa; if (c.axis === 'x') pos.x += s; else pos.z += s; }
+          else { const s = (l < 0 ? -1 : 1) * ol; if (c.axis === 'x') pos.z += s; else pos.x += s; }
+        }
+        return hit;
+      };
+      D.carBoxes = () => cars.filter(c => c.on).map(c => { const p = carPos(c), hx = c.axis === 'x' ? 2.35 : 1.0, hz = c.axis === 'x' ? 1.0 : 2.35; return { x0: p[0] - hx, x1: p[0] + hx, z0: p[1] - hz, z1: p[1] + hz }; });
       D.ready = ready;
       D.counts = () => ({ walkers: walkers.filter(w => w.on).length, cars: cars.filter(c => c.on).length, shops: shops.length, blades: nBlade, awnings: nAwn, stalls: nStall, globes: globes.length, lens: lens.length, bulbs: bulbs.length / 3 });
       return D;

@@ -160,11 +160,11 @@
         intro: [['Inès (Exode)', 'Avec la batterie, le Zéphyr est enfin prêt. Exode te recrute : il roule comme une voiture, mais il vole.'],
           ['Inès (Exode)', TCH ? 'Monte à bord : tout se fait au joystick. Pousse-le à fond pour prendre de la vitesse, décoller et monter ; garde-le au milieu pour planer ; tire-le pour descendre et te poser. Évite les toits !' : 'Monte à bord, décolle avec Espace, monte avec Espace, descends avec Ctrl. Lâche les gaz pour planer sur place. Évite les toits !']],
         steps: [
-          { kind: 'drive', veh: 'volante', text: 'Monte dans le Zéphyr, sur le quai d’Exode', at: lane(98, 52), r: 6 },
-          { kind: 'climb', text: TCH ? 'Pousse le joystick à fond : décolle et monte à 25 m' : 'Décolle (Espace) et monte à 25 m', alt: 25, at: lane(98, 52), done: 'Tu voles ! Maintenant, le parcours des toits.' },
+          { kind: 'drive', veh: 'volante', text: 'Monte dans le Zéphyr, sur le quai d’Exode', at: lane(108, 52), r: 6 },
+          { kind: 'climb', text: TCH ? 'Pousse le joystick à fond : décolle et monte à 25 m' : 'Décolle (Espace) et monte à 25 m', alt: 25, at: lane(108, 52), done: 'Tu voles ! Maintenant, le parcours des toits.' },
           { kind: 'ring', text: 'Passe toutes les balises en vol', time: 100, startOnFirst: false,
             pts: [{ x: 98, z: 30, y: 32 }, { x: 98, z: -22, y: 40 }, { x: 62, z: -22, y: 46 }, { x: 28, z: -22, y: 40 }, { x: 28, z: 25, y: 34 }, { x: 62, z: 36, y: 32 }] },
-          { kind: 'land', text: 'Pose-toi sur le quai d’Exode', at: lane(98, 52), r: 6 }
+          { kind: 'land', text: 'Pose-toi sur le quai d’Exode', at: lane(108, 52), r: 6 }
         ],
         outro: ['Inès (Exode)', 'Atterrissage propre ! Bienvenue chez Exode. Le Zéphyr est à toi : le ciel de Lumen t’attend.']
       },
@@ -173,11 +173,11 @@
         intro: [['Inès (Exode)', 'Avant le grand départ, Exode veut une dernière patrouille au-dessus de la ville. Vers l’ouest, cette fois.'],
           ['Inès (Exode)', 'Six portiques, une minute cinquante. Profite de la vue : c’est peut-être la dernière fois.']],
         steps: [
-          { kind: 'drive', veh: 'volante', text: 'Monte dans le Zéphyr, sur le quai d’Exode', at: lane(98, 52), r: 6 },
-          { kind: 'climb', text: TCH ? 'Pousse le joystick à fond : décolle et monte à 20 m' : 'Décolle (Espace) et monte à 20 m', alt: 20, at: lane(98, 52), done: 'Cap à l’ouest !' },
+          { kind: 'drive', veh: 'volante', text: 'Monte dans le Zéphyr, sur le quai d’Exode', at: lane(108, 52), r: 6 },
+          { kind: 'climb', text: TCH ? 'Pousse le joystick à fond : décolle et monte à 20 m' : 'Décolle (Espace) et monte à 20 m', alt: 20, at: lane(108, 52), done: 'Cap à l’ouest !' },
           { kind: 'ring', text: 'Passe les portiques de la patrouille', time: 110, startOnFirst: false,
             pts: [{ x: 70, z: 20, y: 32 }, { x: 20, z: -2, y: 38 }, { x: -40, z: -22, y: 44 }, { x: -90, z: -62, y: 42 }, { x: -60, z: 22, y: 36 }, { x: 40, z: 38, y: 32 }] },
-          { kind: 'land', text: 'Pose-toi sur le quai d’Exode', at: lane(98, 52), r: 6 }
+          { kind: 'land', text: 'Pose-toi sur le quai d’Exode', at: lane(108, 52), r: 6 }
         ],
         outro: ['Inès (Exode)', 'Patrouille terminée. L’Arche part bientôt… Va dire au revoir à Mado, elle t’attend au bar.']
       },
