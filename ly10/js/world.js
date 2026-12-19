@@ -1206,13 +1206,13 @@
         ' c = mix(c, vec3(0.95, 0.86, 0.74) * (0.35 + 0.65*(1.-uNight*0.7)), clamp(wk, 0., 1.) * 0.75);',
         ' float foam = smoothstep(1.6, 2.6, sw*uSwell*1.5 + a*0.35 + hh(floor(vW.xz*2.))*0.5) * uSwell * e1; c = mix(c, vec3(0.9, 0.82, 0.7) * (0.3 + 0.7*(1.-uNight*0.75)), clamp(foam, 0., 0.8));',
         // étape 4 : corps d'eau turquoise chaud (jade, jamais bleu) visible de près / à la verticale, écume de quai, paillettes
-        ' float vert = clamp(V.y, 0., 1.), eb = exp(-dd*0.0032); vec3 body = mix(vec3(0.07, 0.36, 0.31), vec3(0.2, 0.62, 0.48), vert) * (0.3 + 0.7*(1.-uNight*0.85));',
-        ' c = mix(c, body + vec3(0.12, 0.1, 0.03)*(a*0.5+0.5) + vec3(0.25,0.3,0.12)*pow(max(a*0.5+0.5,0.),4.)*0.5, clamp(0.55 + vert, 0., 1.)*(1.-fr*0.5)*0.92*eb);',
+        ' float vert = clamp(V.y, 0., 1.), eb = exp(-dd*0.0008); vec3 body = mix(vec3(0.03, 0.21, 0.40), vec3(0.10, 0.52, 0.72), vert) * (0.3 + 0.7*(1.-uNight*0.85));',
+        ' c = mix(c, body + vec3(0.12, 0.1, 0.03)*(a*0.5+0.5) + vec3(0.25,0.3,0.12)*pow(max(a*0.5+0.5,0.),4.)*0.5, clamp(0.8 + vert, 0., 1.)*(1.-fr*0.4)*0.95*eb);',
         ' float qd = vW.z - 63., wv = 0.5 + 0.5*sin(uT*0.9 + vW.x*0.08), q2 = qd - wv*1.2;',
         ' float lace = smoothstep(0.55, 0.85, sin(vW.x*2.1 + sin(vW.z*3.3 + uT*0.7)*1.6 + uT*0.4) * sin(vW.z*2.7 + sin(vW.x*1.7 - uT*0.5)*1.8) * 0.5 + 0.5 + (hh(floor(vW.xz*5.))-0.5)*0.25);',
         ' float qf = smoothstep(-1., 0., qd) * (smoothstep(1.1, 0.1, qd) + smoothstep(7., 0.5, q2) * lace * 0.95 + smoothstep(2.6, 1.6, abs(q2 - 1.8)) * 0.35 * lace);',
         ' c = mix(c, vec3(1.0, 0.95, 0.86) * (0.3 + 0.7*(1.-uNight*0.75)), clamp(qf, 0., 0.95) * exp(-dd*0.004));',
-        ' c += vec3(1., 0.86, 0.6) * step(0.985, hh(floor(vW.xz*6.) + floor(uT*5.))) * pow(s, 6.) * uSunK * e2 * 1.5;',
+        ' c += vec3(1., 0.86, 0.6) * step(0.985, hh(floor(vW.xz*6.) + floor(uT*5.))) * smoothstep(0.5, 0.1, length(fract(vW.xz*6.)-0.5)) * pow(s, 6.) * uSunK * e2 * 1.5;',
         // banc de sable : eau peu profonde émeraude-jade, transparente, caustiques qui ondulent sur le fond
         ' float shl = (1. - smoothstep(uBanc.z*0.72, uBanc.z*1.05, length(vW.xz - uBanc.xy))) * uBanc.w; float al = 1.;',
         ' if (shl > 0.001) { vec2 cp = vW.xz*1.3; float cau = pow(max(0., sin(cp.x*2.+uT*1.2+sin(cp.y*1.7+uT*0.8)*1.5)*sin(cp.y*2.3-uT*1.0+sin(cp.x*1.9-uT*0.6)*1.4)), 3.);',
@@ -1220,7 +1220,7 @@
         '   c = mix(c, jade, shl*0.72*(1.-fr*0.6)); c += vec3(1., 0.9, 0.6)*cau*shl*0.6*(1.-uNight*0.7)*e1; al = 1. - shl*0.66*(1.-fr); }',
         ' float d = length(cameraPosition - vW); float f = 1.-exp(-uDen*uDen*d*d);',
         // transparence : on voit le fond tant qu'on regarde de près / à la verticale ; opaque au loin et en reflet rasant
-        ' al = min(al, mix(0.72, 1., clamp(fr*1.6 + d*0.012, 0., 1.)) + wk*0.4 + qf*0.5 + uNight*0.08);',
+        ' al = min(al, mix(0.9, 1., clamp(fr*1.6 + d*0.012, 0., 1.)) + wk*0.4 + qf*0.5 + uNight*0.08);',
         ' gl_FragColor = vec4(mix(c, uFog, f*0.6), al); }'
       ].join('\n')
     }));
