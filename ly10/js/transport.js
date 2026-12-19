@@ -319,15 +319,17 @@
         pool.peds.setMatrixAt(n, D.matrix); pool.heads.setMatrixAt(n, D.matrix); pool.peds.setColorAt(n, col.setHex(CLOTH[w.col % CLOTH.length])); pool.heads.setColorAt(n, col.setHex(SKIN[w.sk])); n++;
       }
       if (!pool.foule) pool.peds.count = pool.heads.count = n; pool.peds.instanceMatrix.needsUpdate = pool.heads.instanceMatrix.needsUpdate = true; pool.peds.instanceColor.needsUpdate = pool.heads.instanceColor.needsUpdate = true;
-      n = 0;
+      n = 0; const VL = (LY.vehLive = []); // voitures de la région : montables (rue.js)
       for (const w of drivers) {
+        if (w.gone) continue;
         upd(w, true); const x = w.ax === 'x' ? w.lane : w.s, z = w.ax === 'x' ? w.s : w.lane, yaw = w.ax === 'x' ? (w.dir > 0 ? 0 : Math.PI) : (w.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
         D.position.set(x, c.base + 0.1, z); D.rotation.set(0, yaw - (w.ax === 'x' ? 0 : 0), 0); D.scale.setScalar(1); D.updateMatrix();
+        VL.push({ x, z, y: c.base + 0.1, rot: yaw, id: 'citadine', take: () => { w.gone = true; } });
         pool.cars.setMatrixAt(n, D.matrix); pool.cars.setColorAt(n, col.setHex(CARC[w.col % CARC.length])); n++;
       }
       pool.cars.count = n; pool.cars.instanceMatrix.needsUpdate = true; pool.cars.instanceColor.needsUpdate = true;
     }
-    function popOff() { if (pool.peds) pool.peds.count = pool.heads.count = pool.cars.count = 0; if (pool.foule) { pool.foule.begin(); pool.foule.end(); } popR = null; }
+    function popOff() { LY.vehLive = []; if (pool.peds) pool.peds.count = pool.heads.count = pool.cars.count = 0; if (pool.foule) { pool.foule.begin(); pool.foule.end(); } popR = null; }
 
     /* ---- mise à jour par image ---- */
     function update(dt, T) {

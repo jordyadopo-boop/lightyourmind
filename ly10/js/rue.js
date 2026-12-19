@@ -291,9 +291,9 @@
     const decorIt = { get x() { return nearDecor ? nearDecor.x : 1e6; }, get z() { return nearDecor ? nearDecor.z : 1e6; }, get y() { return nearDecor ? nearDecor.y : 0.16; }, r: 3.4, veh: 1,
       get label() { return nearDecor ? 'Monter — ' + ((LY.VEHICLES[nearDecor.id] || {}).name || 'véhicule') : ''; },
       when: () => { nearDecor = null; if (P.room || P.ship || P.ly10 || ctx.getDrive() || !ctx.VS) return false; let bd = 3.4;
-        for (const o of VD) { if (o.taken) continue; const d = Math.hypot(P.pos.x - o.x, P.pos.z - o.z); if (d < bd && Math.abs(P.pos.y - o.y) < 1.5) { bd = d; nearDecor = o; } } return !!nearDecor; },
+        for (const o of VD.concat(LY.vehLive || [])) { if (o.taken) continue; const d = Math.hypot(P.pos.x - o.x, P.pos.z - o.z); if (d < bd && Math.abs(P.pos.y - o.y) < 1.5) { bd = d; nearDecor = o; } } return !!nearDecor; },
       act() { const o = nearDecor; if (!o) return; o.taken = true;
-        hideInst(o.x, o.z, o.y); // l'instance du décor disparaît, sa boîte de collision aussi
+        if (o.take) o.take(); else hideInst(o.x, o.z, o.y); // véhicule animé (villes de la région) ou instance du décor du décor disparaît, sa boîte de collision aussi
         for (const b of W.near(o.x, o.z, 3)) if (b.x0 < o.x && b.x1 > o.x && b.z0 < o.z && b.z1 > o.z && b.y1 < 2.2) { b.y0 = -9; b.y1 = -8; }
         ctx.enter(ctx.VS.add(o.id, o.x, o.y, o.z, o.rot)); } };
     function hideInst(x, z, y) { const M = new THREE.Matrix4(), V = new THREE.Vector3(), Z = new THREE.Matrix4().makeScale(0, 0, 0);
