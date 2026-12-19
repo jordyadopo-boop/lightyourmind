@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const V = LY.villes, VM = LY.villesMonde; if (!V || !VM) return;
-  const T3 = THREE, O = LY.villesOsm = { data: {}, keys: ['namuse'] };
+  const T3 = THREE, O = LY.villesOsm = { data: {}, keys: ['namuse', 'parisse'] };
   const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const hs = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
   const CC = {}; const col = (h) => CC[h] || (CC[h] = new T3.Color(h).multiplyScalar(0.62));
@@ -95,9 +95,11 @@
     const bil = (A, x, z) => { const fx = (x - X0) / G - 0.5, fz = (z - Z0) / G - 0.5; if (fx < 0 || fz < 0 || fx >= N - 1 || fz >= N - 1) return 0; const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * N + i; return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + N] * (1 - u) + A[k + N + 1] * u) * v; };
 
     /* relief : éperon de la citadelle entre les deux rivières (Namuse) */
-    const prof = c.parody === 'namuse' ? { A: [-650, 800], T: [150, 170], rA: 560, rT: 120, hA: 75, hT: 28, Pc: [-118, 314] } : null;
+    const PROF = { // Pc : site du monument (aplani) ; A/T : éperon ; tel : téléphérique
+      namuse: { A: [-650, 800], T: [150, 170], rA: 560, rT: 120, hA: 75, hT: 28, Pc: [-118, 314], tel: 1, clr: 30 },
+      parisse: { Pc: [-630, -150], clr: 80, flat: 1 } }, prof = PROF[c.parody] || null, PAR = c.parody === 'parisse';
     const hill = (lx, lz) => {
-      if (!prof) return 0;
+      if (!prof || !prof.A) return 0;
       const { A, T } = prof, dx = T[0] - A[0], dz = T[1] - A[1], L2 = dx * dx + dz * dz;
       const t = Math.max(0, Math.min(1, ((lx - A[0]) * dx + (lz - A[1]) * dz) / L2)), d = Math.hypot(lx - A[0] - t * dx, lz - A[1] - t * dz);
       const rad = prof.rA + (prof.rT - prof.rA) * t, h = prof.hA + (prof.hT - prof.hA) * t, u = Math.max(0, 1 - d / rad);
@@ -132,7 +134,7 @@
 
     /* téléphérique (Namuse) : de la ville basse, par-dessus la rivière, à la porte de la citadelle */
     let tel = null;
-    if (Pc) {
+    if (Pc && prof.tel) {
       const mx = Pc[0], zTop = Pc[1] - 9.3; let z = Pc[1] - 30, zBank = null, zN = null;
       for (; z > Pc[1] - 600; z -= 2) { if (isW(mx, z)) { if (zBank === null) zBank = z + 2; } else if (zBank !== null) { zN = z; break; } }
       if (zBank !== null && zN !== null) tel = { mx, zTop, zP: zBank + 4, zLow: zN - 14 };
@@ -214,6 +216,7 @@
     for (const l of rails) for (let k = 0; k + 1 < l.length; k++) { const mx = (l[k][0] + l[k + 1][0]) / 2, mz = (l[k][1] + l[k + 1][1]) / 2; if (!inRail(mx, mz, 4)) put(mx, mz, { t: 'rl', a: l[k], b: l[k + 1] }); }
 
     /* ---- bâtiments ---- */
+    const PWALLS = [0xe6dcc4, 0xdcd0b4, 0xe8e0cc, 0xd8cab0, 0xd0c4a6, 0xe2d6bc];
     const WALLS = [0x8a4a36, 0x9a5a40, 0x7c4232, 0x8e5038, 0xb8b2a4, 0xafa694, 0x5a6068, 0x646a70, 0xc8bca8, 0xbeb29c];
     const ekey = (a, b) => { const p = Math.round(a[0] * 4) + ':' + Math.round(a[1] * 4), q = Math.round(b[0] * 4) + ':' + Math.round(b[1] * 4); return p < q ? p + '|' + q : q + '|' + p; };
     const edges = new Map(); const keep = [];
@@ -222,13 +225,15 @@
       let sx = 0, sz = 0, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (const q of b.p) { sx += q[0]; sz += q[1]; x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
       b.cx = sx / b.p.length; b.cz = sz / b.p.length; Object.assign(b, { A, x0, x1, z0, z1 });
-      if (inRail(b.cx, b.cz, 3) || inTel(b.cx, b.cz, 4) || (Pc && Math.hypot(b.cx - Pc[0], b.cz - Pc[1]) < 30) || isW(b.cx, b.cz)) continue;
+      if (inRail(b.cx, b.cz, 3) || inTel(b.cx, b.cz, 4) || (Pc && Math.hypot(b.cx - Pc[0], b.cz - Pc[1]) < prof.clr) || isW(b.cx, b.cz)) continue;
       if (tel && Math.hypot(b.cx - tel.mx, b.cz - tel.zP) < 10) continue;
       let yb = hAt(b.cx, b.cz); for (const q of b.p) yb = Math.min(yb, hAt(q[0], q[1])); b.yb = Math.max(yb, base); b.top = b.yb + Math.max(3, b.h);
+      if (PAR && !b.lv && b.ty === 0 && b.h === 11) b.h = 19 + Math.floor(hs(b.cx, b.cz, 9) * 3) * 1.6; // immeubles de 6 à 7 niveaux
       if (b.ty === 3 && b.h > 18) { b.dome = b.top; b.top = b.yb + Math.min(16, b.h * 0.4); }
       const r = hs(b.cx * 0.13, b.cz * 0.17, 3);
-      b.wc = b.ty === 3 ? 0xb8b0a0 : b.ty === 5 ? 0x8a8680 : b.ty === 6 ? 0x9a948a : b.ty === 8 ? 0x6a6e70 : WALLS[Math.floor(r * WALLS.length)];
-      b.rc = b.ty === 5 || b.ty === 6 || b.A > 900 ? 0x45474a : hs(b.cz, b.cx, 7) < 0.25 ? 0x7a3a28 : 0x2e3238;
+      b.wc = b.ty === 3 ? 0xb8b0a0 : b.ty === 5 ? 0x8a8680 : b.ty === 6 ? 0x9a948a : b.ty === 8 ? 0x6a6e70 : (PAR ? PWALLS : WALLS)[Math.floor(r * (PAR ? PWALLS : WALLS).length)];
+      if (PAR && b.ty !== 3 && b.ty !== 5 && b.ty !== 6) { b.mans = 1; b.rc = hs(b.cx, b.cz, 4) < 0.6 ? 0x7a8088 : 0x5c646e; b.wc = b.ty === 8 ? 0xb4aa96 : b.wc; } // calcaire, mansardes zinc / ardoise
+      if (!b.mans) b.rc = b.ty === 5 || b.ty === 6 || b.A > 900 ? 0x45474a : hs(b.cz, b.cx, 7) < 0.25 ? 0x7a3a28 : 0x2e3238;
       b.cv = convex(b.p);
       b.e = b.p.map((q, k) => ekey(q, b.p[(k + 1) % b.p.length]));
       for (const k of b.e) { const l = edges.get(k); if (l) l.push(b); else edges.set(k, [b]); }
@@ -370,7 +375,7 @@
     const minA = L0 ? (lw ? 22 : 12) : (lw ? 150 : 80);
     for (const it of bk.bd) building(it.b, L0, minA, FB, cols);
     /* citadelle : remparts et bastions qui suivent le relief */
-    if (S.Pc && key === Math.floor(S.Pc[0] / 400) + ',' + Math.floor(S.Pc[1] / 400)) rempart(S, L0, FB, cols);
+    if (S.Pc && S.tel && key === Math.floor(S.Pc[0] / 400) + ',' + Math.floor(S.Pc[1] / 400)) rempart(S, L0, FB, cols);
   }
 
   function building(b, L0, minA, FB, cols) {
@@ -385,7 +390,8 @@
       per += l;
     }
     // toit
-    if (n === 4 && b.cv && b.A < 700) {
+    if (b.mans && L0 && b.A >= 40) mansarde(b, p, n, yt, wc, rc, rd, FB);
+    else if (n === 4 && b.cv && b.A < 700) {
       const e0 = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]) + Math.hypot(p[3][0] - p[2][0], p[3][1] - p[2][1]), e1 = Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1]) + Math.hypot(p[0][0] - p[3][0], p[0][1] - p[3][1]);
       const [A, Bq, Cq, Dq] = e0 >= e1 ? p : [p[1], p[2], p[3], p[0]], short = (e0 >= e1 ? e1 : e0) / 2;
       const rh = b.ty === 3 ? Math.min(14, short * 0.9) : Math.min(6, short * 0.5), m1 = [(Bq[0] + Cq[0]) / 2, yt + rh, (Bq[1] + Cq[1]) / 2], m2 = [(Dq[0] + A[0]) / 2, yt + rh, (Dq[1] + A[1]) / 2];
@@ -425,8 +431,30 @@
     }
   }
 
-  const STONE = col(0x7a7266), STONE2 = col(0x8a8274), M4 = new T3.Matrix4(), Q = new T3.Quaternion(), UP = new T3.Vector3(0, 1, 0), V1 = new T3.Vector3(), V2 = new T3.Vector3();
+  const CHEM = col(0x9a6248), STONE = col(0x7a7266), STONE2 = col(0x8a8274), M4 = new T3.Matrix4(), Q = new T3.Quaternion(), UP = new T3.Vector3(0, 1, 0), V1 = new T3.Vector3(), V2 = new T3.Vector3();
   let boxG = null, cylG = null, domeG = null, drumG = null;
+  /* mansarde (Parisse) : brisis raide de 3 m sur les façades libres, terrasson plat, cheminées rondes sur les murs mitoyens */
+  let chG = null;
+  function mansarde(b, p, n, yt, wc, rc, rd, FB) {
+    const mh = 3, d = p.map((a, k) => (b.eb[k] === false ? 0 : 1.3)), nr = p.map((a, k) => { const q = p[(k + 1) % n], l = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1; return [-(q[1] - a[1]) / l, (q[0] - a[0]) / l]; });
+    const ins = p.map((v, k) => { // intersection des deux bords décalés vers l'intérieur
+      const j = (k + n - 1) % n, n1 = nr[j], n2 = nr[k], det = n1[0] * n2[1] - n1[1] * n2[0];
+      let sx, sz; if (Math.abs(det) < 0.15) { sx = n2[0] * Math.max(d[j], d[k]); sz = n2[1] * Math.max(d[j], d[k]); } else { sx = (d[j] * n2[1] - d[k] * n1[1]) / det; sz = (n1[0] * d[k] - n2[0] * d[j]) / det; }
+      const L = Math.hypot(sx, sz); if (L > 3.5) { sx *= 3.5 / L; sz *= 3.5 / L; } return [v[0] + sx, v[1] + sz];
+    });
+    for (let k = 0; k < n; k++) {
+      const a = p[k], q = p[(k + 1) % n], a2 = ins[k], q2 = ins[(k + 1) % n];
+      quadO(FB, [a[0], yt, a[1]], [q[0], yt, q[1]], [q2[0], yt + mh, q2[1]], [a2[0], yt + mh, a2[1]], d[k] ? (k % 2 ? rc : rd) : wc, null, -nr[k][0], d[k] ? 0.4 : 0, -nr[k][1]);
+    }
+    let tri; try { tri = T3.ShapeUtils.triangulateShape(ins.map((v) => new T3.Vector2(v[0], v[1])), []); } catch (e) { tri = []; }
+    const fl = col(0x50545a);
+    for (const t of tri) triO(FB, [ins[t[0]][0], yt + mh, ins[t[0]][1]], [ins[t[1]][0], yt + mh, ins[t[1]][1]], [ins[t[2]][0], yt + mh, ins[t[2]][1]], fl, 0, 1, 0);
+    chG = chG || new T3.CylinderGeometry(0.42, 0.5, 1, 8, 1);
+    let m = 0; for (let k = 0; k < n && m < 3; k++) { if (d[k]) continue; const a = p[k], q = p[(k + 1) % n], l = Math.hypot(q[0] - a[0], q[1] - a[1]); if (l < 5) continue; // souches de cheminée en briques, rondes
+      for (const t of [0.3, 0.7]) { const x = a[0] + (q[0] - a[0]) * t + nr[k][0] * 0.7, z = a[1] + (q[1] - a[1]) * t + nr[k][1] * 0.7; Q.identity(); V1.set(x, yt + mh + 0.8, z); V2.set(1, 1.6, 1); M4.compose(V1, Q, V2); FB.geom(chG, M4, CHEM); }
+      m++;
+    }
+  }
   function rempart(S, L0, FB, cols) {
     boxG = boxG || new T3.BoxGeometry(1, 1, 1); cylG = cylG || new T3.CylinderGeometry(1, 1.12, 1, 14, 1);
     const [px, pz] = S.Pc, n = 150;
@@ -469,6 +497,13 @@
       for (let k = 0; k < 6; k++) add('v_cabine', { x: mx, y: hB, z: wB, rot: 0, s: 1, mon: true, anim: 1 });
       c.tel = { seg, len, top: { x: mx, z: zTop + 2.2, y: yTop + 0.32 }, low: { x: mx, z: zLow - 2.2, y: yL }, n: 6 };
       blocks.set('osm-cit', { S: S0, mx: x, mz: z + 40 }); // hors du rayon de l'imposteur lointain (centre du monument)
+    }
+    const MON = { parisse: ['v_treillis', 2.6] }[c.parody];
+    if (S.Pc && !S.tel && MON) { // monument de la ville sur son site réel (tour à treillis au bout du Champ-de-Mars)
+      const [x, z] = S.Pc, y = S.hAt(x, z), [m, s] = MON, MC = VM.MONC && VM.MONC[m];
+      add(m, { x, y, z, rot: Math.PI / 2, s, mon: true });
+      if (MC) for (const [a0, a1, b0, b1, c0, c1] of MC) bx(x + c0 * s, y + b0 * s, z - a1 * s, x + c1 * s, y + b1 * s, z - a0 * s);
+      blocks.set('osm-mon', { S: S0, mx: x, mz: z + 40 });
     }
     // bateau-promenade : là où la rivière est la plus large
     let bi = -1, bd = 0; for (let k = 0; k < S.N * S.N; k++) if (S.WM[k] && S.DW[k] > bd) { const x = S.X0 + (k % S.N + 0.5) * S.G, z = S.Z0 + (Math.floor(k / S.N) + 0.5) * S.G; if (S.fadeAt(x, z) > 0.9 && !(S.brAt(x, z) > 0)) { bd = S.DW[k]; bi = k; } }
