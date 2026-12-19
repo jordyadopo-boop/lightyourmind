@@ -111,7 +111,7 @@
   const ev = LY.makeEveil({ scene, W, P, camera, sun, hemi, amb, getMis: () => mis, getDrive: () => drive }); LY.eveil = ev;
   const sec = LY.makeSecondaires({ scene, W, P, getMis: () => mis, failles, zones, getDrive: () => drive, enter: (v) => enter(v), VS });
   const act = LY.makeActivites({ scene, W, P, getMis: () => mis, failles, zones, getDrive: () => drive, enter: (v) => enter(v), VS });
-  const rue = LY.makeRue({ scene, W, P, life, hero, camera, getMis: () => mis, getDrive: () => drive, getHour: () => (minutes / 60) % 24, getCam: () => cam, enter: (v) => enter(v), fade: (f, m) => fade(f, m) });
+  const rue = LY.makeRue({ scene, W, P, life, hero, camera, VS, getMis: () => mis, getDrive: () => drive, getHour: () => (minutes / 60) % 24, getCam: () => cam, enter: (v) => enter(v), fade: (f, m) => fade(f, m) });
   const ar = LY.makeAR({ camera, P, W, getMis: () => mis, getLife: () => life, toast: (t, d) => toast(t, d), isTouch });
   const prog = LY.makeProg({ scene, W, P, VS, ly10, failles, getMis: () => mis, owned: () => garageCars.concat([zeph], sec.cars()), canUse: (v) => v !== zeph || unlocked() });
   const eau = LY.makeEau({ scene, W, P, VS, hero, life, ly10, camera, getMis: () => mis, getDrive: () => drive, enter: (v) => enter(v), toast: (m, t) => toast(m, t), fade: (f, m) => fade(f, m), isTouch });
@@ -1113,8 +1113,11 @@
     }
     if (!drive && !seq && !amours.busy && !lois.busy && !kart.busy && !kart.arcadeOpen && !LY.outfit.isOpen() && !prog.isOpen()) { const ep = eau.prompt(); if (ep) current = ep; const bp = banc.prompt(); if (bp) current = bp; }
     if (current && current.label === 'Danser' && P.dancing) current = { label: 'Arrêter de danser', act: current.act };
-    const pr = $('prompt');
-    if (current) { pr.innerHTML = `<b>${isTouch ? '✋' : 'E'}</b>${current.label}`; pr.classList.add('on'); }
+    const pr = $('prompt'), po = $('bPorte'), out = !!current && current.act === exitVehicle;
+    const veh = !!current && (out || current.veh || /^(Monter|Voler|Partir sans payer) — |^Monter à bord/.test(current.label || ''));
+    po.classList.toggle('on', veh); po.classList.toggle('out', out); po.title = veh ? current.label : ''; // icône ronde « ouvrir la portière » / « sortir »
+    if (veh) pr.classList.remove('on');
+    else if (current) { pr.innerHTML = `<b>${isTouch ? '✋' : 'E'}</b>${current.label}`; pr.classList.add('on'); }
     else pr.classList.remove('on');
     $('bAct').classList.toggle('ready', !!current);
     if (actReq && current) current.act();
@@ -1128,6 +1131,7 @@
     if (v) wheelClose();
     if (v && document.exitPointerLock) document.exitPointerLock();
   }
+  $('bPorte').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); actReq = true; });
   $('btnPlay').addEventListener('click', () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
     LY.sfx('ui');

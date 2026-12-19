@@ -283,7 +283,23 @@
         else if (dl.t <= 0) { G().toast('Livraison échouée : trop tard.', 3); state.deal = null; }
       }
     }
-    W.interactions.push(doorIt, pedIt, carIt);
+    /* ---------- véhicules du décor (garés, villes, région) : on les prend, ils deviennent conduisibles ----------
+       LY.vehDecor : [{ x, z, y, rot, id }] rempli par tout module de décor ; les voitures garées du monde y sont ajoutées ici */
+    const VD = (LY.vehDecor = LY.vehDecor || []);
+    for (const o of W.parkedCars || []) VD.push({ x: o.x, z: o.z, y: 0.16, rot: o.alongX ? Math.PI / 2 : 0, id: 'citadine' });
+    let nearDecor = null;
+    const decorIt = { get x() { return nearDecor ? nearDecor.x : 1e6; }, get z() { return nearDecor ? nearDecor.z : 1e6; }, get y() { return nearDecor ? nearDecor.y : 0.16; }, r: 3.4, veh: 1,
+      get label() { return nearDecor ? 'Monter — ' + ((LY.VEHICLES[nearDecor.id] || {}).name || 'véhicule') : ''; },
+      when: () => { nearDecor = null; if (P.room || P.ship || P.ly10 || ctx.getDrive() || !ctx.VS) return false; let bd = 3.4;
+        for (const o of VD) { if (o.taken) continue; const d = Math.hypot(P.pos.x - o.x, P.pos.z - o.z); if (d < bd && Math.abs(P.pos.y - o.y) < 1.5) { bd = d; nearDecor = o; } } return !!nearDecor; },
+      act() { const o = nearDecor; if (!o) return; o.taken = true;
+        hideInst(o.x, o.z, o.y); // l'instance du décor disparaît, sa boîte de collision aussi
+        for (const b of W.near(o.x, o.z, 3)) if (b.x0 < o.x && b.x1 > o.x && b.z0 < o.z && b.z1 > o.z && b.y1 < 2.2) { b.y0 = -9; b.y1 = -8; }
+        ctx.enter(ctx.VS.add(o.id, o.x, o.y, o.z, o.rot)); } };
+    function hideInst(x, z, y) { const M = new THREE.Matrix4(), V = new THREE.Vector3(), Z = new THREE.Matrix4().makeScale(0, 0, 0);
+      scene.traverse((m) => { if (!m.isInstancedMesh) return; for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); V.setFromMatrixPosition(M).applyMatrix4(m.matrixWorld); if (Math.abs(V.x - x) < 0.6 && Math.abs(V.z - z) < 0.6 && Math.abs(V.y - y) < 1.5) { m.setMatrixAt(i, Z); m.instanceMatrix.needsUpdate = true; } } }); }
+    carIt.veh = 1;
+    W.interactions.push(doorIt, pedIt, carIt, decorIt);
     document.addEventListener('keydown', (e) => { if (e.code === 'Escape') closeMenu(); });
     return { update, state, enter, leave, get inside() { return state.inside; }, get waypoint() { return state.deal ? { x: state.deal.door.x, z: state.deal.door.z, t: state.deal.t } : null; }, openMenu, closeMenu, get menuOpen() { return !!state.menu; }, pocket, alarm };
   };
