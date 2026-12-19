@@ -285,7 +285,7 @@
       void fx; void fz;
       collider(x - hx, 0, z - hz, x + hx, 1.6, z + hz);
     }
-    const carCols = [0xc94f2c, 0xe8a25a, 0xf4e2c8, 0x6a2a3a, 0x4a5226, 0x2a201c, 0xb87a3a];
+    const carCols = [0xf2efe8, 0xb8b4ae, 0x4a4846, 0x1e1c1c, 0x8a1a1c, 0x6a5440, 0xc8b090, 0x3a4436];   // métallisés réalistes
     for (let i = 0; i < 26; i++) {
       const vertical = rand() < 0.5;
       if (vertical) {
@@ -341,18 +341,25 @@
       hg.translate(0, -0.6, -len * 0.16);
       const hm = new THREE.Mesh(hg, new THREE.MeshLambertMaterial({ color: col }));
       hm.castShadow = true; g.add(hm);
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(len * 0.3, 1.2, len * 0.22), new THREE.MeshLambertMaterial({ color: 0xf4e2c8 }));
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(len * 0.3, 1.2, len * 0.22), new THREE.MeshLambertMaterial({ color: 0x2a2c2e }));
       cab.position.set(-len * 0.12, 1.0, 0); cab.castShadow = true; g.add(cab);
-      const mast = new THREE.Mesh(new THREE.BoxGeometry(0.1, len * 0.6, 0.1), new THREE.MeshLambertMaterial({ color: 0x3a2a22 }));
-      mast.position.set(len * 0.05, len * 0.3 + 0.4, 0); g.add(mast);
+      const mast = new THREE.Mesh(new THREE.BoxGeometry(0.1, len * 0.6, 0.1), new THREE.MeshLambertMaterial({ color: 0xd8d8d6 }));
+      mast.position.set(len * 0.05, len * 0.3 + 0.4, 0); if (len <= 8) g.add(mast);
       g.position.set(x, WATER_Y + 0.4, z); g.rotation.y = rot;
       scene.add(g);
       const ph = rand() * 6;
-      W.updaters.push((t) => { g.position.y = WATER_Y + 0.4 + Math.sin(t * 0.8 + ph) * 0.12; g.rotation.z = Math.sin(t * 0.6 + ph) * 0.03; });
+      // lot 7c : coque Sculta 2026 (yacht ou voilier, models/city/bateau_*) à la place de la silhouette codée, dès que les GLB sont prêts
+      if (LY.Glb) LY.Glb.promise.then(() => { const Gb = LY.Glb, id = len <= 8 ? 'voilier' : 'yacht', nm = 'bateau_' + id + '_l1'; if (!Gb.ready || !Gb.models[nm]) return;
+        const k = len / (id === 'yacht' ? 14 : 7), m = Gb.place(nm, [{ x: 0, z: 0, col: col }], { shiny: true }); m.scale.setScalar(k); m.position.y = -0.4 - 0.25 * k;
+        g.children.forEach((c) => { if (c !== m) c.visible = false; }); g.add(m); sk = m; });
+      let sk = null, far = false;   // au-delà de 90 m (30 m en bas/moyen) : silhouette codée (quelques dizaines de triangles) à la place du GLB, pour le budget téléphone
+      W.updaters.push((t) => { g.position.y = WATER_Y + 0.4 + Math.sin(t * 0.8 + ph) * 0.12; g.rotation.z = Math.sin(t * 0.6 + ph) * 0.03;
+        const cam = sk && LY.debug && LY.debug.camera; if (!cam) return;
+        const f = cam.position.distanceToSquared(g.position) > ((LY.gfx && LY.gfx.lod >= 2) ? 8100 : 900); if (f !== far) { far = f; g.children.forEach((c) => { c.visible = c === sk ? !f : f; }); } });
       return g;
     }
     // navette qui traverse la baie : son sillage est dessiné par le shader de l'eau
-    const ferry = boat(0, 250, 18, 0xe8dccb, 0);
+    const ferry = boat(0, 250, 18, 0xf6f6f4, 0);
     const ferryLamp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.5), new THREE.MeshBasicMaterial({ color: 0xffc070 }));
     ferryLamp.position.set(5, 2.2, 0); ferry.add(ferryLamp);
     W.boatState = new THREE.Vector4(0, 250, 1, 0);
@@ -362,8 +369,8 @@
       ferry.position.x = x; ferry.position.z = z; ferry.rotation.y = Math.atan2(-vz, vx);
       W.boatState.set(x, z, vx / l, vz / l);
     });
-    boat(30, 76, 9, 0xc94f2c, Math.PI / 2); boat(30.5, 92, 7, 0xe8a25a, Math.PI / 2); boat(15, 84, 8, 0x6a2a3a, -Math.PI / 2);
-    boat(-52, 74, 7, 0xf4e2c8, Math.PI / 2); boat(-67, 80, 10, 0x4a5226, -Math.PI / 2); boat(60, 140, 22, 0x5a3026, 0.3);
+    boat(30, 76, 9, 0xf4f4f2, Math.PI / 2); boat(30.5, 92, 7, 0xf2f0ec, Math.PI / 2); boat(15, 84, 8, 0x3a3a3c, -Math.PI / 2);
+    boat(-52, 74, 7, 0xf4f4f2, Math.PI / 2); boat(-67, 80, 10, 0x6a5440, -Math.PI / 2); boat(60, 140, 22, 0xf8f8f6, 0.3);
     // grues + conteneurs (zone est)
     function crane(x) {
       const cc = 0xc94f2c;
@@ -1071,7 +1078,7 @@
       try {
         const Gb = LY.Glb, up = Math.PI;
         const hash = (x, z) => Math.abs(Math.sin(x * 12.9898 + z * 78.233)) % 1;
-        const carTint = [0xc94f2c, 0xe8a25a, 0xf4e2c8, 0x9a3a4a, 0x7a8a3a, 0x4a3a30, 0xb87a3a];
+        const carTint = [0xf2efe8, 0xb8b4ae, 0x4a4846, 0x1e1c1c, 0x8a1a1c, 0x6a5440, 0xc8b090];
         const add = (g) => W.glbGroup.add(g);
         // Mobilier Sculta (assets/props) quand il est chargé, sinon anciens modèles : P(nom) → [modèle, options niveau lointain]
         const P = (n) => Gb.prop(n) ? [Gb.prop(n), { lo: Gb.prop(n + '_l'), cell: 20 }] : [n, {}];
@@ -1079,12 +1086,12 @@
         const [lpN, lpO] = P('lampadaire'), lpS = Gb.prop('lampadaire') ? 1.2 : 1;  // lanterne Sculta à 1,1 m du fût, 4,6–5 m de haut (comme les halos)
         add(Gb.place(lpN, lampPos.map(([x, z, rot]) => ({ x, y: 0.16, z, rot: rot - Math.PI / 2, s: lpS })), lpO));
         add(Gb.placeTrees(GL.trees.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: hash(o.x, o.z) * 6.28, s: o.h / 5.2 })), { wind: true }));
-        add(Gb.place('palmier', GL.palms.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: hash(o.x, o.z) * 6.28, s: o.h / 6 })), { wind: true }));
+        add(Gb.place(Gb.prop && Gb.prop('palmier') || 'palmier', GL.palms.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: hash(o.x, o.z) * 6.28, s: o.h / 6 })), { wind: true, lo: Gb.prop && Gb.prop('palmier_l') }));
         add(Gb.place(P('banc')[0], GL.benches.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: o.rot })), P('banc')[1]));
         if (Gb.prop('fontaine') && GL.fountains.length) { add(Gb.place(Gb.prop('fontaine'), GL.fountains.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: 0 })))); fbFM.visible = fbFGM.visible = false; }
-        // voitures garées : 6 modèles (taxi en livrée), niveau lointain L2 pour les cellules éloignées
+        // voitures garées : 7 modèles (taxi en livrée), niveau lointain L2 pour les cellules éloignées
         const cars = Gb.CARS.map(() => []);
-        GL.cars.forEach((o, i) => { const t = (i * 7 + ((hash(o.z, o.x) * 6) | 0)) % 6;
+        GL.cars.forEach((o, i) => { const t = (i * 7 + ((hash(o.z, o.x) * 7) | 0)) % Gb.CARS.length;
           cars[t].push({ x: o.x, y: 0, z: o.z, rot: (o.alongX ? 0 : Math.PI / 2) + (hash(o.x, o.z) < 0.5 ? 0 : up), col: t === 5 ? 0xd8a030 : o.col }); });
         cars.forEach((l, t) => { if (l.length) add(Gb.place(Gb.car(t, 1), l, { shiny: true, lo: Gb.car(t, 2), cell: 20 })); });
         // Nouveau mobilier urbain (avec collisions) : poubelles, panneaux, feux tricolores aux carrefours
@@ -1120,20 +1127,21 @@
     W.lampPts = pts; W.lampHeads = glowPts; W.facadeMat = facadeMesh.material; W.plainMat = plainMesh.material;
     if (LY.Mat) { LY.Mat.apply(W.facadeMat, 'facade'); }
     // Sol : reflet de Fresnel (ciel/brume) + flaques procédurales quand c'est mouillé
-    W.wetU = { uWet: { value: 0 }, uSky: { value: new THREE.Color(0xd8895a) }, uGlow: { value: new THREE.Color(0) }, uNeon: { value: 0 }, uWind: { value: 0 }, uWT: { value: 0 } };
+    W.wetU = { uWet: { value: 0 }, uSky: { value: new THREE.Color(0xd8895a) }, uGlow: { value: new THREE.Color(0) }, uNeon: { value: 0 }, uWind: { value: 0 }, uWT: { value: 0 }, uHero: { value: new THREE.Vector3(0, -999, 0) } };
     plainMesh.material.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, W.wetU);
       sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN; uniform float uWind, uWT;\n' + sh.vertexShader.replace('#include <begin_vertex>',
         // vent : seules les cimes d'arbres (vert olive, bas) plient et ondulent ; au-delà de 0.7 elles se couchent
         '#include <begin_vertex>\n if (uWind > 0.12 && color.g > color.b * 1.6 && color.g >= color.r * 0.9 && transformed.y > 2.2 && transformed.y < 9.0) { float ph = transformed.x * 0.7 + transformed.z * 0.5; float k = uWind * (0.18 + 0.12 * sin(uWT * (2.0 + uWind * 4.0) + ph)) + max(uWind - 0.7, 0.0) * 1.6; transformed.x += k * (transformed.y - 2.0) * 0.12; transformed.z += k * (transformed.y - 2.0) * 0.06; transformed.y -= k * 0.35; }').replace('#include <project_vertex>',
         '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
-      sh.fragmentShader = 'uniform float uWet, uNeon; uniform vec3 uSky, uGlow; varying vec3 vWP; varying vec3 vWN;\n' +
+      sh.fragmentShader = 'uniform float uWet, uNeon; uniform vec3 uSky, uGlow, uHero; varying vec3 vWP; varying vec3 vWN;\n' +
         'float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a = fract(sin(dot(i, vec2(127.1,311.7)))*43758.5);' +
         ' float b = fract(sin(dot(i+vec2(1,0), vec2(127.1,311.7)))*43758.5); float c = fract(sin(dot(i+vec2(0,1), vec2(127.1,311.7)))*43758.5);' +
         ' float d = fract(sin(dot(i+vec2(1,1), vec2(127.1,311.7)))*43758.5); return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }\n' +
         sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
          // objet collé à la caméra (haie, poteau, mur quand la caméra recule) : fondu tramé au lieu d'une masse qui remplit le cadre ; le sol sous la caméra reste
-         { float dc = distance(vWP, cameraPosition); if (dc < 2.4 && !(vWN.y > 0.7 && vWP.y < cameraPosition.y - 0.9)) { float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (smoothstep(1.9, 2.4, dc) < ign) discard; } }`).replace('#include <fog_fragment>',
+         { float dc = distance(vWP, cameraPosition); vec3 hc = uHero - cameraPosition; float lh = length(hc);  // seulement entre la caméra et le héros (un mur devant lui reste plein)
+           if (dc < 2.4 && !(vWN.y > 0.7 && vWP.y < cameraPosition.y - 0.9) && (uHero.y < -900.0 || dot(vWP - cameraPosition, hc) < lh * max(lh - 0.35, 0.0))) { float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (smoothstep(1.9, 2.4, dc) < ign) discard; } }`).replace('#include <fog_fragment>',
         `float up = smoothstep(0.7, 0.95, vWN.y);
          vec3 V = normalize(cameraPosition - vWP);
          float fr = pow(1.0 - clamp(V.y, 0.0, 1.0), 5.0);

@@ -95,10 +95,13 @@
     }
     // construction d'un étal (repère local : lx le long de l’allée, lz vers les clients)
     const col = (h) => new THREE.Color(h);
+    const Bs = new LY.Builder(), etals = [];  // Bs : étal en volumes simples (repli tant que le modèle Sculta n'est pas chargé)
     for (const s of out.stalls) {
       const rx = -s.fz, rz = s.fx; // vecteur « droite » (le long de l’étal)
       const P3 = (lx, lz) => [s.x + rx * lx + s.fx * lz, s.z + rz * lx + s.fz * lz];
-      const sb = (l0, y0, z0, l1, y1, z1, c) => { const a = P3(l0, z0), b = P3(l1, z1); B.box(Math.min(a[0], b[0]), y0, Math.min(a[1], b[1]), Math.max(a[0], b[0]), y1, Math.max(a[1], b[1]), c, {}); };
+      const sbB = (Bx) => (l0, y0, z0, l1, y1, z1, c) => { const a = P3(l0, z0), b = P3(l1, z1); Bx.box(Math.min(a[0], b[0]), y0, Math.min(a[1], b[1]), Math.max(a[0], b[0]), y1, Math.max(a[1], b[1]), c, {}); };
+      const sb = sbB(Bs), sg = sbB(B);
+      { const c = P3(0, 0.3); etals.push({ x: c[0], y: G, z: c[1], rot: Math.atan2(-s.fz, s.fx), s: 1.25, col: AWN[Math.floor(hash(s.x, s.z, 7) * AWN.length)] }); }
       const aw = AWN[Math.floor(hash(s.x, s.z, 7) * AWN.length)], cream = 0xf0e2c8, goods = KINDS[s.kind][2];
       // comptoir, fond, poteaux
       sb(-1.5, G, -0.2, 1.5, G + 0.85, 0.7, col(0x7a5030)); sb(-1.5, G + 0.85, -0.2, 1.5, G + 0.9, 0.7, col(0xb88a58));
@@ -109,11 +112,16 @@
       // marchandises : caisses + tas colorés
       for (let i = 0; i < 6; i++) { const l0 = -1.4 + i * 0.5, h = 0.08 + hash(s.x + i, s.z, 8) * 0.1; sb(l0, G + 0.9, 0.05, l0 + 0.42, G + 0.9 + h + 0.1, 0.55, col(0x8a6a40)); sb(l0 + 0.04, G + 0.9 + 0.1, 0.09, l0 + 0.38, G + 0.9 + 0.1 + h, 0.51, col(goods[i % goods.length])); }
       // caisses au sol
-      sb(-1.6, G, 0.8, -1.1, G + 0.4, 1.3, col(0x8a6a40)); sb(-1.56, G + 0.4, 0.84, -1.14, G + 0.5, 1.26, col(goods[0]));
+      sg(-1.4, G, 1.12, -0.9, G + 0.4, 1.56, col(0x8a6a40)); sg(-1.36, G + 0.4, 1.16, -0.94, G + 0.5, 1.52, col(goods[0]));
       // ardoise-prix
       sb(1.1, G + 0.9, 0.62, 1.4, G + 1.2, 0.66, col(0x2a2018));
-      const a = P3(-1.5, -0.2), b = P3(1.5, 0.7);
+      const a = P3(-1.5, -0.45), b = P3(1.5, 1.05);
       W.addCollider({ x0: Math.min(a[0], b[0]), y0: G, z0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: G + 0.9, z1: Math.max(a[1], b[1]), on: true, tag: 'stall' });
+    }
+    if (out.stalls.length) {
+      const ms = Bs.mesh(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 0, specular: 0 })); ms.castShadow = false; ms.receiveShadow = true; scene.add(ms);
+      // étal Sculta (bâche inclinée, montants fins, cageots) dès que le mobilier est chargé ; LOD lointain « etal_l »
+      if (LY.Glb && LY.Glb.promise) LY.Glb.promise.then(() => { const Gb = LY.Glb, n = Gb.ready && Gb.prop && Gb.prop('etal'); if (!n) return; scene.add(Gb.place(n, etals, { lo: Gb.prop('etal_l') })); ms.visible = false; }).catch(() => {});
     }
     if (out.stalls.length) { const m = B.mesh(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 0, specular: 0 })); m.castShadow = false; m.receiveShadow = true; scene.add(m); }
     // foule : promeneurs sur les allées (4 tronçons autour de la fontaine) + clients devant les étals

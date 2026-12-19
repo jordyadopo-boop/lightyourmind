@@ -27,7 +27,7 @@
     { pre: ['Ay', 'Quel', 'Zul', 'Marr', 'Tez', 'Ocu', 'Pach', 'Hua', 'Ixt', 'Cho', 'Nah', 'Yax'], suf: ['atl', 'tlan', 'mayo', 'ucan', 'ixa', 'oqui', 'alco', 'iztl', 'ula', 'epec'] },
     { pre: ['Bel', 'Cor', 'Dun', 'Glen', 'Kil', 'Lang', 'Ros', 'Strath', 'Tre', 'Wyn', 'Ard', 'Ban'], suf: ['more', 'ford', 'wick', 'ness', 'combe', 'bury', 'rigg', 'lyn', 'den', 'garth'] },
   ];
-  const BAN = /^(paris|lyon|nice|rome|milan|berlin|london|londres|madrid|tokyo|lima|oslo|nancy|dijon|metz|tours|lille|nantes|brest|rouen|reims|caen|cannes|vienne|bern|kiev|riga|doha|cali|dakar|abidjan|lagos|accra|alger|tunis|mali|togo|benin|perou|chine|inde|cuba|tarbes|aurillac)$/i;
+  const BAN = /^(paris|lyon|nice|rome|milan|berlin|london|londres|madrid|tokyo|lima|oslo|nancy|dijon|metz|tours|lille|nantes|brest|rouen|reims|caen|cannes|vienne|bern|kiev|riga|doha|cali|dakar|abidjan|lagos|accra|alger|tunis|mali|togo|benin|perou|chine|inde|cuba|tarbes|aurillac|new ?york|newyork|nyc|rio|roma|tokio|londra|parigi|janeiro|manhattan|brooklyn|kyoto|osaka|namur|jambes)$/i;
   const VOW = /^[aeiouyéèêàâîïôûAEIOUYÉÈÊÀÂÎÏÔÛHh]/;
   const de = (x) => (VOW.test(x) ? 'd’' : 'de ') + x;
   const KINDS = {
@@ -418,6 +418,7 @@
       out.lerp(TC.cap, 1 - sm(0.05, 0.3, t));
       for (const c of cities) { if (c.cap) continue; const d = Math.hypot(x - c.x, z - c.z); if (d < c.r * 1.3) out.lerp(TC.city, 1 - sm(c.r * 0.85, c.r * 1.3, d)); }
       for (const v of villages) { const d = Math.hypot(x - v.x, z - v.z); if (d < 300) out.lerp(TC.mud, 0.7 * (1 - sm(120, 300, d))); }
+      if (R.groundCol) R.groundCol(x, z, h, slope, out); // sol des villes au plan réel (villes-osm.js)
       return out;
     }
     function terrain(x0, z0, n, cell, skirt, grp) {
@@ -465,7 +466,7 @@
         const L = bl.x0 + hw(i), Rr = bl.x1 - hw(i + 1), T = bl.z0 + hw(j), Bt = bl.z1 - hw(j + 1);
         const site = siteAt(c, mx, mz), K = KINDS[site.kind];
         const hr = hash(i, j, c.id);
-        if (LY.villes && LY.villes.reserved(c, i, j)) { flatQuad(B, L, T, Rr, Bt, base + 0.12, ROADC.side); continue; }
+        const rv = LY.villes && LY.villes.reserved(c, i, j); if (rv === 'osm') continue; if (rv) { flatQuad(B, L, T, Rr, Bt, base + 0.12, ROADC.side); continue; }
         if (site.kind === 'gar') { flatQuad(B, L, T, Rr, Bt, base + 0.12, ROADC.park); if (lod === 0 && cols.trees.length < 400) for (let t = 0; t < 4; t++) cols.trees.push(L + 4 + hash(i, j, t) * (Rr - L - 8), base, T + 4 + hash(j, i, t + 9) * (Bt - T - 8), 0.9 + hash(i, j, t + 4) * 0.5); continue; }
         flatQuad(B, L, T, Rr, Bt, base + 0.12, ROADC.side);
         if (lod === 1) {
@@ -583,33 +584,49 @@
       for (const ch of [...chunks.values()]) if (Math.max(Math.abs(ch.cx - Math.floor(x / CH)), Math.abs(ch.cz - Math.floor(z / CH))) > ringL1() + 1) dropChunk(ch);
     };
     R.chunkCount = () => chunks.size;
+    R.rebuild = () => { for (const ch of [...chunks.values()]) dropChunk(ch); }; // plan d'une ville remplacé (villes-osm.js)
 
     /* ----- minimap locale ----- */
     const lm = document.createElement('canvas'); lm.width = lm.height = 768; const lg = lm.getContext('2d');
-    let lcx = 1e9, lcz = 1e9;
+    let lcx = 1e9, lcz = 1e9, lmN = -1;
     const hex = (c) => '#' + c.getHexString();
+    // plan de ville façon carte réelle : sol urbain irrégulier, parcs verts, rues blanches bordées (grille réelle des rues)
+    function cityPaint(g, c, X, Z, s, vx0, vz0, vx1, vz1) {
+      const MC = LY.mapCol, path = () => { g.beginPath(); for (let k = 0; k <= 48; k++) { const a = k / 48 * 6.2832, rr = c.r * (0.72 + 0.15 * vnoise(Math.cos(a) * 2 + c.x * 0.01, Math.sin(a) * 2, 3)); g.lineTo(X(c.x + Math.cos(a) * rr), Z(c.z + Math.sin(a) * rr)); } };
+      g.fillStyle = MC.urban; path(); g.fill();
+      for (const q of c.sites) if (q.kind === 'gar') { g.fillStyle = MC.park; g.beginPath(); g.arc(X(q.x), Z(q.z), PITCH * 1.6 * s, 0, 6.2832); g.fill(); }
+      if (PITCH * s < 3) return;
+      g.save(); path(); g.clip(); g.lineCap = 'butt';
+      const iA = Math.ceil((Math.max(vx0, c.x - c.r) - c.x) / PITCH), iB = Math.floor((Math.min(vx1, c.x + c.r) - c.x) / PITCH), jA = Math.ceil((Math.max(vz0, c.z - c.r) - c.z) / PITCH), jB = Math.floor((Math.min(vz1, c.z + c.r) - c.z) / PITCH);
+      const zA = Z(Math.max(vz0, c.z - c.r)), zB = Z(Math.min(vz1, c.z + c.r)), xA = X(Math.max(vx0, c.x - c.r)), xB = X(Math.min(vx1, c.x + c.r));
+      for (const pass of [0, 1]) {
+        for (let i = iA; i <= iB; i++) { const w = (i % 4 === 0 ? 20 : 14) * s; g.strokeStyle = pass ? MC.road : MC.roadEdge; g.lineWidth = Math.max(1, w + (pass ? 0 : 2)); const x = X(c.x + i * PITCH); g.beginPath(); g.moveTo(x, zA); g.lineTo(x, zB); g.stroke(); }
+        for (let j = jA; j <= jB; j++) { const w = (j % 4 === 0 ? 20 : 14) * s; g.strokeStyle = pass ? MC.road : MC.roadEdge; g.lineWidth = Math.max(1, w + (pass ? 0 : 2)); const z = Z(c.z + j * PITCH); g.beginPath(); g.moveTo(xA, z); g.lineTo(xB, z); g.stroke(); }
+      }
+      g.restore();
+    }
     R.localMap = function (px, pz) {
-      if (Math.hypot(px - lcx, pz - lcz) > 50) {
+      if (Math.hypot(px - lcx, pz - lcz) > 50 || R.chunkCount() !== lmN) {
         lcx = px; lcz = pz; const S = 768, half = S / 4; // 2 px par mètre → 192 m de demi-côté
-        lg.fillStyle = '#3b3029'; lg.fillRect(0, 0, S, S);
-        const tc = new THREE_.Color(); const cs = 8;
+        const MC = LY.mapCol; lg.fillStyle = MC.land; lg.fillRect(0, 0, S, S);
+        const tc = new THREE_.Color(); const cs = 4;
         for (let j = -half; j < half; j += cs) for (let i = -half; i < half; i += cs) {
-          const x = px + i, z = pz + j; if (R.inCapital(x, z)) continue; const h = hAt(x, z); terrColor(x, z, h, 0.1, tc);
-          lg.fillStyle = h < -0.6 ? '#5a4d3a' : hex(tc); lg.fillRect((i + half) * 2, (j + half) * 2, cs * 2 + 1, cs * 2 + 1);
+          const x = px + i, z = pz + j; if (R.inCapital(x, z)) continue; const h = hAt(x, z);
+          if (h < -0.6) lg.fillStyle = h < -6 ? MC.deep : MC.water; else { terrColor(x, z, h, 0.1, tc); tc.lerp(MC.landC, 0.6); lg.fillStyle = hex(tc); }
+          lg.fillRect((i + half) * 2, (j + half) * 2, cs * 2 + 1, cs * 2 + 1);
         }
         const X = (x) => (x - px + half) * 2, Z = (z) => (z - pz + half) * 2;
-        for (const c of cities) {
+        for (const c of cities) { // sol urbain (disque irrégulier, pas de pâtés carrés) puis parcs réels du site
           if (c.cap || Math.hypot(c.x - px, c.z - pz) > c.r + 400) continue;
-          const iA = Math.floor((px - half - c.x) / PITCH) - 1, iB = Math.floor((px + half - c.x) / PITCH) + 1, jA = Math.floor((pz - half - c.z) / PITCH) - 1, jB = Math.floor((pz + half - c.z) / PITCH) + 1;
-          for (let i = iA; i <= iB; i++) for (let j = jA; j <= jB; j++) {
-            const bl = cityBlock(c, i, j); if (!bl) continue; const s = siteAt(c, (bl.x0 + bl.x1) / 2, (bl.z0 + bl.z1) / 2);
-            lg.fillStyle = s.kind === 'gar' ? '#5f6b33' : s.kind === 'fin' ? '#9a8a78' : '#b38e68';
-            lg.fillRect(X(bl.x0 + 8), Z(bl.z0 + 8), (PITCH - 16) * 2, (PITCH - 16) * 2);
-          }
+          cityPaint(lg, c, X, Z, 2, px - half, pz - half, px + half, pz + half);
         }
+        for (const v of villages) if (Math.hypot(v.x - px, v.z - pz) < v.r + 300) { lg.fillStyle = MC.urban; lg.beginPath(); lg.arc(X(v.x), Z(v.z), v.r * 0.8 * 2, 0, 6.2832); lg.fill(); }
+        if (LY.paintOSM) LY.paintOSM(lg, X, Z, 2, px - half, pz - half, px + half, pz + half);
         const segsNear = (cb) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = segIdx.get((Math.floor(px / CH) + a) + ',' + (Math.floor(pz / CH) + b)); if (l) l.forEach(cb); } };
         lg.lineCap = 'round';
-        segsNear((s) => { lg.strokeStyle = s.kind === 'mot' ? '#ffb55a' : '#d9b27c'; lg.lineWidth = s.w * 2; lg.beginPath(); lg.moveTo(X(s.x0), Z(s.z0)); lg.lineTo(X(s.x1), Z(s.z1)); lg.stroke(); });
+        for (const pass of [0, 1]) segsNear((s) => { const mot = s.kind === 'mot'; lg.strokeStyle = pass ? (mot ? MC.mot : MC.road) : MC.roadEdge; lg.lineWidth = s.w * 2 + (pass ? 0 : 2); lg.beginPath(); lg.moveTo(X(s.x0), Z(s.z0)); lg.lineTo(X(s.x1), Z(s.z1)); lg.stroke(); });
+        LY.paintBuilt(lg, X, Z, 2, px - half, pz - half, px + half, pz + half); // bâti réellement chargé (emprises des colliders)
+        lmN = R.chunkCount();
       }
       return { c: lm, X: (x) => (x - lcx + 192) * 2, Z: (z) => (z - lcz + 192) * 2 };
     };
@@ -621,9 +638,8 @@
       const x0 = CX0 - RADIUS * 1.02, z0 = CZ0 - RADIUS * 1.02;
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const x = x0 + (i + 0.5) * span, z = z0 + (j + 0.5) * span, h = h0(x, z); let r, gg, b;
-        if (Math.hypot(x - CX0, z - CZ0) > RADIUS) { r = 38; gg = 26; b = 20; }
-        else if (h < -0.6) { const k = Math.max(0.4, 1 + h / 60); r = 96 * k; gg = 78 * k; b = 54 * k; }
-        else { terrColor(x, z, h, 0.1, tc); const sh = 0.85 + (h0(x - span, z - span) - h) * 0.004 * -1; r = tc.r * 255 * sh; gg = tc.g * 255 * sh; b = tc.b * 255 * sh; }
+        if (Math.hypot(x - CX0, z - CZ0) > RADIUS || h < -0.6) { const k = Math.max(0.55, 1 + Math.min(0, h) / 80); r = 93 * k; gg = 156 * k; b = 207 * k; }
+        else { terrColor(x, z, h, 0.1, tc); tc.lerp(LY.mapCol.landC, 0.6); const sh = 0.85 + (h0(x - span, z - span) - h) * 0.004 * -1; r = tc.r * 255 * sh; gg = tc.g * 255 * sh; b = tc.b * 255 * sh; }
         const k = (j * N + i) * 4; im.data[k] = r; im.data[k + 1] = gg; im.data[k + 2] = b; im.data[k + 3] = 255;
       }
       g.putImageData(im, 0, 0); return { c, x0, z0, span: span * N };
@@ -632,8 +648,8 @@
       const N = 160, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), im = g.createImageData(N, N), tc = new THREE_.Color(), span = ext / N, x0 = cx - ext / 2, z0 = cz - ext / 2;
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const x = x0 + (i + 0.5) * span, z = z0 + (j + 0.5) * span; let r, gg, b;
-        if (R.inCapital(x, z)) { r = 59; gg = 42; b = 32; }
-        else { const h = hAt(x, z); if (h < -0.6) { r = 96; gg = 78; b = 54; } else { terrColor(x, z, h, 0.1, tc); r = tc.r * 255; gg = tc.g * 255; b = tc.b * 255; } }
+        if (R.inCapital(x, z)) { const hh = LY.capMapPx ? LY.capMapPx(x, z) : null; if (hh) { r = hh[0]; gg = hh[1]; b = hh[2]; } else if (z > 62) { const k = Math.max(0.55, 1 + Math.min(0, h0(x, z)) / 80); r = 93 * k; gg = 156 * k; b = 207 * k; } else { terrColor(x, z, Math.max(1, h0(x, z)), 0.1, tc); tc.lerp(LY.mapCol.landC, 0.6); r = tc.r * 255; gg = tc.g * 255; b = tc.b * 255; } }
+        else { const h = hAt(x, z); if (h < -0.6) { const k = Math.max(0.55, 1 + h / 80); r = 93 * k; gg = 156 * k; b = 207 * k; } else { terrColor(x, z, h, 0.1, tc); tc.lerp(LY.mapCol.landC, 0.6); r = tc.r * 255; gg = tc.g * 255; b = tc.b * 255; } }
         const k = (j * N + i) * 4; im.data[k] = r; im.data[k + 1] = gg; im.data[k + 2] = b; im.data[k + 3] = 255;
       }
       g.putImageData(im, 0, 0); return { c, x0, z0, span: ext, cx, cz, ext };
@@ -642,7 +658,7 @@
       // g : contexte déjà en pixels CSS ; hooks.toS(x,z) → [sx,sy]
       if (!rast) rast = rasterGlobal();
       const toS = (x, z) => [(x - cx) * sc + Wd / 2, (z - cz) * sc + Ht / 2];
-      g.fillStyle = '#261a14'; g.fillRect(0, 0, Wd, Ht);
+      g.fillStyle = '#5d9ccf'; g.fillRect(0, 0, Wd, Ht);
       const vx0 = cx - Wd / 2 / sc, vx1 = cx + Wd / 2 / sc, vz0 = cz - Ht / 2 / sc, vz1 = cz + Ht / 2 / sc;
       g.imageSmoothingEnabled = true;
       if (sc < 0.02) { const [sx, sy] = toS(rast.x0, rast.z0); g.drawImage(rast.c, sx, sy, rast.span * sc, rast.span * sc); }
@@ -656,13 +672,13 @@
       if (roadsVis) {
         g.lineCap = 'round'; g.lineJoin = 'round';
         for (const e of edges) {
-          g.strokeStyle = e.kind === 'mot' ? '#ffb55a' : '#d9b27c'; g.lineWidth = Math.max(e.kind === 'mot' ? 1.6 : 1, (e.kind === 'mot' ? 13 : 7) * sc);
+          g.strokeStyle = e.kind === 'mot' ? '#f7c873' : '#f2efe9'; g.lineWidth = Math.max(e.kind === 'mot' ? 1.6 : 1, (e.kind === 'mot' ? 13 : 7) * sc);
           g.beginPath(); let started = false;
           for (const p of e.pts) { if (p[0] < vx0 - 3000 || p[0] > vx1 + 3000 || p[1] < vz0 - 3000 || p[1] > vz1 + 3000) { started = false; continue; } const [x, y] = toS(p[0], p[1]); if (!started) { g.moveTo(x, y); started = true; } else g.lineTo(x, y); }
           g.stroke();
         }
         // sortie est de la capitale
-        if (HOME) { g.strokeStyle = '#ffb55a'; g.lineWidth = Math.max(1.6, 11 * sc); g.beginPath(); { const a = toS(150, -45), b = toS(1300, -45); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke(); }
+        if (HOME) { g.strokeStyle = '#f7c873'; g.lineWidth = Math.max(1.6, 11 * sc); g.beginPath(); { const a = toS(150, -45), b = toS(1300, -45); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke(); }
       }
       // villes : quartiers (zoom moyen) puis rues (zoom fort)
       for (const c of cities) {
@@ -671,29 +687,21 @@
         const [sx, sy] = toS(c.x, c.z), rr = c.r * sc;
         if (sc > 0.02) {
           // fond de ville
-          g.fillStyle = 'rgba(179,142,104,.55)'; g.beginPath(); g.arc(sx, sy, rr * 0.82, 0, 6.2832); g.fill();
-          for (const s of c.sites) { const [qx, qy] = toS(s.x, s.z); g.fillStyle = s.kind === 'gar' ? 'rgba(111,122,61,.7)' : s.kind === 'fin' ? 'rgba(201,184,160,.85)' : s.kind === 'por' ? 'rgba(168,133,98,.8)' : s.kind === 'ind' ? 'rgba(140,118,98,.8)' : 'rgba(224,196,160,.5)'; g.beginPath(); g.arc(qx, qy, Math.max(3, c.r * 0.14 * sc), 0, 6.2832); g.fill(); }
-        }
-        if (sc > 0.25) {
-          const iA = Math.floor((vx0 - c.x) / PITCH) - 1, iB = Math.floor((vx1 - c.x) / PITCH) + 1, jA = Math.floor((vz0 - c.z) / PITCH) - 1, jB = Math.floor((vz1 - c.z) / PITCH) + 1;
-          for (let i = Math.max(iA, -80); i <= Math.min(iB, 80); i++) for (let j = Math.max(jA, -80); j <= Math.min(jB, 80); j++) {
-            const bl = cityBlock(c, i, j); if (!bl) continue; const [bx, by] = toS(bl.x0, bl.z0), wv = PITCH * sc;
-            const s = siteAt(c, (bl.x0 + bl.x1) / 2, (bl.z0 + bl.z1) / 2); g.fillStyle = s.kind === 'gar' ? '#6f7a3d' : s.kind === 'fin' ? '#8c7c6c' : '#a8845e';
-            g.fillRect(bx + 7 * sc, by + 7 * sc, wv - 14 * sc, wv - 14 * sc);
-          }
+          cityPaint(g, c, (x) => toS(x, 0)[0], (z) => toS(0, z)[1], sc, vx0, vz0, vx1, vz1);
         }
       }
+      if (sc > 0.25) LY.paintBuilt(g, (x) => toS(x, 0)[0], (z) => toS(0, z)[1], sc, vx0, vz0, vx1, vz1); // bâti réel chargé, pas de pâtés carrés
       for (const v of villages) {
         if (v.x < vx0 - 500 || v.x > vx1 + 500 || v.z < vz0 - 500 || v.z > vz1 + 500) continue;
-        const [sx, sy] = toS(v.x, v.z); if (sc > 0.015) { g.fillStyle = 'rgba(207,165,127,.8)'; g.beginPath(); g.arc(sx, sy, Math.max(3, v.r * sc * 0.8), 0, 6.2832); g.fill(); }
-        else { g.fillStyle = '#e0c9a5'; g.fillRect(sx - 1.5, sy - 1.5, 3, 3); }
+        const [sx, sy] = toS(v.x, v.z); if (sc > 0.015) { g.fillStyle = 'rgba(228,221,210,.9)'; g.beginPath(); g.arc(sx, sy, Math.max(3, v.r * sc * 0.8), 0, 6.2832); g.fill(); }
+        else { g.fillStyle = '#cfc3b4'; g.beginPath(); g.arc(sx, sy, 1.8, 0, 6.2832); g.fill(); }
       }
       // libellés
       const lab = (t, x, y, size, col) => { g.font = '600 ' + size + 'px Jost, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = 'rgba(26,15,10,.85)'; g.strokeText(t, x, y); g.fillStyle = col; g.fillText(t, x, y); };
       for (const c of cities) {
         const [sx, sy] = toS(c.x, c.cap ? -60 : c.z);
         if (sx < -80 || sx > Wd + 80 || sy < -40 || sy > Ht + 40) continue;
-        if (c.cap) { if (sc < 0.12) { g.fillStyle = '#ffc86b'; g.beginPath(); g.arc(sx, sy, 5, 0, 6.2832); g.fill(); lab('Solène', sx, sy - 14, 14, '#fff3dd'); } continue; }
+        if (c.cap) { if (sc < 0.35) { g.fillStyle = '#ffc86b'; g.beginPath(); g.arc(sx, sy, 5, 0, 6.2832); g.fill(); lab('Solène', sx, sy - 14, 14, '#fff3dd'); } continue; }
         if (sc < 0.4) { g.fillStyle = '#ffc86b'; g.strokeStyle = '#1a0f0a'; g.lineWidth = 1.5; g.beginPath(); g.arc(sx, sy, c.size + 3, 0, 6.2832); g.fill(); g.stroke(); lab(c.name, sx, sy - 12 - c.size, c.size > 2 ? 15 : 13, '#fff3dd'); }
         if (sc > 0.02) for (const s of c.sites) { const [qx, qy] = toS(s.x, s.z); if (qx > -100 && qx < Wd + 100 && qy > -20 && qy < Ht + 20 && sc > (c.size > 2 ? 0.03 : 0.045)) lab(s.name, qx, qy, 11, '#f6dcb4'); }
       }
@@ -716,7 +724,7 @@
     R.setActive = (a) => { R.active = !!a; if (!a) { group.visible = false; R.on = false; } };
     R.init = () => { if (R.ready) return; R.ready = true; const t0 = performance.now(); buildRoads(); R.initMs = performance.now() - t0; };
     R.names = { cities: () => cities.map((c) => c.name), districts: (c) => c.sites.map((s) => s.name) };
-    R.PITCH = PITCH; R.RADIUS = RADIUS; R.CENTER = { x: CX0, z: CZ0 }; R.SEA_Y = SEA_Y; R.edges = edges; R.hubs = hubs; R.segIdx = segIdx; R.chunks = chunks;
+    R.sea = sea; R.PITCH = PITCH; R.RADIUS = RADIUS; R.CENTER = { x: CX0, z: CZ0 }; R.SEA_Y = SEA_Y; R.edges = edges; R.hubs = hubs; R.segIdx = segIdx; R.chunks = chunks;
     return R;
   };
 })();

@@ -163,7 +163,7 @@
       }
       L.crowd = { count: () => ppl.length, walkers: () => ppl.filter(w => w.walk).length };
       const sp = (n, l, k) => G.prop && G.prop(n) ? G.place(G.prop(n), k ? l.map((o) => Object.assign({}, o, { s: (o.s || 1) * k })) : l, { lo: G.prop(n + '_l') }) : G.place(n, l);  // mobilier Sculta si chargé
-      g.add(sp('banc', bancs), G.placeTrees(arbres, { wind: true }, [0.45, 0.55, 0]), sp('lampadaire', lamps, 1.2), G.place('etal', etals));
+      g.add(sp('banc', bancs), G.placeTrees(arbres, { wind: true }, [0.45, 0.55, 0]), sp('lampadaire', lamps, 1.2), G.place(G.prop && G.prop('etal') || 'etal', etals, { lo: G.prop && G.prop('etal_l') }));
     }).catch(() => {});
     const ring = new THREE.Mesh(new THREE.TorusGeometry(10, 0.3, 8, 48), new THREE.MeshBasicMaterial({ color: 0xff4fd8, fog: false })); ring.position.set(OX, 30, OZ); ring.rotation.x = Math.PI / 2; g.add(ring);
     const ring2 = new THREE.Mesh(new THREE.TorusGeometry(6, 0.25, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffc86b, fog: false })); ring2.position.set(OX, 30, OZ); g.add(ring2);
@@ -267,10 +267,10 @@
       const S = 1.6, b = L.bounds, c = document.createElement('canvas');
       c.width = Math.ceil((b.x1 - b.x0) * S); c.height = Math.ceil((b.z1 - b.z0) * S);
       const x = c.getContext('2d'), X = (v) => (v - b.x0) * S, Zc = (v) => (v - b.z0) * S;
-      x.fillStyle = '#1a0f0a'; x.fillRect(0, 0, c.width, c.height);
-      x.fillStyle = '#6a4a32';
+      x.fillStyle = '#d9d2c6'; x.fillRect(0, 0, c.width, c.height);
+      x.fillStyle = '#ffffff';
       for (const k of lines) { x.fillRect(X(OX + k - ROAD / 2), 0, ROAD * S, c.height); x.fillRect(0, Zc(OZ + k - ROAD / 2), c.width, ROAD * S); }
-      x.fillStyle = '#4a2c1c'; for (const r of towerRects) x.fillRect(X(r[0]), Zc(r[1]), (r[2] - r[0]) * S, (r[3] - r[1]) * S);
+      x.fillStyle = '#b9ab9a'; x.strokeStyle = '#8f8270'; x.lineWidth = 1; for (const r of towerRects) { x.fillRect(X(r[0]), Zc(r[1]), (r[2] - r[0]) * S, (r[3] - r[1]) * S); x.strokeRect(X(r[0]), Zc(r[1]), (r[2] - r[0]) * S, (r[3] - r[1]) * S); }
       x.strokeStyle = '#ffc86b'; x.lineWidth = 2; x.beginPath(); x.arc(X(OX), Zc(OZ), 40 * S, 0, 7); x.stroke();
       L.map = { c, X, Z: Zc, S };
     }

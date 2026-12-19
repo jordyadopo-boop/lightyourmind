@@ -114,7 +114,7 @@
   const rue = LY.makeRue({ scene, W, P, life, hero, camera, getMis: () => mis, getDrive: () => drive, getHour: () => (minutes / 60) % 24, getCam: () => cam, enter: (v) => enter(v), fade: (f, m) => fade(f, m) });
   const ar = LY.makeAR({ camera, P, W, getMis: () => mis, getLife: () => life, toast: (t, d) => toast(t, d), isTouch });
   const prog = LY.makeProg({ scene, W, P, VS, ly10, failles, getMis: () => mis, owned: () => garageCars.concat([zeph], sec.cars()), canUse: (v) => v !== zeph || unlocked() });
-  const eau = LY.makeEau({ scene, W, P, VS, hero, ly10, camera, getMis: () => mis, getDrive: () => drive, enter: (v) => enter(v), toast: (m, t) => toast(m, t), fade: (f, m) => fade(f, m), isTouch });
+  const eau = LY.makeEau({ scene, W, P, VS, hero, life, ly10, camera, getMis: () => mis, getDrive: () => drive, enter: (v) => enter(v), toast: (m, t) => toast(m, t), fade: (f, m) => fade(f, m), isTouch });
   const avia = LY.makeAviation({ board: (v) => boardAnim(v), scene, W, P, VS, getMis: () => mis, getDrive: () => drive, enter: (v) => enter(v), toast: (m, t) => toast(m, t), fade: (f, m) => fade(f, m), isTouch });
   const banc = LY.makeBanc({ scene, W, P, hero, camera, getMis: () => mis, getDrive: () => drive, toast: (m, t) => toast(m, t), isTouch, eau });
   const trans = LY.makeTransport({ scene, W, P, toast: (m, t) => toast(m, t) });
@@ -567,24 +567,52 @@
   };
 
   // Mini-carte pré-rendue (2 px / m)
+  /* palette cartographique réaliste, partagée par toutes les cartes (Solène, région, villes, P.ly10, arche) */
+  LY.mapCol = { land: '#dfe6cf', landC: new THREE.Color(0xe8e4d8), urban: '#e4ddd2', park: '#a9cf8a', water: '#6fa8d6', deep: '#5d9ccf', sand: '#eedfb8',
+    road: '#ffffff', roadEdge: '#c9c2b6', mot: '#f7c873', bld: '#cfc3b4', bldTall: '#b9ab9a', bldEdge: '#a89a88', run: '#9aa0a6', apron: '#c3c7cb' };
+  LY.paintBuilt = function (g, X, Z, S, x0, z0, x1, z1, list) { // emprises réelles du bâti (colliders statiques), teinte selon la hauteur
+    const MC = LY.mapCol; g.lineWidth = Math.max(0.6, S * 0.35); g.strokeStyle = MC.bldEdge;
+    for (const b of (list || W.colliders)) {
+      if (b.on === false || b.veh || b.kart || b.y1 < 2.5 || b.x1 < x0 || b.x0 > x1 || b.z1 < z0 || b.z0 > z1) continue;
+      const w = b.x1 - b.x0, d = b.z1 - b.z0; if (w < 1.5 || d < 1.5 || w * d < 9 || w > 400 || d > 400) continue;
+      g.fillStyle = b.y1 > 22 ? MC.bldTall : MC.bld; const px = X(b.x0), pz = Z(b.z0), pw = X(b.x1) - px, pd = Z(b.z1) - pz;
+      g.fillRect(px, pz, pw, pd); if (pw > 3 && pd > 3) g.strokeRect(px, pz, pw, pd);
+    }
+  };
   const MAP = (() => {
-    const b = W.bounds, S = 2, c = document.createElement('canvas');
+    const b = W.bounds, S = 2, c = document.createElement('canvas'), MC = LY.mapCol;
     c.width = (b.x1 - b.x0) * S; c.height = (b.z1 - b.z0) * S;
     const g = c.getContext('2d'), X = (x) => (x - b.x0) * S, Z = (z) => (z - b.z0) * S;
-    g.fillStyle = '#2a1d16'; g.fillRect(0, 0, c.width, c.height);
-    g.fillStyle = '#4a2a20'; g.fillRect(0, Z(W.quayZ), c.width, c.height);
-    g.fillStyle = '#8a6a52';
-    for (let i = 0; i < W.XS.length - 1; i++) for (let j = 0; j < W.ZS.length - 1; j++)
-      g.fillRect(X(W.XS[i] + W.RW), Z(W.ZS[j] + W.RW), (W.XS[i + 1] - W.XS[i] - 2 * W.RW) * S, (W.ZS[j + 1] - W.ZS[j] - 2 * W.RW) * S);
-    g.fillStyle = '#9a7a5e'; g.fillRect(0, Z(45), c.width, (W.quayZ - 45) * S);
-    g.fillRect(X(20), Z(W.quayZ), 6 * S, 48 * S); g.fillRect(X(-62), Z(W.quayZ), 5 * S, 28 * S);
+    g.fillStyle = MC.urban; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = MC.sand; g.fillRect(0, Z(W.quayZ) - 2 * S, c.width, 4 * S);
+    g.fillStyle = MC.water; g.fillRect(0, Z(W.quayZ), c.width, c.height);
+    g.fillStyle = MC.deep; g.fillRect(0, Z(W.quayZ + 60), c.width, c.height);
+    // chaussées blanches bordées (le fond des îlots reste du sol urbain)
+    g.fillStyle = MC.roadEdge;
+    for (const x of W.XS) g.fillRect(X(x - W.RW - 0.8), 0, (2 * W.RW + 1.6) * S, Z(W.quayZ));
+    for (const z of W.ZS) if (z < W.quayZ) g.fillRect(0, Z(z - W.RW - 0.8), c.width, (2 * W.RW + 1.6) * S);
+    g.fillStyle = MC.road;
+    for (const x of W.XS) g.fillRect(X(x - W.RW), 0, 2 * W.RW * S, Z(W.quayZ));
+    for (const z of W.ZS) if (z < W.quayZ) g.fillRect(0, Z(z - W.RW), c.width, 2 * W.RW * S);
+    g.fillStyle = '#d9d2c6'; g.fillRect(0, Z(45), c.width, (W.quayZ - 45) * S); // promenade du quai
+    g.fillStyle = '#b8b0a2'; g.fillRect(X(20), Z(W.quayZ), 6 * S, 48 * S); g.fillRect(X(-62), Z(W.quayZ), 5 * S, 28 * S); // jetées
+    // parc : pelouse, allées, bassin
+    if (W.XS.length > 2 && W.ZS.length > 3) {
+      const px0 = W.XS[1] + W.RW, px1 = W.XS[2] - W.RW, pz0 = W.ZS[2] + W.RW, pz1 = W.ZS[3] - W.RW, cx = (px0 + px1) / 2, cz = (pz0 + pz1) / 2;
+      g.fillStyle = MC.park; g.fillRect(X(px0), Z(pz0), (px1 - px0) * S, (pz1 - pz0) * S);
+      g.fillStyle = '#efe6d2'; g.fillRect(X(cx - 1.2), Z(pz0), 2.4 * S, (pz1 - pz0) * S); g.fillRect(X(px0), Z(cz - 1.2), (px1 - px0) * S, 2.4 * S);
+      g.fillStyle = MC.water; g.beginPath(); g.arc(X(cx), Z(cz), 6 * S, 0, 6.2832); g.fill();
+      g.fillStyle = '#86b46a'; for (const [dx, dz] of [[-14, -10], [14, -10], [-14, 10], [14, 10], [-17, 0], [17, 0], [0, -14], [0, 14], [-8, -15], [8, 15]]) { g.beginPath(); g.arc(X(cx + dx), Z(cz + dz), 2.2 * S, 0, 6.2832); g.fill(); }
+    }
     avia.paintMap(g, X, Z, S);
     for (const [x0, z0, x1, z1, h] of W.footprints) {
-      const k = Math.min(1, h / 40); g.fillStyle = `rgb(${200 - k * 60},${150 - k * 50},${110 - k * 40})`;
-      g.fillRect(X(x0), Z(z0), (x1 - x0) * S, (z1 - z0) * S);
+      g.fillStyle = h > 22 ? MC.bldTall : MC.bld; g.fillRect(X(x0), Z(z0), (x1 - x0) * S, (z1 - z0) * S);
+      g.strokeStyle = MC.bldEdge; g.lineWidth = 0.8; g.strokeRect(X(x0), Z(z0), (x1 - x0) * S, (z1 - z0) * S);
     }
+    LY.paintBuilt(g, X, Z, S, b.x0, b.z0, b.x1, b.z1);
     return { c, X, Z };
   })();
+  { const mg0 = MAP.c.getContext('2d'); LY.capMapPx = (x, z) => { const i = Math.floor(MAP.X(x)), j = Math.floor(MAP.Z(z)); if (i < 0 || j < 0 || i >= MAP.c.width || j >= MAP.c.height) return null; return mg0.getImageData(i, j, 1, 1).data; }; }
   const mm = $('minimap'), mg = mm.getContext('2d');
   // zoom de la carte : pincer (2 doigts), double toucher (cycle), molette
   let MZ = 0.9; const MZS = [0.45, 0.9, 1.7];
@@ -663,10 +691,10 @@
     }
     function snap(x, z) { if (REG.active && !REG.inOld(x, z)) { const q = REG.snap(x, z); return q ? [q.x, q.z] : null; } for (let r = 0; r <= 40; r += 1.5) for (let k = 0; k < (r ? 12 : 1); k++) { const a = k / 12 * 6.283, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (free(px, pz)) return [px, pz]; } return null; }
     function draw() {
-      if (!open) return; const m = MP(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#1a0c05'; g.fillRect(0, 0, cv.width, cv.height);
-      const reg = REG.active && !avia.map(), near = !reg || sc > 0.12;
+      if (!open) return; const m = MP(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = LY.mapCol.deep; g.fillRect(0, 0, cv.width, cv.height);
+      const reg = REG.active && !avia.map(), img = !reg || sc > 0.12, near = !reg || sc > 0.35; // loin : pas d'amas d'étiquettes
       if (reg) { g.setTransform(dpr, 0, 0, dpr, 0, 0); REG.drawMap(g, cx, cz, sc, cv.width / dpr, cv.height / dpr, dpr); g.setTransform(1, 0, 0, 1, 0, 0); }
-      const k = sc * dpr / 2; g.imageSmoothingEnabled = true; if (near) g.drawImage(m.c, cv.width / 2 - m.X(cx) * k, cv.height / 2 - m.Z(cz) * k, m.c.width * k, m.c.height * k);
+      const k = sc * dpr / 2; g.imageSmoothingEnabled = true; if (img) g.drawImage(m.c, cv.width / 2 - m.X(cx) * k, cv.height / 2 - m.Z(cz) * k, m.c.width * k, m.c.height * k);
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
       const fs = (n) => Math.round(n * dpr);
       if (near) for (const q of ZONES) { // noms des zones : plus ils sont grands, plus ils restent visibles de loin
@@ -718,7 +746,7 @@
     const s = mm.width, h = s / 2;
     mg.save(); mg.clearRect(0, 0, s, s);
     mg.beginPath(); mg.arc(h, h, h - 2, 0, Math.PI * 2); mg.clip();
-    mg.fillStyle = '#2a1d16'; mg.fillRect(0, 0, s, s);
+    mg.fillStyle = P.ly10 || P.ship ? '#2a1d16' : LY.mapCol.deep; mg.fillRect(0, 0, s, s);
     mg.translate(h, h); mg.rotate(cam.yaw); mg.scale(MZ, MZ);
     mg.drawImage(MP.c, -MP.X(P.pos.x), -MP.Z(P.pos.z));
     const mark = (x, z, col, lbl) => {
@@ -727,7 +755,7 @@
       mg.save(); mg.translate(mx, mz); mg.rotate(-(cam.yaw)); mg.fillStyle = '#1a0f0a'; mg.font = 'bold 8px Jost, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillText(lbl, 0, 0.5); mg.restore();
     };
     const R0 = h / MZ - 9;
-    for (const k of (P.ly10 ? [] : mis.marks().concat(avia.marks())).concat(actes.marks(), sec.marks(), ann.marks(), ev.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks())) { // objectifs : collés au bord si hors de la carte
+    for (const k of (P.ly10 ? [] : mis.marks().concat(avia.marks())).concat(actes.marks(), sec.marks(), ann.marks(), ev.marks(), act.marks(), lois.marks(), motos.marks(), kart.marks(), LY.sports ? LY.sports.marks() : [])) { // objectifs : collés au bord si hors de la carte
       let mx = MP.X(k.x) - MP.X(P.pos.x), mz = MP.Z(k.z) - MP.Z(P.pos.z); const d = Math.hypot(mx, mz);
       if (k.edge && d > R0) { mx *= R0 / d; mz *= R0 / d; }
       mg.fillStyle = k.col; mg.strokeStyle = '#1a0f0a'; mg.lineWidth = 2; mg.beginPath(); mg.arc(mx, mz, k.lbl ? 7 : 4.5, 0, Math.PI * 2); mg.fill(); mg.stroke();
@@ -813,14 +841,12 @@
     eau.collide(R);
     const B = P.room && P.room.pocket ? P.room.pocket : P.ly10 ? ly10.bounds : P.ship ? arche.bounds : avia.bounds();
     const inReg = REG.active && !P.ship && !P.ly10 && !B.trip && !(P.room && P.room.pocket);
-    if (inReg) { // région : bord circulaire, zones réservées et eau profonde bloquent
-      REG.clamp(P.pos);
-      if (REG.inOld(P.pos.x, P.pos.z)) P.pos.z = Math.min(P.pos.z, eau.zMax());
-      else if (REG.excluded(P.pos.x, P.pos.z) || REG.water(P.pos.x, P.pos.z)) { if (P._lx != null) { P.pos.x = P._lx; P.pos.z = P._lz; } }
+    if (inReg) { // région : plus de bord ni de mur d'eau (l'eau profonde fait nager) ; seules les zones réservées (portails) arrêtent
+      if (REG.excluded(P.pos.x, P.pos.z)) { if (P._lx != null) { P.pos.x = P._lx; P.pos.z = P._lz; } }
       P._lx = P.pos.x; P._lz = P.pos.z;
-    } else {
+    } else if (!P.ly10) { // Néo-Ardent : la mer l'entoure, aucune borne ; les poches (pièces, arche, voyages) restent closes
     P.pos.x = Math.max(B.x0 + 1, Math.min(B.x1 - 1, P.pos.x));
-    P.pos.z = Math.max(B.z0 + 1, Math.min(P.ship || P.ly10 || B.trip || (P.room && P.room.pocket) ? B.z1 - 1 : eau.zMax(), P.pos.z));
+    P.pos.z = Math.max(B.z0 + 1, Math.min(P.ship || B.trip || (P.room && P.room.pocket) ? B.z1 - 1 : 1e9, P.pos.z));
     }
     // sol
     let g = inReg && !REG.inOld(P.pos.x, P.pos.z) ? REG.h(P.pos.x, P.pos.z) : P.pos.z < W.quayZ + 0.6 ? 0.01 : -50;
@@ -930,7 +956,7 @@
   }
   function freeSpot(x, z, y, near) {
     for (const b of near) if (b.on && b.y1 > y + STEP && b.y0 < y + HEIGHT && x > b.x0 - R && x < b.x1 + R && z > b.z0 - R && z < b.z1 + R) return false;
-    if (REG.on && !REG.inOld(x, z)) return !REG.water(x, z) && !REG.excluded(x, z) && REG.inBounds(x, z);
+    if (REG.on && !REG.inOld(x, z)) return !REG.water(x, z) && !REG.excluded(x, z);
     return !(z > W.quayZ + 0.4);
   }
   function exitVehicle() {
@@ -1019,7 +1045,7 @@
     }
     cam.curDist = hit < cam.curDist ? hit : cam.curDist + (hit - cam.curDist) * (1 - Math.exp(-dt * 4));
     camPos.copy(tgt).addScaledVector(dir, cam.curDist);
-    if (P.diving) camPos.y = Math.min(camPos.y, W.waterY - 0.55); // plongée : la caméra passe sous la surface
+    if (P.diving) camPos.y = Math.min(camPos.y, (P.waterS == null ? W.waterY : P.waterS) - 0.55); // plongée : la caméra passe sous la surface
     camera.position.copy(camPos); if (LY.Glb && LY.Glb.camFade) LY.Glb.camFade(camPos, tgt);  // couronnes proches effacées : vue jamais obstruée
     camera.lookAt(tgt);
   }

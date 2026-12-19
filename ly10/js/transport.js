@@ -29,28 +29,33 @@
       const len = CL - 0.5;
       B.box(cx - len / 2, 0.75, -W_ / 2, cx + len / 2, 0.75 + H, W_ / 2, pal.body);
       B.box(cx - len / 2 - 0.01, 0.75 + 1.0, -W_ / 2 - 0.02, cx + len / 2 + 0.01, 0.75 + 1.25, W_ / 2 + 0.02, pal.stripe);
-      if (!loco) for (let k = 0; k < 6; k++) { const wx = cx - len / 2 + 1.7 + k * 3.1; for (const s of [-1, 1]) B.box(wx, 0.75 + 1.5, s * (W_ / 2 + 0.02) - 0.02, wx + 1.7, 0.75 + 2.7, s * (W_ / 2 + 0.02) + 0.02, 0x2c1a10); }
+      if (!loco) for (let k = 0; k < 6; k++) { const wx = cx - len / 2 + 1.7 + k * 3.1; for (const s of [-1, 1]) B.box(wx, 0.75 + 1.5, s * (W_ / 2 + 0.02) - 0.02, wx + 1.7, 0.75 + 2.7, s * (W_ / 2 + 0.02) + 0.02, 0x16181a); }
       B.box(cx - len / 2 + 0.2, 0.75 + H, -W_ / 2 + 0.35, cx + len / 2 - 0.2, 0.75 + H + 0.35, W_ / 2 - 0.35, pal.roof);
       for (const bx of [cx - len / 2 + 3.2, cx + len / 2 - 3.2]) for (const s of [-1, 1]) { B.box(bx - 1.6, 0.25, s * 1.15 - 0.3, bx + 1.6, 0.85, s * 1.15 + 0.3, 0x2a1c14); for (const dx of [-1.05, 1.05]) B.geom(cylG(0.42, 0.42, 0.18, 10), mtx(bx + dx, 0.45, s * 1.12, Math.PI / 2, 0, 0), 0x3a2a20); }
       for (const dx of [-0.5, 0.5]) for (const s of [-1, 1]) B.box(cx + dx * 3 - 0.5, 0.75 + 0.2, s * (W_ / 2 + 0.03) - 0.01, cx + dx * 3 + 0.5, 0.75 + 2.4, s * (W_ / 2 + 0.03) + 0.01, pal.door);
     };
     for (let k = 0; k < 4; k++) car((k - 1.5) * CL, k === 0);
-    // nez de la motrice (+x) : pare-brise incliné + phare
-    const nx = 1.5 * CL + CL / 2 - 0.25;
-    B.box(nx - 0.01, 0.75 + 1.4, -W_ / 2 + 0.3, nx + 0.02, 0.75 + 2.9, W_ / 2 - 0.3, 0x2c1a10);
-    for (const s of [-1, 1]) B.box(nx, 0.75 + 0.5, s * 0.9 - 0.18, nx + 0.06, 0.75 + 0.8, s * 0.9 + 0.18, 0xffe2a0);
-    B.box(-1.5 * CL - CL / 2 + 0.2, 0.75 + 0.2, -0.9, -1.5 * CL - CL / 2 + 0.6, 0.75 + 0.5, 0.9, 0x2a1c14);
+    // lot 7c : nez profilé aux deux bouts (rame réversible 2026) — capot effilé, pare-brise sombre plongeant, LED fines
+    const nose = (x0, d) => {
+      const P = (pts) => pts.map(([a, b]) => [x0 + d * a, b]);
+      prism(B, P([[0, -W_ / 2], [2.2, -1.2], [3.6, -0.55], [3.9, 0], [3.6, 0.55], [2.2, 1.2], [0, W_ / 2]]), 0.75, 2.0, pal.body);
+      prism(B, P([[0, -W_ / 2 + 0.05], [1.6, -1.15], [2.6, -0.5], [2.8, 0], [2.6, 0.5], [1.6, 1.15], [0, W_ / 2 - 0.05]]), 2.0, 3.0, 0x16181a);
+      prism(B, P([[0, -W_ / 2 + 0.15], [0.9, -1.05], [1.3, 0], [0.9, 1.05], [0, W_ / 2 - 0.15]]), 3.0, 0.75 + H, pal.body);
+      prism(B, P([[0, -W_ / 2 + 0.02], [2.3, -1.2], [3.7, -0.56], [3.95, 0], [3.7, 0.56], [2.3, 1.2], [0, W_ / 2 - 0.02]]), 1.0, 1.15, pal.stripe);
+      for (const s of [-1, 1]) B.box(Math.min(x0 + d * 2.95, x0 + d * 3.55), 1.62, s * 0.7 - 0.22, Math.max(x0 + d * 2.95, x0 + d * 3.55), 1.7, s * 0.7 + 0.22, 0xfff2d8);
+    };
+    nose(1.5 * CL + CL / 2 - 0.25, 1); nose(-1.5 * CL - CL / 2 + 0.25, -1);
     const m = meshOf(B); m.userData.len = 4 * CL; return m;
   }
 
   /* ---- avion de ligne (axe +x) ---- */
   function buildPlane(liv) {
-    const B = new LY.Builder(), body = 0xf0e2c8;
+    const B = new LY.Builder(), body = 0xf4f4f2;
     B.geom(cylG(2.0, 2.0, 30, 14), mtx(0, 4.2, 0, 0, 0, Math.PI / 2), body);
     B.geom(cylG(2.0, 0.55, 8, 14), mtx(19, 4.2, 0, 0, 0, -Math.PI / 2), body);
     B.geom(cylG(0.9, 2.0, 8, 14), mtx(-19, 4.5, 0, 0, 0, -Math.PI / 2), body);
     B.geom(cylG(2.04, 2.04, 30, 14), mtx(0, 3.6, 0, 0, 0, Math.PI / 2), liv.band);
-    B.box(18.4, 4.5, -1.2, 21, 5.6, 1.2, 0x2c1a10);
+    B.box(18.4, 4.5, -1.2, 21, 5.6, 1.2, 0x16181a);
     for (let k = 0; k < 20; k++) for (const s of [-1, 1]) B.box(-13 + k * 1.45, 4.9, s * 2.01 - 0.02, -12.4 + k * 1.45, 5.35, s * 2.01 + 0.02, 0x3a2a20);
     for (const s of [-1, 1]) { // ailes en flèche
       const wp = [[-2, 0.0], [3.5, 0.0], [-9, s * 17], [-11.5, s * 17]]; prism(B, wp, 2.8, 3.1, 0xe4d4b8);
@@ -68,13 +73,13 @@
   /* ---- bateaux (proue +x) ---- */
   function buildFerry() {
     const B = new LY.Builder(), L = 44, w = 7;
-    prism(B, [[-L / 2, -w / 2], [L / 2 - 8, -w / 2], [L / 2 + 3, 0], [L / 2 - 8, w / 2], [-L / 2, w / 2]], -1.6, 1.6, 0x6a3a28);
-    B.box(-L / 2 + 1, 1.6, -w / 2 + 0.6, L / 2 - 10, 3.9, w / 2 - 0.6, 0xf0e2c8);
-    B.box(-L / 2 + 1.1, 2.3, -w / 2 + 0.55, L / 2 - 10.1, 3.1, w / 2 - 0.55, 0x2c1a10);
-    B.box(-L / 2 + 6, 3.9, -w / 2 + 1.2, L / 2 - 16, 6.2, w / 2 - 1.2, 0xe8d6b4);
-    B.box(-L / 2 + 6.1, 4.6, -w / 2 + 1.1, L / 2 - 16.1, 5.5, w / 2 - 1.1, 0x2c1a10);
+    prism(B, [[-L / 2, -w / 2], [L / 2 - 8, -w / 2], [L / 2 + 3, 0], [L / 2 - 8, w / 2], [-L / 2, w / 2]], -1.6, 1.6, 0xf4f4f2);
+    B.box(-L / 2 + 1, 1.6, -w / 2 + 0.6, L / 2 - 10, 3.9, w / 2 - 0.6, 0xf6f6f4);
+    B.box(-L / 2 + 1.1, 2.3, -w / 2 + 0.55, L / 2 - 10.1, 3.1, w / 2 - 0.55, 0x16181a);
+    B.box(-L / 2 + 6, 3.9, -w / 2 + 1.2, L / 2 - 16, 6.2, w / 2 - 1.2, 0xf6f6f4);
+    B.box(-L / 2 + 6.1, 4.6, -w / 2 + 1.1, L / 2 - 16.1, 5.5, w / 2 - 1.1, 0x16181a);
     B.geom(cylG(0.9, 1.1, 3.4, 10), mtx(-L / 2 + 5, 7.4, 0), 0xc8602a);
-    B.box(-L / 2 + 3, 1.6, -w / 2, L / 2 - 8, 1.9, w / 2, 0x4a2a14);
+    B.box(-L / 2 + 3, 1.6, -w / 2, L / 2 - 8, 1.9, w / 2, 0x2a2a2c);
     return meshOf(B);
   }
   function buildCargo() {
@@ -82,7 +87,7 @@
     prism(B, [[-L / 2, -w / 2], [L / 2 - 14, -w / 2], [L / 2 + 4, 0], [L / 2 - 14, w / 2], [-L / 2, w / 2]], -3, 3.2, 0x5a2c20);
     prism(B, [[-L / 2, -w / 2], [L / 2 - 14, -w / 2], [L / 2 + 4, 0], [L / 2 - 14, w / 2], [-L / 2, w / 2]], -3, -0.6, 0x7a3a22);
     B.box(-L / 2 + 2, 3.2, -w / 2 + 1, -L / 2 + 16, 12, w / 2 - 1, 0xe8d6b4);
-    for (let k = 0; k < 4; k++) B.box(-L / 2 + 2.2, 5 + k * 1.7, -w / 2 + 0.9, -L / 2 + 16.2, 5.7 + k * 1.7, w / 2 - 0.9, 0x2c1a10);
+    for (let k = 0; k < 4; k++) B.box(-L / 2 + 2.2, 5 + k * 1.7, -w / 2 + 0.9, -L / 2 + 16.2, 5.7 + k * 1.7, w / 2 - 0.9, 0x16181a);
     B.geom(cylG(1.2, 1.5, 4, 10), mtx(-L / 2 + 9, 14, 0), 0xc8602a);
     const cc = [0xb4532a, 0xd29a3c, 0x7a8a4a, 0xa04030, 0xe0c8a0, 0x8a5a3a];
     for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 2 + (i + j) % 2; k++) { const x0 = -L / 2 + 20 + i * 11, z0 = -w / 2 + 1.5 + j * 4.1; B.box(x0, 3.2 + k * 2.6, z0, x0 + 10, 3.2 + (k + 1) * 2.6 - 0.1, z0 + 3.7, cc[(i * 3 + j * 5 + k) % 6]); }
@@ -91,8 +96,10 @@
   function buildBoat(col) {
     const B = new LY.Builder();
     prism(B, [[-4, -1.5], [2.4, -1.5], [5, 0], [2.4, 1.5], [-4, 1.5]], -0.6, 0.7, col);
-    B.box(-1, 0.7, -1.0, 1.8, 2.1, 1.0, 0xf0e2c8); B.box(-0.9, 1.3, -1.02, 1.7, 1.8, 1.02, 0x2c1a10);
-    B.box(-0.05, 2.1, -0.05, 0.05, 5.2, 0.05, 0x4a3a30);
+    // lot 7c : superstructure basse et blanche, vitrage sombre en bandeau, hardtop sur arceau, plateforme de bain
+    B.box(-1.6, 0.7, -1.1, 1.6, 1.6, 1.1, 0xf6f6f4); B.box(-1.4, 1.15, -1.12, 1.45, 1.5, 1.12, 0x16181a); B.box(1.6, 0.7, -0.9, 2.3, 1.15, 0.9, 0x16181a);
+    B.box(-1.2, 1.6, -0.06, -1.05, 2.6, 0.06, 0xf6f6f4); B.box(-1.5, 2.6, -1.0, 0.8, 2.7, 1.0, 0xf6f6f4); B.box(-0.4, 2.7, -0.2, -0.1, 2.85, 0.2, 0xe8e8e6);
+    B.box(-4.6, 0.15, -1.3, -4, 0.25, 1.3, 0x9a7a58);
     return meshOf(B);
   }
 
@@ -119,7 +126,7 @@
   }
   function carGeom() {
     const B = new LY.Builder();
-    B.box(-2.1, 0.32, -0.9, 2.1, 0.95, 0.9, 0xffffff); B.box(-1.1, 0.95, -0.8, 1.2, 1.5, 0.8, 0xe8e0d0); B.box(-1.12, 1.0, -0.82, 1.22, 1.45, 0.82, 0x2c1a10);
+    B.box(-2.1, 0.32, -0.9, 2.1, 0.95, 0.9, 0xffffff); B.box(-1.1, 0.95, -0.8, 1.2, 1.5, 0.8, 0xe8e0d0); B.box(-1.12, 1.0, -0.82, 1.22, 1.45, 0.82, 0x16181a);
     B.box(-0.9, 0.97, -0.81, 1.0, 1.48, 0.81, 0xf2e8d8); B.box(2.08, 0.5, -0.7, 2.14, 0.7, -0.4, 0xffe2a0); B.box(2.08, 0.5, 0.4, 2.14, 0.7, 0.7, 0xffe2a0);
     for (const x of [-1.3, 1.3]) for (const z of [-0.88, 0.88]) B.geom(cylG(0.32, 0.32, 0.22, 10), mtx(x, 0.32, z, Math.PI / 2, 0, 0), 0x1e1612);
     return B.mesh(MAT).geometry;
@@ -135,7 +142,7 @@
     const SKIN = [0xe8c4a0, 0xc99a70, 0x9a6a46, 0x6a4430, 0xf0d2b0], CLOTH = [0xb4532a, 0xd29a3c, 0x7a8a4a, 0xe0c8a0, 0x8a5a3a, 0xa04030, 0xc8862e, 0x6a7a5a, 0xf0e2c8, 0x7a3a22];
     const PANTS = [0x2a1e18, 0x3a2a20, 0x4a3a2a, 0x6a5a48, 0x1e1612, 0x5a3424];
     const CARC = [0xb4532a, 0xe0c8a0, 0xd29a3c, 0x7a3a22, 0xf0e2c8, 0x8a8a5a, 0xa04030];
-    const PALS = [{ body: 0xe0c8a0, stripe: 0xc8602a, roof: 0x8a6a4a, door: 0x7a3a22 }, { body: 0xd29a3c, stripe: 0x7a3a22, roof: 0x7a5a3a, door: 0xf0e2c8 }, { body: 0xb4532a, stripe: 0xf0e2c8, roof: 0x6a3a28, door: 0x2a1c14 }];
+    const PALS = [{ body: 0xf2f2f0, stripe: 0xc8602a, roof: 0x8a8a8c, door: 0x2a2a2c }, { body: 0xe8e6e2, stripe: 0x8a1a1c, roof: 0x7a7a7c, door: 0x2a2a2c }, { body: 0x3a3a3c, stripe: 0xd8a050, roof: 0x2a2a2c, door: 0x16181a }];   // rames 2026 : livrées claires/graphite
     const LIVS = [{ band: 0xc8602a, tail: 0xc8602a }, { band: 0x7a8a4a, tail: 0x7a8a4a }, { band: 0xd29a3c, tail: 0x8a3a22 }];
 
     function ensurePools() {
@@ -245,7 +252,7 @@
       if (!S.boats) {
         S.boats = [];
         for (const p of R.ports) {
-          const set = { p, ferry: buildFerry(), cargo: buildCargo(), small: [buildBoat(0xb4532a), buildBoat(0xd29a3c), buildBoat(0x7a8a4a)], ship: buildFerry() };
+          const set = { p, ferry: buildFerry(), cargo: buildCargo(), small: [buildBoat(0xf4f4f2), buildBoat(0x3a3a3c), buildBoat(0xe8e6e0)], ship: buildFerry() };
           for (const m of [set.ferry, set.cargo, set.ship, ...set.small]) S.grp.add(m);
           set.ferry.scale.set(1, 1, 1); S.boats.push(set);
         }

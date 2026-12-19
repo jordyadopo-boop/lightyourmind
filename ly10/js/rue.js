@@ -105,10 +105,10 @@
     function findDoor() {
       nearDoor = null; if (P.room || P.ship || P.ly10 || ctx.getDrive()) return;
       let bd = 2.3;
-      for (const d of state.doors) { const dd = Math.hypot(P.pos.x - d.x, P.pos.z - d.z); if (dd < bd && Math.abs(P.pos.y - 0.16) < 1.2) { bd = dd; nearDoor = d; } }
+      for (const L of [state.doors, LY.osmDoors || []]) for (const d of L) { const dd = Math.hypot(P.pos.x - d.x, P.pos.z - d.z); if (dd < bd && Math.abs(P.pos.y - (d.y === undefined ? 0.16 : d.y)) < 1.2) { bd = dd; nearDoor = d; } } // + portes des villes au plan réel (villes-osm.js)
     }
     const doorIt = {
-      get x() { return nearDoor ? nearDoor.x : 1e6; }, get z() { return nearDoor ? nearDoor.z : 1e6; }, y: 0.16, r: 2.4,
+      get x() { return nearDoor ? nearDoor.x : 1e6; }, get z() { return nearDoor ? nearDoor.z : 1e6; }, get y() { return nearDoor && nearDoor.y !== undefined ? nearDoor.y : 0.16; }, r: 2.4,
       get label() { return nearDoor ? (openNow(nearDoor) ? 'Entrer — ' + TYPES[nearDoor.kind].name : 'Verrouillé — ouvre à ' + TYPES[nearDoor.kind].open[0] + ' h') : ''; },
       act() { const d = nearDoor; if (!d) return; if (!openNow(d)) { sfx('door'); G().toast('La porte est verrouillée. Reviens à ' + TYPES[d.kind].open[0] + ' h.', 3); return; } enter(d); }
     };

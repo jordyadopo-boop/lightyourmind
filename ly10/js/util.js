@@ -134,8 +134,7 @@
       ca.fillStyle = 'rgba(70,50,40,0.35)'; ca.fillRect(wx - 3, wy + wh + 4, ww + 6, 1); // ombre de l'appui
       const lit = r() < 0.3, dim = 0.55 + r() * 0.45;
       const warm = ['#ffc27a', '#ffb060', '#ffd9a0', '#ff9f6a', '#ffe0b0'][Math.floor(r() * 5)];
-      if (lit) { ca.fillStyle = warm; ca.fillRect(wx, wy, ww, wh); }
-      else { // vitre sombre : reflet de ciel en dégradé
+      { // de jour toutes les vitres sont sombres (reflet de ciel) ; l'éclairage intérieur ne passe que par la carte émissive (nuit)
         const g = ca.createLinearGradient(wx, wy, wx + ww * 0.6, wy + wh);
         g.addColorStop(0, '#8a7a72'); g.addColorStop(0.45, r() < 0.5 ? '#3a2620' : '#4a3028'); g.addColorStop(1, '#24150f');
         ca.fillStyle = g; ca.fillRect(wx, wy, ww, wh);

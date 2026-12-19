@@ -218,7 +218,7 @@
   };
   /** aSh : x = type + 8·marque chaussure + 64·marque haut + 512·chaussette foncée ; y = couleur ; z = accent/semelle ; w = haut + 8·bas + 64·poitrine(cm). */
   M.pack = function (s, chestCm, out) {
-    out[0] = s.type + 8 * s.bs + 64 * s.bt + 512 * s.sock; out[1] = s.col; out[2] = s.acc; out[3] = s.ts + 8 * s.bst + 64 * chestCm;
+    out[0] = s.type + 8 * s.bs + 64 * s.bt + 512 * s.sock + 1024 * (s.bain || 0); out[1] = s.col; out[2] = s.acc; out[3] = s.ts + 8 * s.bst + 64 * chestCm;
     return out;
   };
 })();

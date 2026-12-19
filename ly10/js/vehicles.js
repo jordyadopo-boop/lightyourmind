@@ -15,7 +15,7 @@
   // Fiches. Vitesses en m/s (×3,6 = km/h).
   LY.VEHICLES = {
     citadine: {
-      name: 'Citadine Lumo', kind: 'car', color: 0xe8a25a, len: 3.9, wid: 1.76, hgt: 1.5,
+      name: 'Citadine Lumo', kind: 'car', color: 0xc07a48, len: 3.9, wid: 1.76, hgt: 1.5,
       wheelbase: 2.45, track: 1.52, wheelR: 0.31, accel: 11, maxSpeed: 34, reverse: 8, brake: 26,
       grip: 9, drift: 2.4, steer: 2.2, boost: 1.35, camDist: 6.4, camH: 1.55, flight: null
     },
@@ -163,7 +163,7 @@
   const FLAME_I = new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
   const BLOB = new THREE.MeshBasicMaterial({ color: 0x1a0f0a, transparent: true, opacity: 0.4, depthWrite: false });
   const BLUR = new THREE.MeshBasicMaterial({ color: 0xe8d8c0, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
-  const REFL = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, depthTest: false });
+  const REFL = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false });  // test de profondeur : le reflet reste caché derrière les murs (l'eau n'écrit pas la profondeur)
   const MARKS = {}; // immatriculations : une texture par (texte, couleur)
   function markMat(t, c) {
     const k = t + '|' + c; if (MARKS[k]) return MARKS[k];
@@ -348,18 +348,16 @@
     XA.plates.push({ y: 0.34, d: 1 }, { y: 0.34, d: -1 });
     if (lod >= 1) XA.att.push({ k: 'handle', y: 0.82, z: 0.25 }, { k: 'handle', y: 0.82, z: -0.72 });
     for (const sx of [-1, 1]) {
-      ell(Gl, sx * 0.6, 0.66, 1.84, 0.12, 0.11, 0.07, HEAD, lod);        // phares ronds
-      if (lod >= 1) put(B, new THREE.TorusGeometry(0.125, 0.016, 5, [10, 12, 18, 22][lod]), CHROME, M(sx * 0.6, 0.66, 1.84)); // cerclage chromé
-      Gl.box(sx * 0.6 - 0.12, 0.5, L - 0.01, sx * 0.6 + 0.12, 0.53, L + 0.06, new THREE.Color(DRL));
-      Gl.box(sx * 0.72 - 0.1, 0.58, -L - 0.07, sx * 0.72 + 0.1, 0.88, -L - 0.02, new THREE.Color(TAILC)); // feux verticaux
+      if (lod >= 1) B.box(sx * 0.6 - 0.26, 0.62, L - 0.02, sx * 0.6 + 0.26, 0.7, L + 0.04, DARK); // boîtier de phare (lot 7c : LED fines 2026)
+      Gl.box(sx * 0.6 - 0.24, 0.65, L - 0.01, sx * 0.6 + 0.24, 0.68, L + 0.06, new THREE.Color(HEAD));
+      Gl.box(sx * 0.6 - 0.2, 0.5, L - 0.01, sx * 0.6 + 0.2, 0.52, L + 0.06, new THREE.Color(DRL));
       if (lod >= 1) { ell(B, sx * (w + 0.06), 1.0, 0.72, 0.1, 0.07, 0.06, SENT, lod); rod(B, [sx * (w - 0.04), 0.96, 0.78], [sx * (w + 0.02), 0.99, 0.74], 0.015, DARK, 4); }
       if (lod >= 2) ell(B, sx * (w + 0.06), 1.0, 0.668, 0.085, 0.056, 0.012, MIRR, lod); // glace de rétroviseur
       if (lod >= 1) Gl.box(sx * 0.72 - 0.08, 0.6, -L - 0.075, sx * 0.72 + 0.08, 0.66, -L - 0.065, new THREE.Color(0xffe2b8)); // feu de recul
       if (lod >= 2) rod(B, [sx * 0.62, 1.58, -1.45], [sx * 0.62, 1.58, 0.15], 0.025, TRIM, 6); // barres de toit
     }
-    tube(B, 0.5, 0.3, -L - 0.08, 0.05, 0.055, 0.28, CHROME, lod);       // échappement
-    if (lod >= 1) put(B, new THREE.TorusGeometry(0.045, 0.012, 4, 10), DARK, M(0.5, 0.3, -L - 0.22));
-    return { thrusters: [[0.5, 0.3, -L - 0.02]], trails: [[-0.72, 0.72, -L - 0.08], [0.72, 0.72, -L - 0.08]] };
+    Gl.box(-w + 0.1, 0.8, -L - 0.08, w - 0.1, 0.85, -L - 0.02, new THREE.Color(TAILC)); // bandeau arrière pleine largeur
+    return { thrusters: [[0.5, 0.3, -L - 0.02]], trails: [[-0.72, 0.82, -L - 0.08], [0.72, 0.82, -L - 0.08]] };
   }
 
   function carSportive(s, B, Gl, lod) {

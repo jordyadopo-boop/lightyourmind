@@ -719,7 +719,7 @@
       const X = (x) => (x - (cx - H)) * S, Z = (z) => (z - (cz - H)) * S, hex = (n) => '#' + n.toString(16).padStart(6, '0');
       g.fillStyle = hex(D.ground); g.fillRect(0, 0, c.width, c.height); g.fillStyle = hex(D.plaza);
       g.fillRect(X(cx - 4), 0, 8 * S, c.height); g.fillRect(0, Z(cz - 4), c.width, 8 * S); g.fillRect(X(cx - 14), Z(cz - 14), 28 * S, 28 * S);
-      g.fillStyle = '#5a3a2a'; for (const [x0, z0, x1, z1] of fp) g.fillRect(X(x0), Z(z0), (x1 - x0) * S, (z1 - z0) * S);
+      g.fillStyle = '#cfc3b4'; g.strokeStyle = '#a89a88'; g.lineWidth = 0.8; for (const [x0, z0, x1, z1] of fp) { g.fillRect(X(x0), Z(z0), (x1 - x0) * S, (z1 - z0) * S); g.strokeRect(X(x0), Z(z0), (x1 - x0) * S, (z1 - z0) * S); }
       D.map = { c, X, Z };
     }
     const inD = (D, x, z, m) => x > D.b.x0 - m && x < D.b.x1 + m && z > D.b.z0 - m && z < D.b.z1 + m;
@@ -872,11 +872,12 @@
       return out;
     }
     function paintMap(g, X, Z, S) {
-      g.fillStyle = '#4a3a2c'; g.fillRect(X(-470), Z(-135), (470 - 152) * S, 167 * S);
-      g.fillStyle = '#1e1612'; g.fillRect(X(RW.x0), Z(RW.z0), (RW.x1 - RW.x0) * S, (RW.z1 - RW.z0) * S);
-      g.fillStyle = '#2e241e'; g.fillRect(X(AP.x0), Z(AP.z0), (AP.x1 - AP.x0) * S, (AP.z1 - AP.z0) * S);
-      g.fillStyle = '#8a6a52'; g.fillRect(X(PL.x0), Z(PL.z0), (PL.x1 - PL.x0) * S, (PL.z1 - PL.z0) * S);
-      g.fillStyle = '#2e241e'; g.fillRect(X(-190), Z(-22), 40 * S, 10 * S);
+      g.fillStyle = '#c4d9a8'; g.fillRect(X(-470), Z(-135), (470 - 152) * S, 167 * S);
+      g.fillStyle = '#9aa0a6'; g.fillRect(X(RW.x0), Z(RW.z0), (RW.x1 - RW.x0) * S, (RW.z1 - RW.z0) * S);
+      g.fillStyle = '#c3c7cb'; g.fillRect(X(AP.x0), Z(AP.z0), (AP.x1 - AP.x0) * S, (AP.z1 - AP.z0) * S);
+      g.fillStyle = '#d4d0c8'; g.fillRect(X(PL.x0), Z(PL.z0), (PL.x1 - PL.x0) * S, (PL.z1 - PL.z0) * S);
+      g.fillStyle = '#c3c7cb'; g.fillRect(X(-190), Z(-22), 40 * S, 10 * S);
+      g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1, S * 0.5); g.setLineDash([6 * S, 6 * S]); g.beginPath(); const rz = (RW.z0 + RW.z1) / 2; g.moveTo(X(RW.x0 + 10), Z(rz)); g.lineTo(X(RW.x1 - 10), Z(rz)); g.stroke(); g.setLineDash([]);
     }
     return { avion, helico, libres, flotte, HOME, DIST, LESSONS, update, bounds, map, marks, paintMap, fly, startLesson, toggleChrono,
       get lesson() { return lesson; }, get chrono() { return chrono; }, lanterns, RW, HPAD };

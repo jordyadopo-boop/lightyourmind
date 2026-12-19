@@ -110,7 +110,7 @@
 
   const SHIRT = [0xb8502a, 0xd8a050, 0xe8dcc0, 0x7a2a1e, 0x6a6a30, 0xa8442a, 0xc89038, 0x5a3a28, 0xf0e6d0, 0x6a4a3a, 0xc87a6a, 0x8a5a3a, 0x9a3020, 0xe0c090];
   const PANTS = [0x3e3228, 0x3a302a, 0x5a4a38, 0x4a3c30, 0x6a5a40, 0x4a3a2a, 0xb8a888, 0x2e2a26];
-  const CARS = [0xb8602a, 0xe8d6bc, 0x7a2a1a, 0x3a2a24, 0xd8a050, 0x8a3a20, 0xf0e8dc, 0x2a2220, 0xa07040, 0x6a4a30];
+  const CARS = [0xf2efe8, 0xe6e2da, 0xb8b4ae, 0x8a8682, 0x4a4846, 0x1e1c1c, 0x8a1a1c, 0x6a5440, 0xc8b090, 0x3a4436, 0xa04a2a, 0x5a2a2e];   // métallisés 2026 : blanc nacré, argent, graphite, noir, rouge profond, bronze, champagne, vert sombre
   const WCOL = [0xfff4e6, 0xf4f6ff, 0xfff0e0, 0xffffff, 0xfff2ee, 0xfff6e0];   // teinte légère : la couleur vient de l'intérieur peint
 
   LY.RueDense = {
@@ -340,7 +340,7 @@
         const G = LY.Glb;
         if (o.glbFeux) { const L0 = o.glbFeux(); if (L0 && L0.length) addGlbFeux(L0); }
         if (globes.length) root.add(G.place('globe', globes));
-        if (stalls.length) root.add(G.place('etal', stalls));
+        if (stalls.length) root.add(G.place(G.prop && G.prop('etal') || 'etal', stalls, { lo: G.prop && G.prop('etal_l') }));
         if (o.makeFeux) {   // ville sans feux : en poser aux carrefours (2 par carrefour, bras au-dessus de la chaussée)
           const L1 = [];
           for (const X of xs) for (const Z of zs) {
@@ -391,7 +391,7 @@
           if (cross(c.axis).some(C => Math.abs(s - C) < rw + 1)) continue;
           if (cars.some(k => k !== c && k.axis === c.axis && k.L === c.L && k.dir === c.dir && Math.abs(k.s - c.s) < 10)) continue;
           if (o.blocked && o.blocked(p[0], p[1])) continue;
-          c.vmax = (o.carSpeed || 9) * (0.8 + rng() * 0.45); c.v = far ? c.vmax * 0.7 : c.vmax * rng(); c.m = (rng() * 6) | 0; c.col = c.m === 5 ? 0xd8a030 : CARS[(rng() * CARS.length) | 0];   // 6 modèles ; le taxi garde sa livrée
+          c.vmax = (o.carSpeed || 9) * (0.8 + rng() * 0.45); c.v = far ? c.vmax * 0.7 : c.vmax * rng(); c.m = (rng() * ((LY.Glb.CARS && LY.Glb.CARS.length) || 6)) | 0; c.col = c.m === 5 ? 0xd8a030 : CARS[(rng() * CARS.length) | 0];   // 7 modèles (dont l'électrique) ; le taxi garde sa livrée
           c.on = true; return true;
         }
         c.on = false; return false;

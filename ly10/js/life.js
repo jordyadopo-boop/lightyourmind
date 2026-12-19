@@ -520,7 +520,7 @@
       ctx.amb.color.copy(OUT.am); ctx.amb.intensity = OUT.aI;
       // fenêtres, lampadaires, sol mouillé
       const lamps = Math.max(1 - sstep(-0.02, 0.22, el), L.rain * 0.5);
-      W.facadeMat.emissive.setScalar(0.12 + 0.88 * n + 0.25 * L.rain * (1 - n));
+      W.facadeMat.emissive.setScalar(0.03 + 0.97 * n + 0.2 * L.rain * (1 - n));  // de jour, presque aucune fenêtre ne paraît allumée
       if (W.signMat) W.signMat.emissive.setScalar(0.25 + 0.75 * n);
       W.lampPts.material.opacity = lamps;
       poolMat.opacity = lamps * (0.42 + 0.3 * L.wet + 0.25 * mt.storm);
@@ -529,6 +529,7 @@
       W.plainMat.shininess = 2 + 70 * w; W.plainMat.specular.setRGB(0.32 * w, 0.24 * w, 0.18 * w);
       W.plainMat.color.setScalar(1 - 0.4 * w);
       if (W.wetU) {
+        { const dv = ctx.getDrive && ctx.getDrive(), hp = dv && dv.pos ? dv.pos : ctx.P && ctx.P.pos; if (hp && W.wetU.uHero) W.wetU.uHero.value.set(hp.x, (hp.y || 0) + 1.0, hp.z); }
         W.wetU.uWet.value = w; W.wetU.uNeon.value = Math.max(n, w * (0.1 + 0.3 * mt.storm)); W.wetU.uSky.value.setRGB(OUT.hor.x, OUT.hor.y, OUT.hor.z).lerp(OUT.fog, 0.35).multiplyScalar(1 + 0.25 * mt.flash);
         W.wetU.uGlow.value.setRGB(0.3, 0.16, 0.06).multiplyScalar(lamps);
       }

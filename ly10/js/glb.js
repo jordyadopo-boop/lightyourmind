@@ -5,9 +5,10 @@
   'use strict';
   const LY = window.LY = window.LY || {};
   /* Voitures (tools/make_voitures.py) : 6 modèles de marques inventées, chacun en 3 niveaux de détail (L0 ~15k, L1 ~5k, L2 ~0,8k triangles). */
-  const CARS = ['citadine', 'berline', 'suv', 'sportive', 'utilitaire', 'taxi'], CAR_LV = ['', '_l1', '_l2'];
+  const CARS = ['citadine', 'berline', 'suv', 'sportive', 'utilitaire', 'taxi', 'electrique'], CAR_LV = ['', '_l1', '_l2'];
   const CAR_NAMES = []; for (const c of CARS) for (const l of CAR_LV) CAR_NAMES.push('voiture_' + c + l);
   const BOAT_NAMES = []; for (const b of ['jetski', 'vedette', 'voilier', 'yacht']) BOAT_NAMES.push('bateau_' + b, 'bateau_' + b + '_l1');
+  for (const b of ['cargo', 'ferry', 'chalutier', 'voilier']) BOAT_NAMES.push('navire_' + b, 'navire_' + b + '_l1');
   const NAMES = CAR_NAMES.concat(BOAT_NAMES, ['avion_ligne', 'avion_ligne_l1', 'pieton', 'lampadaire', 'banc', 'arbre', 'palmier', 'poubelle', 'panneau', 'feux', 'passant_corps', 'passant_jambe', 'passant_bras', 'globe', 'etal', 'arbre_b', 'arbre_c', 'passant_corps_b','passant_corps_c','passant_corps_d','passant_corps_e','passant_corps_f','passant_corps_g','passant_corps_h','passant_bras_c','passant_bras_f']);
   const G = LY.Glb = { ready: false, failed: false, models: {}, loaded: 0, wanted: NAMES.length, dir: 'models/city/', stats: { instances: 0, draws: 0 } };
   const mats = {};
@@ -348,7 +349,7 @@
   }
   /* Mobilier urbain Sculta (tools/sculta/, assets/props/) : courbes lissées, ≤ 2 000 tri. ; « p:nom » = niveau proche (« _m » sur téléphone bas/moyen),
      « p:nom_l » = niveau lointain. Absent → les anciens modèles / formes simples restent. */
-  const PROPS = ['lampadaire', 'banc', 'poubelle', 'panneau', 'fontaine', 'abribus', 'potelet', 'borne', 'jardiniere', 'cypres', 'feuillu'];
+  const PROPS = ['lampadaire', 'banc', 'poubelle', 'panneau', 'fontaine', 'abribus', 'potelet', 'borne', 'jardiniere', 'cypres', 'feuillu', 'palmier', 'etal'];
   G.propsDir = 'assets/props/';
   function loadProps() {
     const near = LY.gfx && LY.gfx.lod < 2 ? '_m' : '';
@@ -363,6 +364,7 @@
     return Promise.all(FAC.map((n) => (tel ? Promise.all([loadOne('p:' + n, G.propsDir + n + '_l.glb')].concat(XL.includes(n) ? [loadOne('p:' + n + '_l', G.propsDir + n + '_xl.glb')] : [])) : Promise.all([loadOne('p:' + n, G.propsDir + n + '.glb'), loadOne('p:' + n + '_l', G.propsDir + n + '_l.glb')]))
       .catch((e) => { delete G.models['p:' + n]; console.warn('LY10 : module de façade ' + n + ' indisponible.', e && e.message); })));
   }
+  G.loadOne = loadOne;
   G.prop = (n) => G.models['p:' + n] ? 'p:' + n : null;
   G.humains = [];
   G.promise = (!THREE.GLTFLoader ? Promise.reject(new Error('GLTFLoader indisponible')) : Promise.all(NAMES.map((n) => loadOne(n)).concat([loadProps(), loadFac()])))
@@ -550,7 +552,7 @@
     attribute vec3 aC1; attribute vec4 aC2; attribute vec4 aC3; attribute vec4 aC4;
     #define aSh vec4(aC2.w, aC3.w, aC4.w, aAnim.w)  // style rangé dans les w (limite de 16 attributs)
     varying vec3 vSc; varying vec4 vA; varying vec2 vB; varying vec2 vAt;
-    varying vec3 vHP; varying vec3 vHN; varying float vHR; varying vec3 vPat; varying float vNeo; varying vec4 vFx; uniform float uNuit, uDore;
+    varying vec3 vHP; varying vec3 vHN; varying float vHR; varying vec3 vPat; varying float vNeo; varying vec4 vFx; uniform float uNuit, uDore; varying float vBn; varying vec3 vSk;
     uniform vec3 uTRef[12]; uniform vec4 uTEye[12];
     mat4 hBone(float b, float row) {
       float bl = floor(row / uAnimSz.y); row -= bl * uAnimSz.y;            // au-delà de la hauteur maxi : blocs de 66 texels côte à côte
@@ -570,7 +572,7 @@
      Haut : uni, rayures, imprimé à fleurs, carreaux, rayures fines ; bas : toile/jean (sergé diagonal). Grain fin partout. */
   const HUM_FS = `
     uniform sampler2D uLogo, uAtA, uAtB; varying vec3 vSc; varying vec4 vA; varying vec2 vB; varying vec2 vAt; float gHL = 0.5, hSkF = 0.0;
-    varying vec3 vHP; varying vec3 vHN; varying float vHR; varying vec3 vPat; varying float vNeo; varying vec4 vFx; uniform float uNuit, uDore; float gA = 1.0; uniform float uTime;
+    varying vec3 vHP; varying vec3 vHN; varying float vHR; varying vec3 vPat; varying float vNeo; varying vec4 vFx; uniform float uNuit, uDore; varying float vBn; varying vec3 vSk; float gA = 1.0; uniform float uTime;
     float hH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     vec3 hHue(float h) { h = fract(h * 0.19 - 0.04); return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }  // teintes chaudes seulement (rouge → ocre → jaune) : jamais de violet/magenta/bleu
     float hN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -704,6 +706,8 @@
     }
     vec3 hTissu(vec3 c) {
       float r = floor(vHR + 0.5);
+      if (vBn > 0.5 && ((r > 0.5 && r < 1.5 && (vBn < 1.5 || abs(vHP.z) > 0.15 || vHP.y > vA.w + 0.07)) || (r > 1.5 && r < 2.5 && vHP.y < (vBn < 1.5 ? 0.76 : 0.86))))
+        return vSk * (0.93 + 0.05 * vHN.y);  // maillot de bain (1 = slip, 2 = une-pièce) : hors du maillot, le tissu prend la teinte de la peau
       if (r > 49.5) return hTete(c);
       if (r > 9.5) return hShoe(c);
       if (r > 3.5 && r < 4.5) {                                                          // cheveux, sourcils, cils : cartes de l'atlas B (un élément par canal)
@@ -766,12 +770,12 @@
     }
   `;
   const HUM_N = `#include <beginnormal_vertex>
-    vHP = position; vHN = normalize(normal); vHR = aReg.x; { float hC = floor((1.0 - length(normal)) / 0.0008 + 0.5); vFx = vec4(mod(hC, 16.0) / 15.0, mod(floor(hC / 16.0), 8.0) / 7.0 * step(7.5, aFace.x), mod(floor(hC / 128.0), 4.0) / 3.0, floor(hC / 512.0)); } vAt = aReg.yz; vNeo = fract(aAnim.x * 0.1379 + aC2.x * 3.17 + aC2.z * 1.9); vec3 hPk = floor(aC1 * 0.5); vPat = vec3(hPk.x, hPk.y / 16.0, 0.8 + hPk.z / 14.0);
+    vHP = position; vHN = normalize(normal); vHR = aReg.x; vBn = floor(aSh.x / 1024.0); vSk = aC3.xyz; { float hC = floor((1.0 - length(normal)) / 0.0008 + 0.5); vFx = vec4(mod(hC, 16.0) / 15.0, mod(floor(hC / 16.0), 8.0) / 7.0 * step(7.5, aFace.x), mod(floor(hC / 128.0), 4.0) / 3.0, floor(hC / 512.0)); } vAt = aReg.yz; vNeo = fract(aAnim.x * 0.1379 + aC2.x * 3.17 + aC2.z * 1.9); vec3 hPk = floor(aC1 * 0.5); vPat = vec3(hPk.x, hPk.y / 16.0, 0.8 + hPk.z / 14.0);
     if (aReg.x > 49.5) { vec4 hE = uTEye[int(aReg.x - 49.5)]; vFx = aFace;  /* tête scannée : clignement et regard ; vPat = repère de l'œil (x latéral en demi-largeurs, y en demi-hauteurs, z = côté × profondeur) */
       vPat = vec3((abs(position.z) - hE.z) / hE.w, (position.y - hE.y) / (hE.w * 0.325), sign(position.z + 1e-6) * (1.0 + max(0.0, hE.x - 0.012 - position.x) / hE.w)); }
     mat4 hK = hSkin(); if (hOff()) { hK = mat4(1e-5); hK[3][3] = 1.0; } objectNormal = normalize(mat3(hK) * objectNormal);`;
   const HUM_P = `#include <begin_vertex>
-    if (abs(aReg.x - 3.0) < 0.5 && position.y > 0.55 && position.y < floor(aSh.w / 64.0) / 100.0 + 0.1) transformed -= normal * 0.006;  // peau des bras rentrée sous les manches : ourlet net
+    if (abs(aReg.x - 3.0) < 0.5 && aSh.x < 1023.5 && position.y > 0.55 && position.y < floor(aSh.w / 64.0) / 100.0 + 0.1) transformed -= normal * 0.006;  // peau des bras rentrée sous les manches : ourlet net
     transformed = (hK * vec4(transformed, 1.0)).xyz;`;
   const HUM_PD = `#include <begin_vertex>
     transformed = (hOff() || abs(aReg.x - 4.0) < 0.5) ? vec3(0.0) : (hSkin() * vec4(transformed, 1.0)).xyz;  // cartes de cheveux : pas d'ombre en aplat`;

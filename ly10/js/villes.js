@@ -114,6 +114,7 @@
     const P = X.PITCH;
     for (const c of R.cities) {
       if (c.cap || c.r <= 0 || !near(c.x, c.z, c.r + 40)) continue;
+      if (c.osm || c.osmPending) { if (c.osm && c.rail) railLine(S, B, c, lod); continue; } // plan réel : seule la gare reste (villes-osm.js)
       const y0 = c.base + 0.12;
       // place centrale + monument
       { const L = c.x + hwOf(0), Rr = c.x + P - hwOf(1), T = c.z + hwOf(0), Bt = c.z + P - hwOf(1), mx = (L + Rr) / 2, mz = (T + Bt) / 2;

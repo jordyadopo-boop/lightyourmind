@@ -542,6 +542,11 @@
       const isBest = !!best && best[0] === r.x0 && best[1] === r.z0 && best[2] === r.x1 && best[3] === r.z1;
       const rng = hashRng(r.x0, r.z0, 1);
       this.col(r.col);
+      // une partie des immeubles moyens (5-8 niveaux) reçoit un toit de tuiles en croupe ou à la Mansart au lieu d'une terrasse ;
+      // tirage séparé (graine 7) pour ne pas décaler les autres tirages du bâtiment
+      if (r.roof === 'flat' && !isBest && !r.ant && r.kind === 'bld' && r.floors >= 5 && r.floors <= 8 && hashRng(r.x0, r.z0, 7)() < 0.4) {
+        r.roof = 'pitched'; r.rh = Math.min(3.4, Math.min(r.x1 - r.x0, r.z1 - r.z0) * 0.3);
+      }
       if (r.roof === 'pitched' && !isBest) pitched(r, rng); else flat(r, rng, isBest);
       for (let f = 0; f < 4; f++) facadeDecor(r, f, budget);
       this.list.push({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, H: r.H, roof: r.roof, n: r.n, kind: r.kind });

@@ -200,8 +200,8 @@
       const x = c.getContext('2d'), X = (v) => (v - b.x0) * S, Zc = (v) => (v - b.z0) * S;
       x.fillStyle = '#1a0f0a'; x.fillRect(0, 0, c.width, c.height);
       for (const q of ZONES) {
-        x.fillStyle = q[0] === 'Coursive' ? '#6a4a32' : '#8a6248'; x.fillRect(X(q[1]), Zc(q[2]), (q[3] - q[1]) * S, (q[4] - q[2]) * S);
-        x.strokeStyle = '#ffc86b'; x.lineWidth = 1.5; x.strokeRect(X(q[1]), Zc(q[2]), (q[3] - q[1]) * S, (q[4] - q[2]) * S);
+        x.fillStyle = q[0] === 'Coursive' ? '#d9d2c6' : '#c9a77c'; x.fillRect(X(q[1]), Zc(q[2]), (q[3] - q[1]) * S, (q[4] - q[2]) * S);
+        x.strokeStyle = '#8f7a60'; x.lineWidth = 1.5; x.strokeRect(X(q[1]), Zc(q[2]), (q[3] - q[1]) * S, (q[4] - q[2]) * S);
       }
       A.map = { c, X, Z: Zc, S };
     }

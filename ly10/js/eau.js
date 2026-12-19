@@ -5,8 +5,8 @@
   const SPECS = {
     jetski: { name: 'Jet ski Ambre', len: 2.8, wid: 1.1, hgt: 1.0, maxSpeed: 26, accel: 1.6, steer: 2.3, grip: 2.6, boost: 1.3, camDist: 5.6, camH: 1.4, ride: true, price: 1200, stars: 1, bx: 80, col: 0xff8a3d },
     vedette: { name: 'Vedette Corail', len: 5.6, wid: 2.1, hgt: 1.6, maxSpeed: 20, accel: 1.0, steer: 1.5, grip: 2.2, boost: 1.25, camDist: 8.5, camH: 2.0, price: 3500, stars: 1, bx: 90, col: 0xe8604c },
-    voilier: { name: 'Voilier Sirocco', len: 7.0, wid: 2.4, hgt: 2.0, maxSpeed: 12, accel: 0.6, steer: 1.1, grip: 3.4, boost: 1, camDist: 11, camH: 3.4, sail: true, price: 6000, stars: 1, bx: 101, col: 0xf3e3c3 },
-    yacht: { name: 'Yacht Soleil d’Or', len: 14, wid: 4.4, hgt: 4.8, maxSpeed: 14, accel: 0.45, steer: 0.7, grip: 2.4, boost: 1.15, camDist: 18, camH: 5.5, yacht: true, price: 25000, stars: 2, bx: 117, col: 0xfff4e0 }
+    voilier: { name: 'Voilier Sirocco', len: 7.0, wid: 2.4, hgt: 2.0, maxSpeed: 12, accel: 0.6, steer: 1.1, grip: 3.4, boost: 1, camDist: 11, camH: 3.4, sail: true, price: 6000, stars: 1, bx: 101, col: 0xf4f4f2 },
+    yacht: { name: 'Yacht Soleil d’Or', len: 14, wid: 4.4, hgt: 4.8, maxSpeed: 14, accel: 0.45, steer: 0.7, grip: 2.4, boost: 1.15, camDist: 18, camH: 5.5, yacht: true, price: 25000, stars: 2, bx: 117, col: 0xf8f8f6 }
   };
   const WIND = Math.PI * 0.85; // le vent vient du large (direction d'où il souffle)
   const LAKE = { x: -270, z: -2600, r: 34, y: 0.02 };
@@ -19,6 +19,12 @@
     const box = (w, h, d, m, x, y, z, p) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; (p || scene).add(o); return o; };
     const owned = () => { const m = getMis(); return (m && m.flags.boats) || {}; };
     const sfx = (n) => LY.sfx && LY.sfx(n);
+    const EN = () => { try { return localStorage.getItem('ly10.lang') === 'en'; } catch (e) { return false; } };
+    const TX = (fr, en) => (EN() ? en : fr);
+    const LYSEA = { y: -0.5 }; // mer de Néo-Ardent : tout autour des limites du monde, sans bord
+    const lyOut = (x, z) => { const b = ly10.bounds, dx = Math.max(b.x0 - x, 0, x - b.x1), dz = Math.max(b.z0 - z, 0, z - b.z1); return Math.hypot(dx, dz); };
+    const oldW = (x, z) => { const R = LY.region; return !R || !R.active || R.inOld(x, z); };
+    function riverAt(x, z) { const VM = LY.villesMonde; return VM && VM.water ? VM.water(x, z) : null; }
 
     /* ---------- Plage de Solène ---------- */
     const beachH = (z) => Math.max(-6, 0.01 - (z - (QZ + 0.6)) * 0.11);
@@ -167,7 +173,7 @@
         // escalier vers le pont-soleil
         for (let i = 0; i < 6; i++) box(0.8, 0.1, 0.34, wood, 1.3, 1.55 + (i + 0.5) * 0.38, -3.4 + i * 0.34, root);
         // transats
-        for (const sx of [-0.8, 0.8]) { box(0.6, 0.12, 1.7, mat(0xffc247), sx, 3.95, 1.6, root); const b = box(0.6, 0.12, 0.7, mat(0xffc247), sx, 4.15, 2.6, root); b.rotation.x = -0.6; }
+        for (const sx of [-0.8, 0.8]) { box(0.6, 0.12, 1.7, mat(0xe8e4dc), sx, 3.95, 1.6, root); const b = box(0.6, 0.12, 0.7, mat(0xe8e4dc), sx, 4.15, 2.6, root); b.rotation.x = -0.6; }
         // ancre + chaîne à la proue
         const anchor = new THREE.Group(); anchor.position.set(0, 1.0, 6.4); root.add(anchor);
         box(0.08, 0.8, 0.08, dark, 0, -0.4, 0, anchor); box(0.6, 0.08, 0.08, dark, 0, -0.8, 0, anchor);
@@ -226,10 +232,10 @@
         let hit = 0;
         if (ly10.active) { const dx = p.x - LAKE.x, dz = p.z - LAKE.z, d = Math.hypot(dx, dz), m = LAKE.r - 2 - r; if (d > m) { p.x = LAKE.x + dx / d * m; p.z = LAKE.z + dz / d * m; hit = 1; } }
         else {
-          const zmin = (p.x < BEACH.x1 + r ? QZ + 0.6 + (0.01 + 1.6) / 0.11 : QZ + 0.6) + r;
-          if (p.z < zmin) { p.z = zmin; hit = 1; }
-          if (p.z > 240) { p.z = 240; hit = 1; }
-          if (Math.abs(p.x) > 147) { p.x = Math.sign(p.x) * 147; hit = 1; }
+          if (oldW(p.x, p.z)) { // port de Solène : quai et plage ; plus aucun mur au large (la mer de la région prend le relais)
+            const zmin = (p.x < BEACH.x1 + r ? QZ + 0.6 + (0.01 + 1.6) / 0.11 : QZ + 0.6) + r;
+            if (p.z < zmin) { p.z = zmin; hit = 1; }
+          } else if (!this.navig(p.x, p.z) && this._lx != null) { p.x = this._lx; p.z = this._lz; hit = 1; } // la côte (ou la berge) arrête le bateau
           const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
           for (const off of [-s.len * 0.35, 0, s.len * 0.35]) {
             const cx = p.x + fx * off, cz = p.z + fz * off;
@@ -243,6 +249,13 @@
           }
         }
         if (hit) { const sp = this.vel.length(); this.impact = sp; this.vel.multiplyScalar(0.4); }
+        this._lx = p.x; this._lz = p.z;
+        const sy = surface(p.x, p.z); p.y = sy === null ? (ly10.active ? LAKE.y : WY) : sy;
+      }
+      navig(x, z) { // assez d'eau sous la coque : mer de la région (sans limite) ou rivière
+        const R = LY.region; if (!R || !R.active) return true;
+        if (riverAt(x, z)) return true;
+        return R.h(x, z) < R.SEA_Y - 0.8;
       }
       sync(dt) {
         const lod = G.lod | 0, sp = Math.abs(this.speed), T = tNow;
@@ -259,8 +272,8 @@
           while (this.foamT < 0) {
             this.foamT += 1;
             const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), bx = this.pos.x - fx * this.spec.len * 0.5, bz = this.pos.z - fz * this.spec.len * 0.5;
-            for (const sd of [-1, 1]) emit(bx + fz * sd * this.spec.wid * 0.4, WY + 0.04, bz - fx * sd * this.spec.wid * 0.4, fz * sd * sp * 0.12 - fx * 0.5, 0, -fx * sd * sp * 0.12 - fz * 0.5, 0.25 + this.spec.wid * 0.12, 1.6 + lod * 0.4, true);
-            if (lod >= 1 && sp > 8) emit(bx, WY + 0.1, bz, (Math.random() - 0.5), 1.5 + Math.random() * 2, (Math.random() - 0.5), 0.1, 0.6, false);
+            for (const sd of [-1, 1]) emit(bx + fz * sd * this.spec.wid * 0.4, this.pos.y + 0.04, bz - fx * sd * this.spec.wid * 0.4, fz * sd * sp * 0.12 - fx * 0.5, 0, -fx * sd * sp * 0.12 - fz * 0.5, 0.25 + this.spec.wid * 0.12, 1.6 + lod * 0.4, true);
+            if (lod >= 1 && sp > 8) emit(bx, this.pos.y + 0.1, bz, (Math.random() - 0.5), 1.5 + Math.random() * 2, (Math.random() - 0.5), 0.1, 0.6, false);
           }
         }
       }
@@ -278,6 +291,38 @@
     }
     const yacht = boats.find((b) => b.spec.yacht);
 
+    /* ---------- Houle : reflets mouvants sur les grandes eaux (mer de la région, mer de Néo-Ardent) ---------- */
+    const swellT = { value: 0 };
+    function swell(m, rect) {
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uT = swellT; sh.uniforms.uRect = { value: rect || new THREE.Vector4(1, 1, -1, -1) };
+        sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        sh.fragmentShader = 'uniform float uT; uniform vec4 uRect; varying vec3 vWp;\n' + sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+          if (vWp.x > uRect.x && vWp.x < uRect.z && vWp.z > uRect.y && vWp.z < uRect.w) discard;
+          vec2 q = vWp.xz; vec2 gr = vec2(0.0);
+          float p1 = dot(q, vec2(0.031, 0.017)) + uT * 0.8; gr += vec2(0.031, 0.017) * cos(p1) * 9.0;
+          float p2 = dot(q, vec2(-0.012, 0.043)) + uT * 0.95; gr += vec2(-0.012, 0.043) * cos(p2) * 6.0;
+          float p3 = dot(q, vec2(0.17, 0.11)) + uT * 2.1; gr += vec2(0.17, 0.11) * cos(p3) * 0.5;
+          float p4 = dot(q, vec2(-0.13, 0.21)) + uT * 2.6; gr += vec2(-0.13, 0.21) * cos(p4) * 0.35;
+          float fadeS = 1.0 / (1.0 + length(vViewPosition) * 0.004);
+          vec3 swN = normalize((viewMatrix * vec4(-gr.x * fadeS, 1.0, -gr.y * fadeS, 0.0)).xyz);
+          normal = normalize(mix(normal, swN, 0.85));`);
+      };
+      m.needsUpdate = true; return m;
+    }
+    { const R = LY.region; if (R && R.sea) R.sea.material = swell(new THREE.MeshPhongMaterial({ color: 0x5a4c34, specular: 0x9a7650, shininess: 38, transparent: true, opacity: 0.94 })); }
+    // mer de Néo-Ardent : fond qui plonge depuis les rivages, océan sans bord qui suit la caméra
+    const lySea = new THREE.Group(); ly10.group.add(lySea);
+    {
+      const b = ly10.bounds, E = 400, nx = Math.round((b.x1 - b.x0 + 2 * E) / 50), nz = Math.round((b.z1 - b.z0 + 2 * E) / 50);
+      const g = new THREE.PlaneGeometry(b.x1 - b.x0 + 2 * E, b.z1 - b.z0 + 2 * E, nx, nz); g.rotateX(-Math.PI / 2);
+      const p = g.attributes.position, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, z = p.getZ(i) + cz, d = lyOut(x, z); p.setX(i, x); p.setZ(i, z); p.setY(i, d > 0 ? -0.03 - Math.min(40, d * 0.12) : -0.3); }
+      g.computeVertexNormals();
+      const bed = new THREE.Mesh(g, mat(0x5a3a26, { roughness: 1 })); bed.receiveShadow = true; lySea.add(bed);
+      const oc = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000).rotateX(-Math.PI / 2), swell(new THREE.MeshPhongMaterial({ color: 0x3c2a1c, specular: 0xffa860, shininess: 46, transparent: true, opacity: 0.93, depthWrite: false }), new THREE.Vector4(b.x0, b.z0, b.x1, b.z1)));
+      oc.position.y = LYSEA.y; oc.frustumCulled = false; oc.renderOrder = 1; lySea.add(oc); lySea.userData.oc = oc;
+    }
     /* ---------- Lac thermal ambré de Néo-Ardent ---------- */
     const lake = new THREE.Group(); ly10.group.add(lake);
     const lakeM = new THREE.ShaderMaterial({
@@ -371,17 +416,42 @@
     }
 
     /* ---------- Sol, surface, nage ---------- */
+    // une seule nage pour toutes les eaux : port et plage de Solène, mer de la région (sans limite), rivières de Namuse, lac et mer de Néo-Ardent
     function surface(x, z) {
       if (P.ship) return null;
-      if (P.ly10) return Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r ? LAKE.y : null;
-      return z > QZ + 0.6 ? WY : null;
+      if (P.ly10) return Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r ? LAKE.y : lyOut(x, z) > 0.5 ? LYSEA.y : null;
+      if (oldW(x, z)) return z > QZ + 0.6 ? WY : null;
+      const rv = riverAt(x, z); if (rv) return rv.y + 0.3;
+      const R = LY.region; return R.h(x, z) < R.SEA_Y + 0.05 ? R.SEA_Y : null;
+    }
+    function baseGround(x, z) { // sol nu (sans les colliders) — même règle que la boucle du héros
+      if (P.ly10) { const d = lyOut(x, z); return d > 0 ? 0.01 - Math.min(40, d * 0.12) : 0.01; }
+      if (oldW(x, z)) return z < QZ + 0.6 ? 0.01 : x < BEACH.x1 ? beachH(z) : -50;
+      return LY.region.h(x, z);
     }
     function ground(x, z, ymax, g) {
       if (P.ship) return g;
-      if (P.ly10) { const d = Math.hypot(x - LAKE.x, z - LAKE.z); if (d < LAKE.r && g <= 0.02) g = 0.01 - Math.min(3, (LAKE.r - d) * 0.6); }
-      else if (x < BEACH.x1 && z > QZ + 0.6) g = Math.max(g, beachH(z));
+      if (P.ly10) {
+        const d = Math.hypot(x - LAKE.x, z - LAKE.z); if (d < LAKE.r && g <= 0.02) g = 0.01 - Math.min(3, (LAKE.r - d) * 0.6);
+        const o = lyOut(x, z); if (o > 0 && g <= 0.02) g = 0.01 - Math.min(40, o * 0.12);
+      } else if (oldW(x, z)) { if (x < BEACH.x1 && z > QZ + 0.6) g = Math.max(g, beachH(z)); }
+      else { const rv = riverAt(x, z); if (rv && g <= rv.y + 0.25) g = rv.y + 0.3 - 2.4; }
       if (!P.ly10 && W.bancH) { const bf = W.bancH(x, z); if (bf !== null) g = Math.max(g, bf); }
       return yachtGround(x, z, ymax, g);
+    }
+    function climbSpot() { // sortir de l'eau n'importe où : berge, quai, parapet, échelle, ponton
+      const s = P.waterS; if (s == null) return null;
+      for (const r of [1.3, 1.9, 2.5]) for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4, x = P.pos.x + Math.sin(a) * r, z = P.pos.z + Math.cos(a) * r;
+        let y = baseGround(x, z);
+        for (const b of W.near(x, z, 2)) if (b.on && b.y1 <= s + 2.4 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) y = Math.max(y, b.y1);
+        if (y < s - 0.35 || y > s + 2.4) continue;
+        let free = true; for (const b of W.near(x, z, 2)) if (b.on && b.y1 > y + 0.4 && b.y0 < y + 1.8 && x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3) { free = false; break; }
+        if (!free) continue;
+        const sw = surface(x, z); if (sw !== null && sw - y > 1.0) continue;
+        return { x, y: y + 0.02, z, yaw: a };
+      }
+      return null;
     }
     const souffle = document.createElement('div'); souffle.id = 'souffle';
     souffle.innerHTML = '<span>Souffle</span><i><b></b></i>';
@@ -389,7 +459,7 @@
     const sb = souffle.querySelector('b');
     P.swim = false; P.breath = 1; P.diving = false; P.lounge = null; P.yacht = false; P.cabin = false;
     function water(dt, g, dive) {
-      const s = surface(P.pos.x, P.pos.z);
+      const s = surface(P.pos.x, P.pos.z); P.waterS = s;
       if (s === null || s - g < 1.1) {
         if (P.swim) { P.swim = false; P.diving = false; document.body.classList.remove('swim'); }
         if (s !== null && P.pos.y < s - 0.05 && P.speed > 1 && Math.random() < dt * 6) emit(P.pos.x, s + 0.02, P.pos.z, 0, 0, 0, 0.3, 0.8, true);
@@ -421,6 +491,58 @@
       }
     }
 
+    /* nage des corps (héros et baigneurs) : bras, jambes, tête ; mv = 0 surplace … 1 en nage */
+    function swimRig(h, T, mv, run) {
+      if (h.gltf) { // modèle 3D : le clip « repos » sert de base, les os sont ajoutés par-dessus (axes mesurés : bras Y = avant/arrière, cuisse X = arrière)
+        const G = h.gltf, B = G.sw || (G.sw = {}), bn = G.body.skeleton.bones, AX = G.swA || (G.swA = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) }), Q = G.swQ || (G.swQ = new THREE.Quaternion());
+        const rot = (n, ax, a) => { const b = B[n] || (B[n] = bn.find((x) => x.name === n)); if (b) b.quaternion.premultiply(Q.setFromAxisAngle(AX[ax], a)); };
+        const HS = 1, HU = -1; // sens de la rotation de tête / du relevé de menton (mesurés : face = +Z local, X positif = menton vers le torse ; mollet X positif = talon vers l’arrière, OK)
+        const f = T * (run ? 6 : 3.2);
+        if (mv < 0.15) { // surplace
+          const w = Math.sin(T * 3.2);
+          rot('upperarm_l', 'y', -0.5 + w * 0.3); rot('upperarm_r', 'y', -0.5 - w * 0.3);
+          rot('thigh_l', 'x', -0.2 + w * 0.25); rot('thigh_r', 'x', -0.2 - w * 0.25); rot('calf_l', 'x', 0.9 + w * 0.3); rot('calf_r', 'x', 0.9 - w * 0.3);
+        } else if (run) { // crawl
+          for (const [n, a] of [['l', f], ['r', f + Math.PI]]) rot('upperarm_' + n, 'y', -1.7 + Math.sin(a) * 1.4);
+          const k = Math.sin(T * 14) * 0.3; rot('thigh_l', 'x', 0.15 + k); rot('thigh_r', 'x', 0.15 - k);
+          // respiration : tous les 4 coups de bras, la tête pivote sur le côté (neck_01/Head : Y local = rotation, X local = relever le menton)
+          const bp = (f / (Math.PI * 4)) % 1, bt = bp > 0.6 ? Math.sin((bp - 0.6) / 0.4 * Math.PI) : 0, bs = bt * bt * (3 - 2 * bt);
+          rot('neck_01', 'y', HS * 0.55 * bs); rot('Head', 'y', HS * 0.6 * bs); rot('neck_01', 'x', HU * 0.2 * bs); rot('Head', 'x', HU * 0.25 * bs);
+        } else { // brasse
+          const ph = (T * 0.9) % 1, b = ph < 0.35 ? ph / 0.35 : ph < 0.6 ? 1 - (ph - 0.35) / 0.25 : 0, kk = ph > 0.2 && ph < 0.6 ? Math.sin((ph - 0.2) / 0.4 * Math.PI) : 0;
+          for (const n of ['l', 'r']) { rot('upperarm_' + n, 'y', -3.0 + b * 1.3); rot('thigh_' + n, 'x', 0.1 - 0.7 * kk); rot('calf_' + n, 'x', 1.1 * kk); }
+          const hh = ph > 0.3 && ph < 0.75 ? Math.sin((ph - 0.3) / 0.45 * Math.PI) : 0; // la tête sort de l'eau à la poussée
+          rot('neck_01', 'x', HU * 0.45 * hh); rot('Head', 'x', HU * 0.5 * hh);
+        }
+      }
+      if (!h.gltf && h.armL) {
+        const f = T * (run ? 6 : 3.2);
+        if (mv < 0.15) { // surplace : battements de jambes et de bras sous l'eau
+          const w = Math.sin(T * 3.2);
+          h.armL.s.rotation.x = -0.5; h.armR.s.rotation.x = -0.5; h.armL.s.rotation.z = -0.9 + w * 0.35; h.armR.s.rotation.z = 0.9 - w * 0.35;
+          h.armL.e.rotation.x = h.armR.e.rotation.x = -0.6;
+          h.legL.t.rotation.x = -0.7 + w * 0.5; h.legR.t.rotation.x = -0.7 - w * 0.5; h.legL.k.rotation.x = h.legR.k.rotation.x = 1.0;
+          h.head.rotation.x = 0;
+        } else if (run) { // crawl : bras alternés (traction sous l'eau, retour aérien), battement de jambes, tête qui tourne pour respirer
+          const aL = f, aR = f + Math.PI;
+          for (const [A, a, sx] of [[h.armL, aL, -1], [h.armR, aR, 1]]) {
+            A.s.rotation.x = -Math.PI + Math.sin(a) * 1.5 - 0.3; A.s.rotation.z = sx * (0.15 + 0.25 * Math.max(0, Math.cos(a)));
+            A.e.rotation.x = -0.15 - 0.9 * Math.max(0, Math.cos(a)); // coude fléchi pendant le retour
+          }
+          const k = T * 14;
+          h.legL.t.rotation.x = Math.sin(k) * 0.35; h.legR.t.rotation.x = -Math.sin(k) * 0.35; h.legL.k.rotation.x = h.legR.k.rotation.x = 0.25;
+          h.head.rotation.x = -0.35; h.head.rotation.y = Math.sin(f * 0.5) * 0.9 * Math.max(0, Math.sin(f * 0.5 + 0.6)); // respiration latérale
+        } else { // brasse : traction, ramené, glisse
+          const ph = (T * 0.9) % 1, b = ph < 0.35 ? ph / 0.35 : ph < 0.6 ? 1 - (ph - 0.35) / 0.25 : 0; // 0 = glisse, 1 = bras écartés
+          for (const [A, sx] of [[h.armL, -1], [h.armR, 1]]) { A.s.rotation.x = -2.9 + b * 0.6; A.s.rotation.z = sx * (0.1 + b * 1.1); A.e.rotation.x = -0.1 - b * 0.8; }
+          const kk = ph > 0.2 && ph < 0.6 ? Math.sin((ph - 0.2) / 0.4 * Math.PI) : 0; // coup de jambes après la traction
+          for (const [L, sx] of [[h.legL, -1], [h.legR, 1]]) { L.t.rotation.x = -0.1 - 0.6 * kk; L.t.rotation.z = sx * (0.1 + 0.35 * kk); L.k.rotation.x = 0.2 + 1.3 * kk; }
+          h.head.rotation.x = -0.6 + 0.5 * b; // la tête sort de l'eau pendant la traction
+        }
+        if (mv >= 0.15 && !run) h.head.rotation.y = 0;
+      }
+    }
+
     /* ---------- Pose du héros : nage (face à la direction de nage), transat ---------- */
     function pose(h, dt, T) {
       const r = h.root;
@@ -432,59 +554,121 @@
         const lay = Math.sin(Math.min(r.rotation.x, 1.5)); // corps couché → centré sur la position
         r.position.x -= Math.sin(r.rotation.y) * 0.85 * lay; r.position.z -= Math.cos(r.rotation.y) * 0.85 * lay;
         r.position.y += Math.sin(T * 1.6) * 0.03 * (1 - mv * 0.5) - 0.12 * mv; // houle légère, corps un peu immergé
-        if (h.gltf) { // modèle 3D : le clip « repos » sert de base, les os sont ajoutés par-dessus (axes mesurés : bras Y = avant/arrière, cuisse X = arrière)
-          const G = h.gltf, B = G.sw || (G.sw = {}), bn = G.body.skeleton.bones, AX = G.swA || (G.swA = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) }), Q = G.swQ || (G.swQ = new THREE.Quaternion());
-          const rot = (n, ax, a) => { const b = B[n] || (B[n] = bn.find((x) => x.name === n)); if (b) b.quaternion.premultiply(Q.setFromAxisAngle(AX[ax], a)); };
-          const HS = 1, HU = -1; // sens de la rotation de tête / du relevé de menton (mesurés : face = +Z local, X positif = menton vers le torse ; mollet X positif = talon vers l’arrière, OK)
-          const run = P.speed > 1.8, f = T * (run ? 6 : 3.2);
-          if (mv < 0.15) { // surplace
-            const w = Math.sin(T * 3.2);
-            rot('upperarm_l', 'y', -0.5 + w * 0.3); rot('upperarm_r', 'y', -0.5 - w * 0.3);
-            rot('thigh_l', 'x', -0.2 + w * 0.25); rot('thigh_r', 'x', -0.2 - w * 0.25); rot('calf_l', 'x', 0.9 + w * 0.3); rot('calf_r', 'x', 0.9 - w * 0.3);
-          } else if (run) { // crawl
-            for (const [n, a] of [['l', f], ['r', f + Math.PI]]) rot('upperarm_' + n, 'y', -1.7 + Math.sin(a) * 1.4);
-            const k = Math.sin(T * 14) * 0.3; rot('thigh_l', 'x', 0.15 + k); rot('thigh_r', 'x', 0.15 - k);
-            // respiration : tous les 4 coups de bras, la tête pivote sur le côté (neck_01/Head : Y local = rotation, X local = relever le menton)
-            const bp = (f / (Math.PI * 4)) % 1, bt = bp > 0.6 ? Math.sin((bp - 0.6) / 0.4 * Math.PI) : 0, bs = bt * bt * (3 - 2 * bt);
-            rot('neck_01', 'y', HS * 0.55 * bs); rot('Head', 'y', HS * 0.6 * bs); rot('neck_01', 'x', HU * 0.2 * bs); rot('Head', 'x', HU * 0.25 * bs);
-          } else { // brasse
-            const ph = (T * 0.9) % 1, b = ph < 0.35 ? ph / 0.35 : ph < 0.6 ? 1 - (ph - 0.35) / 0.25 : 0, kk = ph > 0.2 && ph < 0.6 ? Math.sin((ph - 0.2) / 0.4 * Math.PI) : 0;
-            for (const n of ['l', 'r']) { rot('upperarm_' + n, 'y', -3.0 + b * 1.3); rot('thigh_' + n, 'x', 0.1 - 0.7 * kk); rot('calf_' + n, 'x', 1.1 * kk); }
-            const hh = ph > 0.3 && ph < 0.75 ? Math.sin((ph - 0.3) / 0.45 * Math.PI) : 0; // la tête sort de l'eau à la poussée
-            rot('neck_01', 'x', HU * 0.45 * hh); rot('Head', 'x', HU * 0.5 * hh);
-          }
-        }
-        if (!h.gltf && h.armL) {
-          const run = P.speed > 1.8, f = T * (run ? 6 : 3.2);
-          if (mv < 0.15) { // surplace : battements de jambes et de bras sous l'eau
-            const w = Math.sin(T * 3.2);
-            h.armL.s.rotation.x = -0.5; h.armR.s.rotation.x = -0.5; h.armL.s.rotation.z = -0.9 + w * 0.35; h.armR.s.rotation.z = 0.9 - w * 0.35;
-            h.armL.e.rotation.x = h.armR.e.rotation.x = -0.6;
-            h.legL.t.rotation.x = -0.7 + w * 0.5; h.legR.t.rotation.x = -0.7 - w * 0.5; h.legL.k.rotation.x = h.legR.k.rotation.x = 1.0;
-            h.head.rotation.x = 0;
-          } else if (run) { // crawl : bras alternés (traction sous l'eau, retour aérien), battement de jambes, tête qui tourne pour respirer
-            const aL = f, aR = f + Math.PI;
-            for (const [A, a, sx] of [[h.armL, aL, -1], [h.armR, aR, 1]]) {
-              A.s.rotation.x = -Math.PI + Math.sin(a) * 1.5 - 0.3; A.s.rotation.z = sx * (0.15 + 0.25 * Math.max(0, Math.cos(a)));
-              A.e.rotation.x = -0.15 - 0.9 * Math.max(0, Math.cos(a)); // coude fléchi pendant le retour
-            }
-            const k = T * 14;
-            h.legL.t.rotation.x = Math.sin(k) * 0.35; h.legR.t.rotation.x = -Math.sin(k) * 0.35; h.legL.k.rotation.x = h.legR.k.rotation.x = 0.25;
-            h.head.rotation.x = -0.35; h.head.rotation.y = Math.sin(f * 0.5) * 0.9 * Math.max(0, Math.sin(f * 0.5 + 0.6)); // respiration latérale
-          } else { // brasse : traction, ramené, glisse
-            const ph = (T * 0.9) % 1, b = ph < 0.35 ? ph / 0.35 : ph < 0.6 ? 1 - (ph - 0.35) / 0.25 : 0; // 0 = glisse, 1 = bras écartés
-            for (const [A, sx] of [[h.armL, -1], [h.armR, 1]]) { A.s.rotation.x = -2.9 + b * 0.6; A.s.rotation.z = sx * (0.1 + b * 1.1); A.e.rotation.x = -0.1 - b * 0.8; }
-            const kk = ph > 0.2 && ph < 0.6 ? Math.sin((ph - 0.2) / 0.4 * Math.PI) : 0; // coup de jambes après la traction
-            for (const [L, sx] of [[h.legL, -1], [h.legR, 1]]) { L.t.rotation.x = -0.1 - 0.6 * kk; L.t.rotation.z = sx * (0.1 + 0.35 * kk); L.k.rotation.x = 0.2 + 1.3 * kk; }
-            h.head.rotation.x = -0.6 + 0.5 * b; // la tête sort de l'eau pendant la traction
-          }
-          if (mv >= 0.15 && !run) h.head.rotation.y = 0;
-        }
+        swimRig(h, T, mv, P.speed > 1.8);
       } else if (P.lounge) {
         r.rotation.order = 'YXZ'; r.rotation.y = P.lounge.yaw; r.rotation.x = -1.3;
         r.position.set(P.lounge.x, P.lounge.y, P.lounge.z);
         if (!h.gltf && h.armL) { h.armL.s.rotation.x = h.armR.s.rotation.x = -2.8; h.armL.e.rotation.x = h.armR.e.rotation.x = -1.6; h.head.rotation.x = 0.4; }
       } else if (r.rotation.x !== 0) r.rotation.x *= Math.exp(-12 * dt) < 0.5 ? 0 : Math.exp(-12 * dt);
+    }
+
+    /* ---------- Baigneurs : radeau-plongeoir au large de la plage, maillots, course, plongeon, nage, jeux, remontée ---------- */
+    const RAFT = { x: -114, z: 100, h: 2.2, y: WY + 0.45 };
+    const baign = [];
+    {
+      const R = RAFT, x0 = R.x - R.h, x1 = R.x + R.h, z0 = R.z - R.h, z1 = R.z + R.h, wood = mat(0xb07a46, { roughness: 0.85 }), dark = mat(0x5a3a26), steel = mat(0xd8d2c8, { roughness: 0.3, metalness: 0.7 });
+      const raft = new THREE.Group(); scene.add(raft);
+      for (let k = 0; k < 11; k++) box(R.h * 2, 0.08, 0.36, wood, R.x, R.y - 0.04, z0 + 0.2 + k * 0.4, raft); // lattes du pont
+      for (const zz of [z0 + 0.5, z1 - 0.5]) box(R.h * 2, 0.16, 0.18, dark, R.x, R.y - 0.16, zz, raft); // longerons
+      for (const [bx, bz] of [[x0 + 0.8, z0 + 0.9], [x1 - 0.8, z0 + 0.9], [x0 + 0.8, z1 - 0.9], [x1 - 0.8, z1 - 0.9]]) { // fûts de flottaison, à moitié immergés
+        const f = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.5, 14), mat(0xc94f2c, { roughness: 0.5 })); f.rotation.z = Math.PI / 2; f.position.set(bx, WY + 0.05, bz); raft.add(f);
+      }
+      // échelle côté plage
+      for (const sx of [-0.3, 0.3]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.0, 8), steel); t.position.set(R.x + sx, R.y - 0.4, z0 - 0.12); raft.add(t);
+        const c = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.03, 6, 10, Math.PI), steel); c.rotation.y = Math.PI / 2; c.position.set(R.x + sx, R.y + 0.6, z0 + 0.18); raft.add(c); }
+      for (let k = 0; k < 4; k++) box(0.6, 0.03, 0.06, steel, R.x, WY - 0.9 + k * 0.36, z0 - 0.12, raft);
+      // plongeoir côté large
+      box(0.55, 0.06, 2.0, mat(0xe8a25a, { roughness: 0.6 }), R.x, R.y + 0.38, z1 + 0.4, raft);
+      box(0.5, 0.36, 0.4, dark, R.x, R.y + 0.17, z1 - 0.4, raft);
+      raft.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      W.addCollider({ x0, x1, y0: WY - 0.4, y1: R.y, z0, z1, on: true, tag: 'radeau' });
+      W.addCollider({ x0: R.x - 0.28, x1: R.x + 0.28, y0: R.y, y1: R.y + 0.41, z0: z1 - 0.6, z1: z1 + 1.4, on: true, tag: 'radeau' });
+      RAFT.g = raft;
+      // serviettes sur le sable, entre les parasols
+      let sd = 917; const rr = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+      const SKINS = [0xf1c8a0, 0xd9a07a, 0xb07a50, 0x8a5a3a, 0x6b4226, 0xe8b88c, 0xc08a5c];
+      const SUITS = [0xff7a45, 0xffc247, 0xe8604c, 0x6fbf8e, 0xff9a52, 0xd9503a, 0xc8a02a, 0x9ec36a, 0xff6f91];
+      const SHORTS = [0x3a2418, 0x8a3a1c, 0xc8782a, 0x5a6a2c, 0x6b2a1a, 0x2a4a6a];
+      const HAIRS = [0x1e120c, 0x2a1a12, 0x5a3a22, 0xc8a050, 0xe8c9a0, 0x7a2a1a];
+      const pk = (a) => a[Math.floor(rr() * a.length)];
+      const n = [2, 4, 6, 8][Math.max(0, Math.min(3, G.lod | 0))];
+      for (let i = 0; i < n; i++) {
+        const female = i % 2 === 1, skin = pk(SKINS), suit = pk(SUITS);
+        const c = LY.makeCharacter({ female, skin, top: skin, pants: skin, hair: pk(HAIRS), shadow: false, shoes: skin });
+        const b_short = pk(SHORTS);
+        const tx = BEACH.x0 + 12 + (i % 5) * 8 + (i > 4 ? 3 : 0), tz = QZ + 7.6 + (i > 4 ? 1.6 : 0);
+        const tw = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.8), mat(SUITS[(i + 3) % SUITS.length], { roughness: 0.95 })); tw.rotation.x = -Math.PI / 2; tw.position.set(tx, beachH(tz) + 0.012, tz); tw.receiveShadow = true; scene.add(tw);
+        c.root.rotation.order = 'YXZ'; scene.add(c.root);
+        baign.push({ c, i, st: 'rest', t: 2 + i * 3.1 + rr() * 4, x: tx, z: tz, y: beachH(tz), yaw: rr() * 6.28, tx, tz, home: { x: tx, z: tz }, crawl: rr() < 0.5, rr, col: female ? suit : b_short, pitch: 0, mv: 0, spl: 0, vy: 0, cannon: rr() < 0.4 });
+      }
+    }
+    const EDGE = QZ + 0.6 + (0.01 - WY) / 0.11, DEEP = QZ + 0.6 + (0.01 - WY + 0.9) / 0.11; // bord de l'eau, début de la nage
+    function bSwimTo(b, x, z) { // contourne le radeau
+      const R = RAFT, m = R.h + 1.3;
+      if (Math.abs(b.x - R.x) < m && Math.abs(x - R.x) < m && (b.z - R.z) * (z - R.z) < 0) { b.wx = R.x + (b.x < R.x ? -m - 0.3 : m + 0.3); b.wz = b.z; }
+      b.tx = x; b.tz = z; b.st = 'swim';
+    }
+    function bStep(b, dt, T) {
+      const R = RAFT, c = b.c, r = c.root; b.t -= dt;
+      const goto = (x, z, sp) => { const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz); if (d < 0.05) return 0; const s = Math.min(d, sp * dt); b.x += dx / d * s; b.z += dz / d * s; let a = Math.atan2(dx, dz) - b.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); b.yaw += a * (1 - Math.exp(-6 * dt)); return d; };
+      let anim = 'idle', sp = 0, swim = false;
+      if (b.st === 'rest') { b.y = beachH(b.z); if (b.t < 0) { b.st = 'run'; b.tx = Math.max(BEACH.x0 + 4, Math.min(BEACH.x1 - 4, R.x + (b.rr() - 0.5) * 12)); b.tz = DEEP + 0.5; } }
+      else if (b.st === 'run' || b.st === 'out') {
+        const wet = b.z > EDGE; sp = b.st === 'run' ? (wet ? 1.5 : 3.6) : wet ? 1.0 : 1.3; anim = 'move';
+        const d = goto(b.tx, b.tz, sp); b.y = beachH(b.z);
+        if (wet) { b.spl -= dt; if (b.spl < 0) { b.spl = 0.35; splash(b.x, WY, b.z, b.st === 'run' ? 0.35 : 0.15); } }
+        if (b.st === 'run' && b.z > DEEP) { splash(b.x, WY, b.z, 0.8); bSwimTo(b, R.x + (b.rr() - 0.5) * 0.3, R.z - R.h - 0.7); b.goal = 'ladder'; }
+        else if (b.st === 'out' && d < 0.1) { b.st = 'rest'; b.t = 8 + b.rr() * 14; b.yaw = Math.PI + (b.rr() - 0.5); }
+      } else if (b.st === 'swim') {
+        swim = true; sp = b.crawl ? 2.1 : 1.15;
+        const wx = b.wx != null ? b.wx : b.tx, wz = b.wx != null ? b.wz : b.tz;
+        const d = goto(wx, wz, sp); b.y = WY - 0.55;
+        if (d < 0.15) {
+          if (b.wx != null) { b.wx = null; b.wz = null; }
+          else if (b.goal === 'ladder') { b.st = 'climb'; b.t = 1.6; b.yaw = 0; }
+          else if (b.goal === 'beach') { b.st = 'out'; b.tx = b.home.x; b.tz = b.home.z; }
+          else { b.st = 'play'; b.t = 6 + b.rr() * 8; b.float = b.rr() < 0.35; }
+        }
+        b.spl -= dt; if (b.spl < 0) { b.spl = b.crawl ? 0.45 : 0.9; splash(b.x + Math.sin(b.yaw) * 0.6, WY, b.z + Math.cos(b.yaw) * 0.6, b.crawl ? 0.22 : 0.1); }
+      } else if (b.st === 'climb') { // remontée par l'échelle
+        const k = 1 - Math.max(0, b.t) / 1.6; b.x = R.x; b.z = R.z - R.h - 0.35 + k * 0.6; b.y = WY - 0.9 + k * (R.y - WY + 0.9); b.yaw = 0; anim = 'move'; sp = 0.8;
+        if (b.t < 0) { b.st = 'deck'; b.y = R.y; }
+      } else if (b.st === 'deck') { // traverse le radeau, monte sur le plongeoir
+        anim = 'move'; sp = 1.3; const end = R.z + R.h + 1.25; const d = goto(R.x, end, sp); b.y = b.z > R.z + R.h - 0.6 ? R.y + 0.41 : R.y;
+        if (d < 0.08) { b.st = 'dive'; b.t = 0; b.vy = b.cannon ? 4.2 : 3.4; b.yaw = 0; }
+      } else if (b.st === 'dive') { // saut ou plongeon
+        b.t += dt; b.vy -= 9.8 * dt; b.y += b.vy * dt; b.z += 2.2 * dt; anim = 'air';
+        b.pitch = b.cannon ? 0 : Math.min(2.8, b.t * 3.2);
+        if (b.y < WY) { splash(b.x, WY, b.z, b.cannon ? 1.6 : 0.9); b.st = 'under'; b.t = 1.1; }
+      } else if (b.st === 'under') { // sous l'eau, puis remontée en soufflant
+        swim = true; b.z += 1.2 * dt; b.y += ((WY - 1.7) - b.y) * (1 - Math.exp(-4 * dt)); b.pitch = 1.5;
+        if (b.t < 0) { splash(b.x, WY, b.z, 0.3); b.y = WY - 0.55; const p = baign.find((o) => o !== b && (o.st === 'play' || o.st === 'swim') && o.z > EDGE);
+          if (p && b.rr() < 0.6) { b.goal = 'play'; bSwimTo(b, p.x + 1.4, p.z + 0.6); } else { b.goal = 'play'; bSwimTo(b, R.x + (b.rr() - 0.5) * 14, R.z + R.h + 3 + b.rr() * 5); } }
+      } else if (b.st === 'play') { // surplace, éclaboussures, planche sur le dos
+        swim = true; b.y = WY - 0.5 + Math.sin(T * 1.6 + b.i) * 0.04;
+        const p = baign.find((o) => o !== b && o.st === 'play' && Math.hypot(o.x - b.x, o.z - b.z) < 4);
+        if (p) { let a = Math.atan2(p.x - b.x, p.z - b.z) - b.yaw; b.yaw += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-3 * dt)); }
+        b.spl -= dt; if (b.spl < 0 && !b.float) { b.spl = 1 + b.rr() * 1.5; const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw); for (let k = 0; k < 5; k++) emit(b.x + fx * 0.5, WY + 0.1, b.z + fz * 0.5, fx * 3 + (b.rr() - 0.5), 1.5 + b.rr() * 1.5, fz * 3 + (b.rr() - 0.5), 0.1, 0.8, false); }
+        if (b.t < 0) { b.float = false; if (b.rr() < 0.5) { b.goal = 'ladder'; bSwimTo(b, R.x, R.z - R.h - 0.7); } else { b.goal = 'beach'; bSwimTo(b, b.home.x, DEEP - 0.5); } b.crawl = b.rr() < 0.5; b.cannon = b.rr() < 0.4; }
+      }
+      // pose
+      if (b.st !== 'dive' && b.st !== 'under') b.pitch += ((swim ? (b.float ? -1.35 : 0.25 + (b.st === 'swim' ? 1.2 : 0)) : 0) - b.pitch) * (1 - Math.exp(-5 * dt));
+      r.rotation.y = b.yaw; r.rotation.x = b.pitch; r.position.set(b.x, b.y, b.z);
+      if (swim) { const lay = Math.sin(Math.min(Math.abs(b.pitch), 1.5)) * Math.sign(b.pitch); r.position.x -= Math.sin(b.yaw) * 0.85 * lay; r.position.z -= Math.cos(b.yaw) * 0.85 * lay; }
+      if (!b.suit && c.gltf) { // maillot : slip de bain (hommes) ou une-pièce (femmes), pieds nus
+        b.suit = true; const sk = new THREE.Color(c.opts.skin).getHex();
+        if (c.gltf.viv) c.gltf.viv.H.couleurs(b.col, b.col, { type: 3, col: sk, acc: sk, sock: 0, ts: 0, bain: c.opts.female ? 2 : 1 });
+        else if (c.gltf.mat && c.gltf.mat.userData.u) { const u = c.gltf.mat.userData.u; u.uShoes.value.set(sk); u.uSleeve.value = 0; u.uTop.value.set(b.col); u.uPants.value.set(b.col);
+          u.uLeg.value = u.uWaist.value - (c.opts.female ? 0.17 : 0.3); u.uNeck.value = c.opts.female ? 1.4 : u.uWaist.value - 0.1; }
+      }
+
+      LY.animate(c, dt, swim ? 'idle' : anim, sp, T);
+      if (swim) swimRig(c, T, b.st === 'swim' ? 1 : 0, b.crawl && b.st === 'swim');
+    }
+    function baignUpdate(dt, T) {
+      const cp = ctx.camera.position, vis = !ly10.active && !P.ship && Math.hypot(cp.x - RAFT.x, cp.z - RAFT.z) < 260;
+      RAFT.g.visible = !ly10.active;
+      for (const b of baign) { b.c.root.visible = vis; if (vis) bStep(b, Math.min(dt, 0.1), T); }
     }
 
     /* ---------- Interactions (achat, vol, monter, débarquer, barre, transat, ancre) ---------- */
@@ -520,7 +704,7 @@
       }
       if (!P.ly10 && b.pos.z < QZ + s.wid + 2.5) return { x: b.pos.x, y: 0.02, z: QZ - 0.6 };
       const x = b.pos.x + fz * (s.wid / 2 + 0.8), z = b.pos.z - fx * (s.wid / 2 + 0.8);
-      return { x, y: (surface(x, z) || WY) - 0.45, z, swim: true };
+      const sy = surface(x, z); return { x, y: (sy === null ? WY : sy) - 0.45, z, swim: true };
     }
     function prompt() {
       if (getDrive()) return null;
@@ -562,7 +746,10 @@
         if (!owned()[b.id]) return { label: 'Acheter — ' + s.name + ' · ' + s.price + ' ₡', act: () => buy(b) };
         if (!atBerth(b) && b.world === 'terre') return { label: 'Faire ramener — ' + s.name, act: () => { b.teleport(b.home.x, 0, b.home.z, b.home.yaw); b.anchored = true; toast(s.name + ' est de retour à quai.'); sfx('ui'); } };
       }
-      if (P.swim && !P.ly10 && P.pos.z < QZ + 2.4 && P.pos.x > BEACH.x1) return { label: 'Remonter sur le quai', act: () => { P.swim = false; document.body.classList.remove('swim'); hero.root.rotation.x = 0; place({ x: P.pos.x, y: 0.02, z: QZ - 0.8 }, Math.PI); } };
+      if (P.swim && !P.diving) { // sortie de l'eau : quai, berge, parapet, échelle, ponton — partout
+        const c = (P.pos.z < QZ + 2.4 && P.pos.x > BEACH.x1 && oldW(P.pos.x, P.pos.z) && !P.ly10) ? { x: P.pos.x, y: 0.02, z: QZ - 0.8 } : climbSpot();
+        if (c) return { label: c.z === QZ - 0.8 ? TX('Remonter sur le quai', 'Climb onto the quay') : TX('Sortir de l’eau', 'Climb out'), act: () => { P.swim = false; P.diving = false; document.body.classList.remove('swim'); hero.root.rotation.x = 0; place(c); sfx('jump'); } };
+      }
       return null;
     }
     function driveLabel(v) { return v.spec.yacht ? 'Jeter l’ancre' : 'Descendre'; }
@@ -631,20 +818,96 @@
         f.instanceMatrix.needsUpdate = true;
       }
       // vue sous-marine : brume ambrée, dégradé de profondeur (plus on descend, plus c'est sombre)
-      const under = cam.position.y < WY - 0.05 && !P.ly10 && !P.ship && cam.position.z > QZ + 0.6;
-      LY.under = under ? Math.min(1, (WY - cam.position.y) / 5 + 0.35) : 0;
+      const cs = P.ship ? null : surface(cam.position.x, cam.position.z), under = cs !== null && cam.position.y < cs - 0.05; // toutes les eaux
+      LY.under = under ? Math.min(1, (cs - cam.position.y) / 5 + 0.35) : 0;
       if (under && scene.fog) { if (!wasUnder.v) fogKeep.copy(scene.fog.color); const d = LY.under; scene.fog.color.copy(fogKeep).lerp(fogUw, 0.7 + 0.3 * d); scene.fog.density = 0.028 + 0.02 * d; }
       else if (wasUnder.v && scene.fog) scene.fog.color.copy(fogKeep);
       wasUnder.v = under;
     }
 
+    /* ---------- Navires du large (Sculta : models/city/navire_<id>) : cargos, ferries, chalutiers, voiliers sur des boucles lentes,
+     * une par cellule de 1 km où l'eau reste profonde sur toute la boucle — partout (Solène, région, Néo-Ardent). Feux de navigation la nuit
+     * (rouge bâbord, vert tribord, blanc en tête de mât et en poupe), coque solide pour le nageur et les bateaux. ---------- */
+    const NAV = { // L longueur, W largeur, v vitesse (m/s), dk hauteur du pont, mt tête de mât, col coque
+      cargo: { L: 90, W: 16, v: 5, dk: 7, mt: 36, col: 0x6a2a18 }, ferry: { L: 64, W: 14, v: 6.5, dk: 4.5, mt: 19, col: 0xf2ead8 },
+      chalutier: { L: 22, W: 6.5, v: 3.2, dk: 1.8, mt: 11.8, col: 0xc94f2c }, voilier: { L: 18, W: 4.6, v: 2.6, dk: 1.1, mt: 23.4, col: 0xfff3dd } };
+    const NAVK = Object.keys(NAV), NCELL = 1000, navG = new THREE.Group(); scene.add(navG);
+    const navPool = [], navMemo = new Map(), lampG = new THREE.SphereGeometry(0.65, 8, 6);
+    const lampM = [0xff3a1c, 0x5cff7a, 0xfff3dd].map((c) => new THREE.MeshBasicMaterial({ color: c, fog: false }));
+    function navMake(k) {
+      const s = NAV[k], g = new THREE.Group(); g.userData = { k, s, lamps: [] }; g.visible = false;
+      const lamp = (m, x, y, z) => { const o = new THREE.Mesh(lampG, lampM[m]); o.position.set(x, y, z); o.visible = false; g.add(o); g.userData.lamps.push(o); };
+      lamp(0, s.W * 0.47, s.dk + 1, s.L * 0.18); lamp(1, -s.W * 0.47, s.dk + 1, s.L * 0.18); lamp(2, 0, s.mt + 0.4, s.L * (k === 'cargo' ? 0.45 : 0.1)); lamp(2, 0, s.dk + 1.2, -s.L * 0.5);
+      navG.add(g); navPool.push(g); return g;
+    }
+    function navSkin(g) { // coque Sculta : détaillée de près sur PC, allégée sinon
+      const Gb = LY.Glb; if (!Gb || !Gb.ready) return;
+      for (const suf of (G.lod | 0) >= 2 ? ['', '_l1'] : ['_l1']) {
+        const nm = 'navire_' + g.userData.k + suf; if (!Gb.models[nm]) continue;
+        const m = Gb.place(nm, [{ x: 0, z: 0, col: g.userData.s.col }], { shiny: true }); m.rotation.y = -Math.PI / 2; g.add(m); g.userData[suf ? 'lo' : 'hi'] = m;
+      }
+      g.userData.skin = true; if (g.userData.hi && g.userData.lo) g.userData.lo.visible = false;
+    }
+    function navCell(i, j) { // boucle d'une cellule (mémorisée par monde) ou null si l'eau n'est pas assez profonde partout
+      const key = (P.ly10 ? 'L' : 'T') + i + ',' + j; if (navMemo.has(key)) return navMemo.get(key);
+      const h = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ 0x5bd1e995, u = (h >>> 0), k = NAVK[u % 4], s = NAV[k];
+      const r = 200 + (u >>> 4) % 140, cx = (i + 0.5) * NCELL + ((u >>> 9) % 160 - 80), cz = (j + 0.5) * NCELL + ((u >>> 17) % 160 - 80);
+      let ok = true;
+      for (let a = 0; a < 20 && ok; a++) for (const rr of [r - 50, r, r + 50]) {
+        const x = cx + Math.cos(a * Math.PI / 10) * rr, z = cz + Math.sin(a * Math.PI / 10) * rr, w = surface(x, z);
+        if (w === null || baseGround(x, z) > w - 7) { ok = false; break; }
+      }
+      const c = ok ? { k, cx, cz, r, w: ((u >>> 2) & 1 ? 1 : -1) * s.v / r, ph: ((u >>> 5) % 628) / 100 } : null;
+      navMemo.set(key, c); return c;
+    }
+    const NAVS = [];
+    function navPush(o, rad) { // repousse un point (nageur, bateau) hors des coques des navires
+      for (const g of NAVS) {
+        const s = g.userData.s, fx = Math.sin(g.rotation.y), fz = Math.cos(g.rotation.y), dx = o.x - g.position.x, dz = o.z - g.position.z;
+        const lx = dx * fz - dz * fx, lz = dx * fx + dz * fz, hw = s.W / 2 * (lz > s.L * 0.2 ? Math.max(0.15, 1 - (lz - s.L * 0.2) / (s.L * 0.3)) : 1) + rad, hl = s.L / 2 + rad;
+        if (Math.abs(lx) > hw || Math.abs(lz) > hl) continue;
+        const px = hw - Math.abs(lx), pz = hl - Math.abs(lz);
+        const nx = px < pz ? Math.sign(lx || 1) * px : 0, nz = px < pz ? 0 : Math.sign(lz || 1) * pz;
+        o.x += nx * fz + nz * fx; o.z += -nx * fx + nz * fz; return true;
+      }
+      return false;
+    }
+    let navT = 0;
+    function navUpdate(dt, T) {
+      NAVS.length = 0; for (const g of navPool) g.visible = false;
+      const cam = ctx.camera.position; if (P.ship || cam.y > 2500) return;
+      const night = ctx.life ? (ctx.life.night || 0) : 0, used = {};
+      const ci = Math.floor(cam.x / NCELL), cj = Math.floor(cam.z / NCELL);
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+        const c = navCell(ci + di, cj + dj); if (!c) continue;
+        const k = c.k, n = used[k] = (used[k] || 0) + 1; let g = navPool.filter((q) => q.userData.k === k)[n - 1] || navMake(k);
+        if (!g.userData.skin) navSkin(g);
+        const a = c.ph + c.w * T, x = c.cx + Math.cos(a) * c.r, z = c.cz + Math.sin(a) * c.r, sg = Math.sign(c.w), wy = surface(x, z);
+        if (wy === null) continue;
+        g.position.set(x, wy + Math.sin(T * 0.5 + c.ph) * 0.12, z); g.rotation.set(0, Math.atan2(-Math.sin(a) * sg, Math.cos(a) * sg), 0);
+        g.rotation.z = Math.sin(T * 0.37 + c.ph) * (k === 'voilier' ? 0.05 : 0.012); g.visible = true; NAVS.push(g);
+        const d = Math.hypot(x - cam.x, z - cam.z), ud = g.userData;
+        if (ud.hi && ud.lo) { const near = d < 260; ud.hi.visible = near; ud.lo.visible = !near; }
+        const kl = Math.max(1, d / 140); for (const l of ud.lamps) { l.visible = night > 0.3; l.scale.setScalar(kl); }
+      }
+      // coques solides : le nageur et les bateaux contournent les navires
+      if (NAVS.length) {
+        if (P.swim) navPush(P.pos, 0.5);
+        for (const b of boats) if (b.m.root.visible && navPush(b.pos, b.spec.wid / 2)) b.vel.multiplyScalar(0.3);
+      }
+    }
+
     function update(dt, T) {
-      tNow = T; fondUpdate(dt, T);
+      tNow = T; fondUpdate(dt, T); navUpdate(dt, T); swellT.value = T; baignUpdate(dt, T);
+      if (ly10.active) { const c = ctx.camera.position, oc = lySea.userData.oc; oc.position.x = Math.round(c.x / 400) * 400; oc.position.z = Math.round(c.z / 400) * 400; }
       if (pend.length && LY.Glb && LY.Glb.ready) pend.splice(0).forEach(skin);
-      const drv = getDrive();
+      const drv = getDrive(), cam = LY.debug && LY.debug.camera, ph = !(LY.gfx && LY.gfx.lod >= 2);
       for (const b of boats) {
         b.m.root.visible = b.world === 'ly10' ? ly10.active : !ly10.active;
         if (b !== drv && b.m.root.visible) { b.step(dt, null); }
+        // lot 7c : téléphone bas/moyen, au-delà de 70 m la coque Sculta laisse place aux pièces codées (budget ≤ 300 000 triangles)
+        if (b.m.glb && cam) { const f = b !== drv && ph && cam.position.distanceToSquared(b.m.root.position) > 4900;
+          if (f !== !!b.m.far) { b.m.far = f; b.m.glb.visible = !f; b.m.root.traverse((o) => { if (o.userData.sk) o.visible = f; }); } }
       }
       stepParts(dt);
       const lod = G.lod | 0;
@@ -665,6 +928,6 @@
     }
     function zMax() { return P.swim || P.yacht || (!P.ly10 && W.banc && Math.hypot(P.pos.x - W.banc.x, P.pos.z - W.banc.z) < W.banc.R + 4) ? 238 : 140; }
 
-    return { boats, yacht, SPECS, build, LAKE, BEACH, surface, ground, water, collide, pose, prompt, exitSpot, driveLabel, update, zMax, atBerth, beachH, splash, parts, get lake() { return lake; } };
+    return { boats, yacht, SPECS, build, LAKE, BEACH, surface, ground, water, collide, pose, prompt, exitSpot, driveLabel, update, zMax, atBerth, beachH, splash, parts, baign, RAFT, navs: NAVS, get lake() { return lake; } };
   };
 })();
