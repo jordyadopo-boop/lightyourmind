@@ -161,17 +161,8 @@
       bm.c.opts.female = false; bm.fy = DK; bm.c.cup.visible = false; W.banc.barman = bm;
     }
 
-    /* ---------- Ciel : gros cumulus lumineux, oiseaux de mer ---------- */
+    /* ---------- Ciel : oiseaux de mer (les nuages viennent du ciel volumétrique, js/ciel.js) ---------- */
     const clouds = [];
-    {
-      const n = [2, 3, 4, 5][lod()];
-      for (let k = 0; k < n; k++) {
-        const b = new LY.Builder(), cx = B.x + (rnd() - 0.5) * 220, cz = B.z + 70 + rnd() * 160, cy = 85 + rnd() * 40;
-        for (let i = 0; i < 9; i++) { const s = 9 + rnd() * 11; b.geom(new THREE.IcosahedronGeometry(s, 1), m4((rnd() - 0.5) * 38, (rnd() - 0.2) * 9, (rnd() - 0.5) * 20), i < 5 ? 0xfff4e0 : 0xf2d8b4); }
-        const m = b.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92, fog: true, depthWrite: false }));
-        m.position.set(cx, cy, cz); m.frustumCulled = false; scene.add(m); clouds.push({ m, x0: cx, sp: 0.4 + rnd() * 0.5 });
-      }
-    }
     const birds = [];
     {
       const g = new THREE.BufferGeometry();

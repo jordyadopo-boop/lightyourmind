@@ -400,7 +400,7 @@
       };
       m.needsUpdate = true;
     }
-    const merBleue = (R) => { if (!R || !R.sea || R.sea.userData.bleue) return; R.sea.userData.bleue = true; const m0 = R.sea.material; R.sea.material = swell(new THREE.MeshPhongMaterial({ color: 0x1f6f9a, transparent: true, side: THREE.DoubleSide })); m0.dispose(); sableCote(R); };
+    const merBleue = (R) => { if (!R || !R.sea || R.sea.userData.bleue) return; R.sea.userData.bleue = true; const m0 = R.sea.material; R.sea.material = swell(new THREE.MeshPhongMaterial({ color: 0x1f6f9a, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m0.dispose(); sableCote(R); };
     merBleue(LY.region); // les régions des autres pays sont créées à l'arrivée : même eau posée à la mise à jour
     // mer de Néo-Ardent : fond qui plonge depuis les rivages, océan sans bord qui suit la caméra
     const lySea = new THREE.Group(); ly10.group.add(lySea);

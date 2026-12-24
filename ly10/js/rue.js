@@ -296,7 +296,7 @@
         for (const o of VD.concat(LY.vehLive || [], LY.rueDense ? LY.rueDense.live(P.pos.x, P.pos.z, 6) : [])) { if (o.taken || Math.abs(P.pos.x - o.x) > 6 || Math.abs(P.pos.z - o.z) > 6) continue; const d = horsBoite(o); if (d < bd && Math.abs(P.pos.y - o.y) < 1.5) { bd = d; nearDecor = o; } } return !!nearDecor; },
       act() { const o = nearDecor; if (!o) return; o.taken = true;
         if (o.take) o.take(); else hideInst(o.x, o.z, o.y); // véhicule animé (villes de la région) ou instance du décor du décor disparaît, sa boîte de collision aussi
-        for (const b of W.near(o.x, o.z, 3)) if (b.x0 < o.x && b.x1 > o.x && b.z0 < o.z && b.z1 > o.z && b.y1 < 2.2) { b.y0 = -9; b.y1 = -8; }
+        for (const b of W.near(o.x, o.z, 4)) if (b.auto === o || !b.auto && b.x0 < o.x && b.x1 > o.x && b.z0 < o.z && b.z1 > o.z && b.y1 < 2.2) { b.y0 = -9; b.y1 = -8; }
         const F = LY.VEHICLES[o.id], teinte = F.color; if (o.col != null) F.color = o.col;   // la fiche est copiée à la création : la teinte reste propre à cette voiture
         const v = ctx.VS.add(o.id, o.x, o.y, o.z, o.rot); F.color = teinte; if (o.v) v.vel.set(Math.sin(o.rot) * o.v * 0.4, 0, Math.cos(o.rot) * o.v * 0.4);
         prises.push(v); if (prises.length > 5) { const k = prises.findIndex((q) => !q.driver && Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z) > 60); if (k >= 0) ctx.VS.drop(prises.splice(k, 1)[0]); }   // les plus anciennes, loin de la vue, sont rangées

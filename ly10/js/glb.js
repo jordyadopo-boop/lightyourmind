@@ -348,10 +348,10 @@
     const W = M.width, at = (r, k) => (r * W + hb * 3 + k) * 4;
     M.variants.forEach((v) => { const p = v.h && v.h[hb]; if (!p || !v.clips) return;
       Object.keys(v.clips).forEach((nm) => { const c = v.clips[nm]; let s = 0;
-        for (let i = 0; i < c.n; i++) { const o = at(v.row + c.row + i, 0); s += Math.asin(Math.max(-1, Math.min(1, f[o + 4 * W * 0 + 4] / Math.hypot(f[o], f[o + 4], f[o + 8])))); }
+        for (let i = 0; i < c.n; i++) { const o = at(c.row + i, 0); s += Math.asin(Math.max(-1, Math.min(1, f[o + 4 * W * 0 + 4] / Math.hypot(f[o], f[o + 4], f[o + 8])))); }
         const d = Math.max(0, Math.min(0.9, (TETE[nm] != null ? TETE[nm] : -4) * Math.PI / 180 - s / c.n)); if (d < 0.01) return;
         const co = Math.cos(d), si = Math.sin(d);
-        for (let i = 0; i < c.n; i++) { const o = at(v.row + c.row + i, 0);
+        for (let i = 0; i < c.n; i++) { const o = at(c.row + i, 0);
           for (let k = 0; k < 3; k++) { const q = o + k * 4, a = f[q], b = f[q + 1], z = f[q + 2], tr = f[q + 3];
             const na = a * co + b * si, nb = -a * si + b * co;            // L·Rz(d)
             const rx = p[0] - (p[0] * co - p[1] * si), ry = p[1] - (p[0] * si + p[1] * co); // p - R p
@@ -1085,6 +1085,7 @@
         dv.subVectors(t[i], h[i]).applyMatrix4(Gm[p]); dw.subVectors(P[seg[i][1]], P[seg[i][0]]);
         swing(dv, dw, R1); Gm[i].multiplyMatrices(R1, Gm[p]);
       }
+      if (P.capte) P.capte(Gm, Hp, h, v);  // démarches captées (js/demarche.js)
       for (let i = 0; i < NB; i++) { // matrice de peau 3×4 : [G | H − G·h]
         const e = Gm[i].elements; dv.copy(h[i]).applyMatrix4(Gm[i]); const o12 = i * 12;
         for (let r = 0; r < 3; r++) { data[o12 + r * 4] = e[r]; data[o12 + r * 4 + 1] = e[4 + r]; data[o12 + r * 4 + 2] = e[8 + r]; data[o12 + r * 4 + 3] = Hp[i].getComponent(r) - dv.getComponent(r); }
@@ -1099,7 +1100,7 @@
     G.stats.draws++;
     /** ancre(os, out) : matrice de peau courante de l'os (repère du maillage, repos → posé) ; repos(os) : tête de l'os au repos. */
     function ancre(nom, out) { const i = ix(nom); out.copy(Gm[i]); dv.copy(h[i]).applyMatrix4(Gm[i]); return out.setPosition(dv.subVectors(Hp[i], dv)); }
-    return { mesh: im, variant: v, poser, couleurs, ancre, repos: (nom) => h[ix(nom)], setTop(x, p) { couleurs(x, p); },
+    return { mesh: im, variant: v, os: h, poser, couleurs, ancre, repos: (nom) => h[ix(nom)], setTop(x, p) { couleurs(x, p); },
       get corpsBain() { return corpsBain; }, get peau() { return peau; },
       dispose() { mort = true; im.material.dispose(); im.customDepthMaterial.dispose(); tex.dispose(); geo.dispose(); } };
   };

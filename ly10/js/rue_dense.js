@@ -121,6 +121,7 @@
   const WCOL = [0xfff4e6, 0xf4f6ff, 0xfff0e0, 0xffffff, 0xfff2ee, 0xfff6e0];   // teinte légère : la couleur vient de l'intérieur peint
 
   LY.RueDense = {
+    atlas: makeAtlas,   // vitrines peintes, jour et nuit : partagées avec villes-vie.js
     create(o) {
       const xs = o.xs.slice().sort((a, b) => a - b), zs = o.zs.slice().sort((a, b) => a - b), rw = o.rw, Y = o.y, RY = o.roadY || 0;
       const lod = Math.max(0, Math.min(3, (LY.gfx && LY.gfx.lod) | 0));

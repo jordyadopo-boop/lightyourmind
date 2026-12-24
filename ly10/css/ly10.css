@@ -203,13 +203,15 @@ body.choosing .tbtn{display:none!important}
 .gfxPick button.auto{opacity:.75}
 #perf{position:fixed;left:50%;transform:translateX(-50%);bottom:max(6px,env(safe-area-inset-bottom));z-index:60;pointer-events:none;padding:3px 10px;border-radius:999px;background:rgba(20,12,8,.62);color:#f3e2c4;font:500 12px/1.4 Jost,sans-serif;white-space:nowrap}
 #perf.over{color:#ffb08a}
+.gfxLbl.ips{display:none}
 .gfxNote{font-size:11px;opacity:.6;margin-top:8px}
 @media (orientation:landscape) and (max-height:500px){
   .card{padding:12px 18px;max-height:calc(100vh - 24px);overflow:auto}
   .card h1{font-size:46px;margin:0 0 4px}.card h2{font-size:30px;margin:0 0 6px}
   .card .tag{margin-bottom:8px;font-size:13px;line-height:1.35}
   .card .btn{margin:6px auto;padding:9px 22px;font-size:15px}
-  .gfxPick{margin-top:6px;gap:5px}.gfxLbl{display:none}
+  .gfxPick{margin-top:6px;gap:5px}.gfxLbl{display:none}.gfxLbl.fps{display:block;height:0;overflow:hidden}
+  .gfxLbl.ips{display:inline;width:auto;font-size:12px;letter-spacing:.04em;text-transform:none}
   .gfxPick button{padding:5px 10px;font-size:13px;min-width:50px}
   .gfxNote{margin-top:4px}
 }

@@ -8,7 +8,8 @@
 
   /* ---------- Rendu ---------- */
   const G = LY.gfx;
-  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: G.touch ? 'default' : 'high-performance' });
+  { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); G.soft = /swiftshader|llvmpipe|software/i.test(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''); }   // rendu logiciel (tests) : budget fixe
   renderer.setPixelRatio(G.pr);
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = G.sm > 0;
@@ -135,6 +136,7 @@
     otherCars: () => (life.cars || []).map(c => c.v.pos).concat(VS.list.filter((v) => !v.boat && !v.ai && v.alt < 2 && Math.hypot(v.pos.x - P.pos.x, v.pos.z - P.pos.z) < 140).map((v) => v.pos))   // la circulation s'arrête aussi derrière les voitures du joueur
   }) : null;
   LY.rueDense = rueDense;
+  const piscine = LY.makePiscine ? LY.makePiscine({ scene, W, P, camera, renderer, sun, life, getCam: () => cam, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t) }) : null; // terrasse-piscine de l'hôtel
   const quart = LY.makeQuartiers({ scene, W, P, getAudio: () => ({ AC, master }) });
   const metro = LY.makeMetro({ scene, W, P, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t), getHour: () => (minutes / 60) % 24 });
   const marche = LY.makeMarche({ scene, W, P, getHour: () => (minutes / 60) % 24 });
@@ -364,7 +366,7 @@
   let stepPh = 0;
   function footsteps(dt) {
     if (!AC || drive || !P.ground || P.dancing || P.speed < 0.5) { stepPh = 0.6; return; }
-    stepPh += dt * (1.4 + P.speed * 0.32);
+    stepPh += dt * 2 * (hero.dem && hero.dem.cadence || 0.7 + P.speed * 0.16); // deux appuis par foulée : le son tombe avec le pied
     if (stepPh >= 1) {
       stepPh -= 1;
       const wet = life.wet && !P.room;
@@ -799,8 +801,9 @@
     const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
     let dx = fx * iz + rx * ix, dz = fz * iz + rz * ix;
     if (l > 0.05 && P.dancing) P.dancing = false;
-    const target = l > 0.05 ? (run ? 6.5 : 3.2) * Math.min(1, l * 1.2) * (P.swim ? 0.34 : P.wade ? 0.62 : 1) : 0;
-    const acc = P.ground ? 12 : P.swim ? 5 : 3;
+    const allure = (k) => k < 0.62 ? 0.7 + 1.0 * Math.min(1, k / 0.55) : 1.7 + 1.4 * Math.min(1, (k - 0.62) / 0.2); // manche à demi : vraie marche ; à fond : petites foulées
+    const target = l > 0.05 ? (run ? 6.2 : allure(l)) * (P.swim ? 0.34 : P.wade ? 0.62 : 1) : 0;
+    const acc = P.ground ? 8 : P.swim ? 5 : 3;
     if (l > 0.05) { const n = Math.hypot(dx, dz); dx /= n; dz /= n; }
     if (P.ground || P.swim) {
       // au sol : le héros pivote d'abord vers l'entrée puis avance toujours face à sa marche (jamais à reculons)
@@ -906,7 +909,7 @@
     const dx = to[0] - q.from[0], dz = to[2] - q.from[2];
     if (Math.hypot(dx, dz) > 0.05) { let d = Math.atan2(dx, dz) - q.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); q.yaw += d * (1 - Math.exp(-14 * dt)); }
     hero.root.rotation.y = q.yaw; P.pos.set(x, y, z); P.vel.set(0, 0); P.vy = 0; P.ground = true; P.swim = false;
-    P.speed = g.walk ? 2.4 : 0; q.anim = g.walk ? 'move' : 'idle';
+    P.speed = g.walk ? 1.7 : 0; q.anim = g.walk ? 'move' : 'idle';
     if (g.rpm !== undefined) v.rpm = g.rpm * e; else if (g.rpmK !== undefined) v.rpm = g.rpmK;
     if (k >= 1) {
       q.from = to; q.i++; q.t = 0;
@@ -1203,9 +1206,11 @@
   });
 
   /* ---------- Boucle ---------- */
-  let last = performance.now(), T = 0, hudT = 0, frames = 0, fpsT = 0, fps = 0;
+  let last = performance.now(), T = 0, hudT = 0, frames = 0, fpsT = 0, fps = 0, nOmbre = 0;
   function frame(now) {
     requestAnimationFrame(frame);
+    if (!G.image(now, paused || !playing)) return;   // verrou d'images par seconde
+    if (G.touch) { renderer.shadowMap.autoUpdate = false; if (++nOmbre & 1) renderer.shadowMap.needsUpdate = true; }   // téléphone : ombres refaites une image sur deux
     let dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; // jamais négatif (1re image : rAF < performance.now)
     man.update(dt);
     if (paused) dt = 0;
@@ -1312,9 +1317,11 @@
     meteo.shake(T, camera);
     if (LY.Glb && LY.Glb.hLum) { LY.Glb.hLum.uNuit.value = life.night || 0; LY.Glb.hLum.uDore.value = life.gold || 0; }
     if (LY.Glb && LY.Glb.cull) LY.Glb.cull(camera);
+    if (piscine) { piscine.update(dt, T); piscine.avant(); }
     post.render(scene, camera, { night: life.night || 0, wet: life.wet || 0, gold: life.gold || 0, flash: (life.mt && life.mt.flash) || 0, lens: lensK(), t: T });
+    if (piscine) piscine.apres();
     if (LY.capture) LY.capture.afterRender();
-    const rawMs = now - last0; frames++; fpsT += rawMs / 1000; last0 = now;
+    const rawMs = now - last0; frames++; fpsT += rawMs / 1000; last0 = now; if (playing && !paused) G.rythme(rawMs);
     if (G.adapt && G.adapt(rawMs)) { renderer.setPixelRatio(G.pr); post.setSize(innerWidth, innerHeight, renderer.getPixelRatio()); }
     if (fpsT >= 1) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }
   }
@@ -1323,6 +1330,6 @@
   let dbgView = null;
   LY.outfit.init({ renderer, scene, W, hero, P, mis, camera, cam });
   LY.wanted.init({ scene, W, P, mis, game: LY.game, getDrive: () => drive });
-  LY.debug = { quart, metro, marche, REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, aero, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, ann, eveil: ev, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
+  LY.debug = { piscine, quart, metro, marche, REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, aero, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, ann, eveil: ev, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
     audio: { get musicVol() { return aud.music; }, get sfxVol() { return aud.sfx; }, setMusicVol: (v) => setVol('music', v), setSfxVol: (v) => setVol('sfx', v), get musicGain() { return musicBus ? musicBus.gain.value : null; }, get sfxGain() { return master ? master.gain.value : null; }, emitters: emitDbg, get score() { return score; }, wheel, wheelOpen, wheelPick, wheelClose, initAudio, occluded, creditsOpen, creditsClose, data: LY.radioData }, trailer };
 })();

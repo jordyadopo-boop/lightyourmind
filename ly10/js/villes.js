@@ -118,7 +118,7 @@
       const y0 = c.base + 0.12;
       // place centrale + monument
       { const L = c.x + hwOf(0), Rr = c.x + P - hwOf(1), T = c.z + hwOf(0), Bt = c.z + P - hwOf(1), mx = (L + Rr) / 2, mz = (T + Bt) / 2;
-        flat(B, cb, L, T, Rr, Bt, y0 + 0.04, 0xcdb48e); flat(B, cb, L + 4, T + 4, Rr - 4, Bt - 4, y0 + 0.06, 0xb89c74);
+        flat(B, cb, L, T, Rr, Bt, y0 + 0.04, 0x7d7264); flat(B, cb, L + 4, T + 4, Rr - 4, Bt - 4, y0 + 0.06, 0x6e6252);
         if (lod === 0) landmark(S, c, mx, mz, y0); else bx(S, mx - 4, y0, mz - 4, mx + 4, y0 + 22, mz + 4, 0xc2a07a, false);
         if (lod === 0) for (const k of [[L + 3, T + 3], [Rr - 3, T + 3], [L + 3, Bt - 3], [Rr - 3, Bt - 3]]) if (inCh(cb, k[0], k[1])) cols.trees.push(k[0], c.base, k[1], 0.9);
       }

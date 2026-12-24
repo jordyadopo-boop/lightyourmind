@@ -304,10 +304,11 @@
     function proches(S, drive) { const i = drive ? 1 : 0, o = prox[i]; if (o && o.S === S && Math.hypot(o.x - P.pos.x, o.z - P.pos.z) < 25) return o.L;
       const L = [], R0 = drive ? 140 : 75, CH = 400, gx = Math.floor(P.pos.x / CH), gz = Math.floor(P.pos.z / CH);
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const B = S.bucket.get((gx + a) + ',' + (gz + b)); if (B) for (const it of B.rd) { const p = it.r.p[it.k], q = it.r.p[it.k + 1]; if (Math.hypot((p[0] + q[0]) / 2 - P.pos.x, (p[1] + q[1]) / 2 - P.pos.z) < R0 && okRue(S, it.r, it.k, drive)) L.push({ r: it.r, k: it.k, l: Math.hypot(q[0] - p[0], q[1] - p[1]) }); } }
-      let t = 0; for (const q of L) q.c = (t += q.l); prox[i] = { S, x: P.pos.x, z: P.pos.z, L }; return L; }
+      let t = 0; for (const q of L) q.c = (t += q.l * (drive || !S.vie ? 1 : q.r.cls === 5 ? 2.5 : q.r.cls <= 3 && q.r.cls ? 2 : 0.35));   // les passants préfèrent les vraies rues aux ruelles de service
+      prox[i] = { S, x: P.pos.x, z: P.pos.z, L }; return L; }
     function suivre(S, w, drive, net, dt) {   // place l'usager sur son tronçon : net = pose directe, sinon virage adouci
       const p = w.r.p, a = p[w.k + (w.d > 0 ? 0 : 1)], b = p[w.k + (w.d > 0 ? 1 : 0)], l = (w.l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 0.01), fx = (b[0] - a[0]) / l, fz = (b[1] - a[1]) / l;
-      const e = drive ? Math.max(1.3, w.r.w * 0.24) : w.r.cls <= 4 ? w.cote * (w.r.w / 2 + 1.2) : w.cote * w.r.w * 0.3;
+      const e = drive ? w.r.voie || Math.max(1.3, w.r.w * 0.24) : w.r.cls <= 4 ? w.cote * (w.r.w / 2 + (LY.VillesVie ? LY.VillesVie.pied(w) : 1.2)) : w.cote * w.r.w * (w.r.w <= 8 ? 0.16 : 0.3);
       const x = a[0] + fx * w.u - fz * e, z = a[1] + fz * w.u + fx * e, cap = Math.atan2(fx, fz);
       if (net) { w.x = x; w.z = z; w.yaw = cap; } else { const g = Math.min(1, dt * (drive ? 4.5 : 3)); w.x += (x - w.x) * g; w.z += (z - w.z) * g; let q = cap - w.yaw; q -= Math.round(q / (2 * Math.PI)) * 2 * Math.PI; w.yaw += q * g; }
       w.fx = Math.sin(w.yaw); w.fz = Math.cos(w.yaw); w.y = S.rh(w.x, w.z) + (!drive && w.r.cls > 0 ? 0.18 : 0.24);
@@ -323,7 +324,7 @@
     function naitre(S, w, drive, loin) {
       const L = proches(S, drive); w.vide = !L.length; if (w.vide) return w; const tot = L[L.length - 1].c;
       for (let e = 0; e < 8; e++) { const t = Math.random() * tot, s = L.find((q) => q.c >= t) || L[0]; w.r = s.r; w.k = s.k; w.d = Math.random() < 0.5 ? 1 : -1; w.cote = Math.random() < 0.5 ? 1 : -1; w.u = Math.random() * s.l; suivre(S, w, drive, true, 0);
-        const dj = Math.hypot(w.x - P.pos.x, w.z - P.pos.z); if (dj < (loin ? (drive ? 60 : 30) : 6)) continue; if (drive && drivers.some((q) => q !== w && !q.gone && q.r && Math.hypot(q.x - w.x, q.z - w.z) < 9)) continue; return w; }
+        const dj = Math.hypot(w.x - P.pos.x, w.z - P.pos.z); if (dj < (loin ? (drive ? 60 : 30) : 6) || !drive && e < 6 && dj > (loin ? 65 : 50)) continue; if (drive && drivers.some((q) => q !== w && !q.gone && q.r && Math.hypot(q.x - w.x, q.z - w.z) < 9)) continue; return w; }
       w.vide = true; return w;
     }
     function spawn(R, c, w, drive, loin) {
@@ -339,7 +340,7 @@
     }
     function popUpdate(R, c, dt, T) {
       ensurePools();
-      const nPed = Math.min(pool.nPed, Math.max(8, Math.round((LY.gfx.peds || 14) * 3))), nCar = Math.min(pool.nCar, Math.max(4, Math.round((LY.gfx.cars || 10) * 1.6)));
+      const tl = LY.gfx.touch || LY.gfx.lod < 2, nPed = Math.min(pool.nPed, c.osm ? (tl ? 25 : 60) : Math.max(8, Math.round((LY.gfx.peds || 14) * 3))), nCar = Math.min(pool.nCar, c.osm ? (tl ? 10 : 25) : Math.max(4, Math.round((LY.gfx.cars || 10) * 1.6)));   // villes au plan réel : 25 passants et 10 voitures autour du joueur sur téléphone, 60 et 25 sur ordinateur
       if (popR !== c) { walkers.length = 0; drivers.length = 0; popR = c; }
       while (walkers.length < nPed) walkers.push(spawn(R, c, {}, false));
       while (drivers.length < nCar) drivers.push(spawn(R, c, {}, true));
@@ -354,7 +355,7 @@
         if (Math.abs(P.pos.y - w.y) < 3) voir(P.pos.x, P.pos.z, 1.9, arret); for (const q of drivers) if (q !== w && !q.gone && !q.vide && q.fx * w.fx + q.fz * w.fz > 0.3) voir(q.x, q.z, 1.5, 6.5); return freiner(w, lib); };
       const S = c.osm;
       const upd = (w, drive) => {
-        if (S) { if (w.vide) { naitre(S, w, drive, true); if (w.vide) return; } avancer(S, w, drive, (drive ? allureRue(w) : w.sp) * dt); suivre(S, w, drive, false, dt); if (Math.hypot(w.x - P.pos.x, w.z - P.pos.z) > (drive ? 170 : 95)) spawn(R, c, w, drive, true); return; }
+        if (S) { if (w.vide) { naitre(S, w, drive, true); if (w.vide) return; } avancer(S, w, drive, (drive ? allureRue(w) : w.sp) * dt); suivre(S, w, drive, false, dt); if (Math.hypot(w.x - P.pos.x, w.z - P.pos.z) > (drive ? 170 : 80)) spawn(R, c, w, drive, true); return; }
         w.s += w.dir * (drive ? allure(w) : w.sp) * dt; const x = w.ax === 'x' ? w.lane : w.s, z = w.ax === 'x' ? w.s : w.lane;
         const dd = Math.hypot(x - P.pos.x, z - P.pos.z);
         if (dd > (drive ? 170 : 95) || !R.cityAt(x, z, 0.9)) spawn(R, c, w, drive, true);
@@ -398,6 +399,7 @@
       if (hal) for (const h of hal) { h.count = nh; h.visible = nh > 0 && h.material.opacity > 0.01; h.instanceMatrix.needsUpdate = true; }
       pool.cars.count = n; pool.cars.instanceMatrix.needsUpdate = true; pool.cars.instanceColor.needsUpdate = true;
     }
+    let vieC = null;   // ville au plan réel animée par villes-vie.js
     function popOff() { LY.vehLive = []; if (pool.peds) pool.peds.count = pool.heads.count = pool.cars.count = 0; if (pool.foule) { pool.foule.begin(); pool.foule.end(); } for (const d of jeux.values()) if (d) d.count(0); if (halos) for (const h of halos) h.count = 0; popR = null; }
 
     /* ---- mise à jour par image ---- */
@@ -419,6 +421,7 @@
       // foule/voitures dans la ville la plus proche
       const c = reg.cityAt(px, pz, 1.0);
       if (c && Math.abs(P.pos.y - (c.osm ? c.osm.rh(px, pz) : c.base)) < 6) popUpdate(reg, c, Math.min(dt, 0.1), T); else popOff();
+      const cv = LY.VillesVie && c && c.osm ? c : null; if (vieC && cv !== vieC) LY.VillesVie.vider(); vieC = cv; if (cv) LY.VillesVie.update(cv, P, dt, T, scene);
     }
     return { update, group: G };
   };

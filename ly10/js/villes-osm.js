@@ -168,6 +168,7 @@
     const brAt = (x, z) => bil(BR, x, z);
 
     /* emprise des rues (arbres, mobilier) et nature du sol (8 m) */
+    const vie = LY.VillesVie ? LY.VillesVie.preparer({ roads, blds, isW, X0, Z0, E }) : null;   // stationnement, trottoirs (villes-vie.js) : avant l'emprise des rues
     const RM = new Uint8Array(NN);
     for (const r of roads) if (r.cls <= 5) for (let k = 0; k + 1 < r.p.length; k++) {
       const a = r.p[k], b = r.p[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / 2), rw = r.w / 2 + 2.5;
@@ -301,7 +302,7 @@
       eau: water, rails, bati: keep.map((b) => ({ p: b.p, h: b.h, col: hx(b.wc), toit: hx(b.rc) })), centre: [cx, cz], rayon: E,
     };
     if (LY.Mat) LY.Mat.villes.push({ x: cx, z: cz, r: rr * 0.95 });
-    c.osm = { bucket, rh, brAt, hAt, base, Pc, yPlat, tel, rail, keep, parks, roads, water, WM, DW, RM, N, G, X0, Z0, E, cls8, cell, isW, dW, inRail, inTel, fadeAt, rr };
+    c.osm = { vie, bucket, rh, brAt, hAt, base, Pc, yPlat, tel, rail, keep, parks, roads, water, WM, DW, RM, N, G, X0, Z0, E, cls8, cell, isW, dW, inRail, inTel, fadeAt, rr };
   }
 
   /* ---------------- dessin d'un morceau de région ---------------- */
@@ -484,6 +485,7 @@
     /* bâtiments */
     const minA = L0 ? (lw ? 22 : 12) : (lw ? 150 : 80);
     for (const it of bk.bd) building(it.b, L0, minA, FB, cols);
+    if (L0 && S.vie) for (const b of LY.VillesVie.cols(S, key)) cols.list.push(b);   // mobilier, terrasses, voitures garées
     /* citadelle : remparts et bastions qui suivent le relief */
     if (S.Pc && S.tel && key === Math.floor(S.Pc[0] / 400) + ',' + Math.floor(S.Pc[1] / 400)) rempart(S, L0, FB, cols);
   }
@@ -652,7 +654,7 @@
     // lampadaires le long des rues (côté trottoir, en quinconce), bancs dans les parcs
     const sp = (n, l, k) => (G.prop && G.prop(n) ? G.place(G.prop(n), k ? l.map((o) => Object.assign({}, o, { s: (o.s || 1) * k })) : l, { cell: 64, far: 260, lo: G.prop(n + '_l') }) : G.place(n, l, { cell: 64, far: 260 }));
     const lamps = [], benches = [], step = lw ? 40 : 30;
-    for (const r of S.roads) {
+    if (!S.vie) for (const r of S.roads) {
       if (r.cls < 1 || r.cls > 4) continue; let acc = step / 2, side = 1;
       for (let k = 0; k + 1 < r.p.length; k++) {
         const a = r.p[k], b = r.p[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
@@ -668,7 +670,7 @@
     if (lamps.length) g.add(sp('lampadaire', lamps, 1.2));
     if (benches.length) g.add(sp('banc', benches));
     S.lamps = lamps;
-    doors(c, S, g, G, lw);
+    doors(c, S, g, G, lw); if (S.vie) LY.VillesVie.post(c, g, S);
   }
 
   /* portes « Entrer » : une par bâtiment, sur la façade libre la plus proche d'une rue (cadre, imposte vitrée, marche) ; branchées sur les intérieurs de rue.js via LY.osmDoors */
@@ -698,13 +700,13 @@
         const a = p[k], q = p[(k + 1) % n], l = Math.hypot(q[0] - a[0], q[1] - a[1]); if (l < 3.2) continue;
         const nx = (q[1] - a[1]) / l, nz = -(q[0] - a[0]) / l, mx = (a[0] + q[0]) / 2, mz = (a[1] + q[1]) / 2;
         let d = 0; for (let s = 1; s <= 14; s++) { const kc = S.cell(mx + nx * s, mz + nz * s); if (kc < 0 || S.WM[kc]) { d = 0; break; } if (S.RM[kc]) { d = s; break; } }
-        if (d && (!best || d < best.d)) best = { d, mx, mz, nx, nz };
+        if (d && (!best || d < best.d)) best = { d, mx, mz, nx, nz, k };
       }
       if (!best) continue;
       const x = best.mx + best.nx * 0.04, z = best.mz + best.nz * 0.04, y = Math.max(b.yb, S.hAt(x + best.nx * 0.8, z + best.nz * 0.8));
       if (S.inRail(x, z, 2) || S.fadeAt(x, z) < 0.6) continue;
       const kind = b.ty === 3 ? 'logement' : DK[Math.floor(hs(b.cx, b.cz, 11) * 4)];
-      list.push({ x, y, z, rot: Math.atan2(best.nx, best.nz) });
+      b.porte = best.k; list.push({ x, y, z, rot: Math.atan2(best.nx, best.nz) });
       L.push({ x: x + best.nx * 1.1, z: z + best.nz * 1.1, y: y + 0.16, nx: best.nx, nz: best.nz, kind, osm: c.parody, id: 'osm' + L.length });
     }
     if (!list.length || !G) return;

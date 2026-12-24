@@ -167,13 +167,31 @@
       st.umbrellas = NU; CG.add(im);
     }
     beach();
-    function islands() {
-      const NI = [3, 5, 7, 9][LOD], mat = new THREE.MeshBasicMaterial({ color: 0x6a4a30, fog: true }), mat2 = new THREE.MeshBasicMaterial({ color: 0xe8c890, fog: true });
+    function islands() { // îlots : côte irrégulière, plage claire, dôme herbeux, rochers et bosquets
+      const NI = [3, 5, 7, 9][LOD], SEG = [20, 28, 40, 56][LOD], RG = [5, 6, 8, 10][LOD], pos = [], col = [], idx = [], tr = [];
+      const sable = new THREE.Color(0xe6d3a4), mouille = new THREE.Color(0xa8906a), herbe = new THREE.Color(0x5d7a3a), bois = new THREE.Color(0x3f5a2c), c = new THREE.Color();
       for (let i = 0; i < NI; i++) {
-        const r = 22 + rnd() * 40, x = -120 + rnd() * 900, z = QZ + 120 + rnd() * 220;
-        const a = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.7, r, 6, 10), mat); a.position.set(x, WY() - 1.2, z); CG.add(a);
-        const b = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r * 0.8, 1.2, 10), mat2); b.position.set(x, WY() + 1.6, z); CG.add(b);
+        const r = 22 + rnd() * 40, x = -120 + rnd() * 900, z = QZ + 120 + rnd() * 220, p1 = rnd() * 6.3, p2 = rnd() * 6.3, p3 = rnd() * 6.3, H = 4 + r * 0.11, b = pos.length / 3;
+        const bord = (a) => r * (0.84 + 0.16 * Math.sin(a * 2 + p1) + 0.09 * Math.sin(a * 3 + p2) + 0.05 * Math.sin(a * 7 + p3));
+        const haut = (a, k) => { const t = clamp((0.86 - k) / 0.86, 0, 1); return WY() + (k > 0.86 ? (0.86 - k) * 16 : 0.35 + Math.pow(t, 1.25) * H * (0.82 + 0.18 * Math.sin(a * 3 + p2 + k * 5)) - 0.35 * (1 - Math.min(1, t * 12))); };
+        for (let q = 0; q <= RG; q++) for (let n = 0; n < SEG; n++) {
+          const k = Math.pow(q / RG, 0.8), a = n / SEG * PI * 2, y = haut(a, k), h = y - WY(), g = clamp((h - 0.9) / 1.2, 0, 1);
+          pos.push(x + Math.cos(a) * bord(a) * k, y, z + Math.sin(a) * bord(a) * k);
+          c.copy(mouille).lerp(sable, clamp((h + 0.2) / 0.6, 0, 1)).lerp(herbe, g).lerp(bois, g * 0.6 * rnd()); col.push(c.r, c.g, c.b);
+          if (q < RG) { const A = b + q * SEG + n, B = b + q * SEG + (n + 1) % SEG; idx.push(A, B, A + SEG, B, B + SEG, A + SEG); }
+        }
+        const nt = Math.round(r * [0.35, 0.5, 0.9, 1.4][LOD]);
+        for (let n = 0; n < nt; n++) { const a = rnd() * PI * 2, k = Math.sqrt(rnd()) * 0.62; tr.push([x + Math.cos(a) * bord(a) * k, haut(a, k), z + Math.sin(a) * bord(a) * k, 1.5 + rnd() * 1.7]); }
       }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const isl = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); isl.name = 'ilots'; CG.add(isl);
+      const fg = new THREE.IcosahedronGeometry(1, LOD > 1 ? 2 : 1), fp = fg.attributes.position; // houppier cabossé, normales lissées vers l'extérieur
+      const nn = new Float32Array(fp.count * 3);
+      for (let i = 0; i < fp.count; i++) { const X = fp.getX(i), Y = fp.getY(i), Z = fp.getZ(i), k = 1 + 0.16 * Math.sin(X * 5 + Y * 3) * Math.cos(Z * 5 - Y * 4); nn.set([X, Y, Z], i * 3); fp.setXYZ(i, X * k, Y * k * 0.86, Z * k); }
+      fg.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
+      const fe = new THREE.InstancedMesh(fg, new THREE.MeshLambertMaterial({ color: 0xffffff }), tr.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), UP = new V3(0, 1, 0);
+      tr.forEach((t, i) => { q.setFromAxisAngle(UP, rnd() * 6.3); m.compose(new V3(t[0], t[1] + t[3] * 0.55, t[2]), q, new V3(t[3], t[3] * (0.8 + rnd() * 0.5), t[3])); fe.setMatrixAt(i, m); fe.setColorAt(i, c.setHSL(0.24 + rnd() * 0.05, 0.36, 0.2 + rnd() * 0.09)); });
+      fe.name = 'ilots-arbres'; fe.frustumCulled = false; CG.add(fe);
     }
     function WY() { return W.waterY; }
     islands();

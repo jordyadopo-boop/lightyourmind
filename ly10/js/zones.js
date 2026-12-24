@@ -35,6 +35,26 @@
       base.add(b.mesh(mLit));
     }
 
+    /* ---------- Plages : bande de sable tout autour de l'île, fondue dans le sol par une lisière irrégulière ---------- */
+    {
+      const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g2 = c.getContext('2d'), I = g2.createImageData(N, N), W2 = Math.PI * 2 / N; let gs = 4711; const gr = () => ((gs = (gs * 16807) % 2147483647) / 2147483647);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * N + i) * 4, v = 216 + 9 * Math.sin((j * 9 + 12 * Math.sin(i * W2 * 2) + 5 * Math.sin(i * W2 * 5 + j * W2)) * W2) + (gr() - 0.5) * 38; I.data[k] = v; I.data[k + 1] = v * 0.985; I.data[k + 2] = v * 0.95; I.data[k + 3] = 255; }
+      g2.putImageData(I, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+      const P = [], U = [], K = [], X = [], cx = (B.x0 + B.x1) / 2, cz = (B.z0 + B.z1) / 2;
+      for (const [ax, az, nx, nz, len] of [[cx, B.z1, 0, -1, B.x1 - B.x0], [cx, B.z0, 0, 1, B.x1 - B.x0], [B.x0, cz, 1, 0, B.z1 - B.z0], [B.x1, cz, -1, 0, B.z1 - B.z0]]) {
+        const n = Math.round(len / 6), o = P.length / 3;
+        for (let i = 0; i <= n; i++) {
+          const u = (i / n - 0.5) * len, w = 15.5 + 1.8 * Math.sin(u * 0.071) + 1.2 * Math.sin(u * 0.19 + 1.3) + 0.8 * Math.sin(u * 0.43 + 4);
+          [[0, 1], [w * 0.78, 1], [w, 0]].forEach(([d, a]) => { const x = ax + nx * d + Math.abs(nz) * u, z = az + nz * d + Math.abs(nx) * u, l = 0.94 + 0.08 * Math.sin(u * 0.05 + d * 0.3); P.push(x, 0.014, z); U.push((x - cx) / 3.2, (z - cz) / 3.2); K.push(l, l, l, a); });
+          if (i < n) for (const e of [0, 1]) { const a = o + i * 3 + e; if (nz - nx > 0) X.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); else X.push(a, a + 3, a + 1, a + 1, a + 3, a + 4); }
+        }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 4)); g.setIndex(X);
+      const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xb8945e, map: t, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -1 }));
+      m.name = 'plage-sable'; m.receiveShadow = true; m.renderOrder = -1; base.add(m);
+    }
+
     /* ---------- Plaines de Sel Rouge (est) ---------- */
     Z.spots.orsa = { x: OX + 300, z: OZ };
     Z.race = [[340, -40], [400, -100], [470, -60], [540, -140], [500, -240], [420, -200]].map(([x, z]) => ({ x: OX + x, z: OZ + z }));
@@ -71,8 +91,19 @@
       }
       return Math.hypot(x - Z.echo.x, z - Z.echo.z) < 20 || Math.hypot(x - Z.spots.ilyo.x, z - Z.spots.ilyo.z) < 12;
     };
-    const crownG = new THREE.OctahedronGeometry(1, 0);
-    Z.crownMat = new THREE.MeshBasicMaterial({ color: 0xc8ff6a, transparent: true, opacity: 0.85, fog: false });
+    // couronne : quatre touffes arrondies et bosselées, claires dessus et sombres dessous
+    const crownG = (() => {
+      const P = [], K = [], h = (x, y, z) => { const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return v - Math.floor(v); };
+      for (const [cx, cy, cz, r] of [[0, 0.18, 0, 0.74], [0.42, -0.22, 0.16, 0.54], [-0.36, -0.16, 0.34, 0.56], [-0.08, -0.28, -0.42, 0.55]]) {
+        const p = new THREE.IcosahedronGeometry(1, 1).attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const x = Math.round(p.getX(i) * 1e3) / 1e3, y = Math.round(p.getY(i) * 1e3) / 1e3, z = Math.round(p.getZ(i) * 1e3) / 1e3, q = h(x + cx, y, z + cz), k = r * (0.84 + 0.3 * q);
+          P.push(cx + x * k, cy + y * k * 0.86, cz + z * k); const l = (0.42 + 0.5 * (y * 0.5 + 0.5)) * (0.8 + 0.4 * q); K.push(l, l, l * 0.92);
+        }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); return g;
+    })();
+    Z.crownMat = new THREE.MeshBasicMaterial({ color: 0xc8ff6a, vertexColors: true });
     function forest(n, grp, startSeed) {
       seed = startSeed;
       const tb = new LY.Builder(), list = [];
@@ -97,7 +128,7 @@
       const b = new LY.Builder(), e = Z.echo;
       b.box(e.x - 1.4, 0, e.z - 1.4, e.x + 1.4, 18, e.z + 1.4, col(0x8a6a34)); b.box(e.x - 3.5, 0, e.z - 3.5, e.x + 3.5, 0.6, e.z + 3.5, col(0x6a4a24));
       base.add(b.mesh(mLit)); addCol(e.x - 1.6, e.z - 1.6, e.x + 1.6, e.z + 1.6, 18);
-      const cr = new THREE.Mesh(new THREE.IcosahedronGeometry(6, 0), Z.crownMat); cr.position.set(e.x, 21, e.z); base.add(cr); Z.echoCrown = cr;
+      const cr = new THREE.Mesh(crownG, Z.crownMat); cr.scale.setScalar(7); cr.position.set(e.x, 21, e.z); base.add(cr); Z.echoCrown = cr;
     }
 
     /* ---------- Cratère de l'Ancre (nord) ---------- */

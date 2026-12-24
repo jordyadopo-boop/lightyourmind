@@ -56,13 +56,38 @@
     listeners.forEach(f => f(G));
   };
   G.onChange = (f) => listeners.push(f);
-  // Budget triangles (téléphone/tablette : ≤ 300 000 par image) : un facteur k ∈ [0,15 ; 1] réduit la distance d'affichage tant que l'image mesurée dépasse.
+  // Budget triangles (téléphone/tablette) : pas de plafond fixe. Il monte tant que l'appareil tient son rythme d'images, il redescend dès qu'il peine
+  // (un téléphone qui chauffe ralentit : l'allègement suit tout seul). Un facteur k ∈ [0,15 ; 1] réduit la distance d'affichage si l'image dépasse le budget.
   G.touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-  G.triBudget = G.touch ? 300000 : Infinity; G.budgetK = 1;
+  const BUD = { bas: [200000, 300000, 450000], moyen: [240000, 350000, 700000], haut: [300000, 500000, 1100000], ultra: [400000, 800000, 1800000], cine: [400000, 800000, 2200000] };
+  G.triBudget = G.touch ? BUD[G.level][1] : Infinity; G.budgetK = 1;
+  G.onChange(() => { if (G.touch) G.triBudget = BUD[G.level][1]; });
   G.budget = function (tris) {
     if (!(tris > 0) || G.triBudget === Infinity) return;
     if (tris > G.triBudget * 0.88) G.budgetK = Math.max(0.15, G.budgetK * (tris > G.triBudget * 0.97 ? 0.85 : 0.97));
     else if (tris < G.triBudget * 0.75) G.budgetK = Math.min(1, G.budgetK * 1.02);
+  };
+  // Images par seconde : verrou choisi par le joueur ('ly10.fps'), sans toucher à la netteté. Auto : ≤ 45 sur téléphone (moins de chauffe), libre sur PC.
+  const FKEY = 'ly10.fps', FPS = ['auto', '30', '60', '90', '120', 'libre'];
+  try { G.fps = localStorage.getItem(FKEY); } catch (e) { /* stockage indisponible */ }
+  if (!FPS.includes(G.fps)) G.fps = 'auto';
+  G.setFps = function (v) { if (!FPS.includes(v)) return; G.fps = v; try { localStorage.setItem(FKEY, v); } catch (e) { /* stockage indisponible */ } };
+  G.fpsCible = (repos) => { const c = G.fps === 'auto' ? (G.touch ? 45 : Infinity) : G.fps === 'libre' ? Infinity : +G.fps; return repos ? Math.min(c, 30) : c; };
+  // Écran : durée d'un rafraîchissement (10e centile des 40 derniers appels), puis une image tous les N rafraîchissements : cadence toujours régulière.
+  const pasE = new Float32Array(40).fill(16.7); let iE = 0, tE = 0, tI = 0, ecran = 16.7;
+  G.image = function (now, repos) {
+    if (tE) { pasE[iE++ % 40] = Math.max(4, Math.min(60, now - tE)); if (iE % 20 === 0) ecran = Array.from(pasE).sort((a, b) => a - b)[4]; } tE = now;
+    const c = G.fpsCible(repos), N = c === Infinity ? 1 : Math.max(1, Math.ceil(1000 / ecran / c - 0.15));
+    G.periode = N * ecran;
+    if (N > 1 && now - tI < (N - 0.5) * ecran) return false;
+    tI = now; return true;
+  };
+  let emaB = 0, nB = 0, calme = 0, attente = 4;
+  G.rythme = function (ms) {   // durée réelle entre deux images rendues, en jeu seulement
+    if (!G.touch || G.soft || !(ms > 0) || ms > 400) return;
+    const P = Math.max(G.periode || 16.7, 1000 / 60), b = BUD[G.level]; emaB = emaB ? emaB + (ms - emaB) * 0.05 : ms; calme += ms / 1000; if (++nB % 30) return;
+    if (emaB > P * 1.2) { G.triBudget = Math.max(b[0], G.triBudget * 0.88); calme = 0; attente = Math.min(40, attente * 1.5); }
+    else if (emaB < P * 1.06 && calme > attente && G.budgetK < 1) { G.triBudget = Math.min(b[2], G.triBudget * 1.08); calme = 0; attente = Math.max(4, attente * 0.92); }
   };
   G.distP = (base, inf) => Math.max(22, (base === Infinity || base == null ? inf : base) * Math.sqrt(G.budgetK)) * (base === Infinity && G.budgetK === 1 ? Infinity : 1);  // personnages : réduits moins fort
   G.dist = (base, inf) => (base === Infinity || base == null ? (G.budgetK < 1 ? inf * G.budgetK : Infinity) : base * G.budgetK);
@@ -82,15 +107,16 @@
     document.querySelectorAll('.gfxPick').forEach(box => {
       box.innerHTML = '<span class="gfxLbl">Graphismes</span>' + LEVELS.map(l => `<button data-l="${l}">${NAMES[l]}</button>`).join('') +
         '<button data-l="auto" class="auto" title="Détection automatique">Auto</button>' +
-        '<button data-m="1" class="mes" title="Afficher triangles, budget et images par seconde">Mesures</button>';
-      box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.m) G.mesures(!G.mesuresOn); else G.set(b.dataset.l); mark(); });
+        '<button data-m="1" class="mes" title="Afficher triangles, budget et images par seconde">Mesures</button>' +
+        '<span class="gfxLbl fps">Images par seconde</span><span class="gfxLbl ips">Images/s</span>' + FPS.map(f => `<button data-f="${f}">${f === 'auto' ? 'Auto' : f === 'libre' ? 'Libre' : f}</button>`).join('');
+      box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.f) G.setFps(b.dataset.f); else if (b.dataset.m) G.mesures(!G.mesuresOn); else G.set(b.dataset.l); mark(); });
     });
     mark();
   }
   function mark() {
-    document.querySelectorAll('.gfxPick button').forEach(b => b.classList.toggle('on', b.dataset.m ? G.mesuresOn : b.dataset.l === G.level));
+    document.querySelectorAll('.gfxPick button').forEach(b => b.classList.toggle('on', b.dataset.f ? b.dataset.f === G.fps : b.dataset.m ? G.mesuresOn : b.dataset.l === G.level));
   }
-  // Mesures : triangles de l'image / budget (téléphone 300 k), appels de dessin, images par seconde, niveau — option sauvegardée
+  // Mesures : triangles de l'image / budget du moment, appels de dessin, images par seconde, niveau — option sauvegardée
   const MKEY = 'ly10.mesures'; let perf = null, perfT = 0;
   try { G.mesuresOn = localStorage.getItem(MKEY) === '1'; } catch (e) { G.mesuresOn = false; }
   G.mesures = function (on) {

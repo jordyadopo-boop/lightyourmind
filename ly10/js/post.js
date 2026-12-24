@@ -11,8 +11,9 @@
     quad.frustumCulled = false;
     const opt = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat };
     const gl2 = renderer.capabilities.isWebGL2;
+    const optP = Object.assign({ stencilBuffer: true }, opt);   // profondeur 24 bits (16 sinon) : plus de rayures au sol ni sur la mer vus de haut
     const main = (gl2 && G.msaa && THREE.WebGLMultisampleRenderTarget)
-      ? new THREE.WebGLMultisampleRenderTarget(4, 4, opt) : new THREE.WebGLRenderTarget(4, 4, opt);
+      ? new THREE.WebGLMultisampleRenderTarget(4, 4, optP) : new THREE.WebGLRenderTarget(4, 4, optP);
     if (main.samples !== undefined) main.samples = 4;
     const lv = [0, 1].map(() => [new THREE.WebGLRenderTarget(4, 4, opt), new THREE.WebGLRenderTarget(4, 4, opt)]);
 

@@ -359,7 +359,7 @@
       }
       sky.position.copy(camera.position); sky.scale.setScalar(Math.min(1, camera.far * 0.92 / 430));
       if (lake) vapeur(lake);
-      const fd = Math.max(0.0016, G.fog * 0.42); scene.fog.density = fd; mGlow.color.setScalar(0.8 - 0.38 * nu); mVitre.color.setRGB(0.2 + 0.24 * nu, 0.3 + 0.12 * nu, 0.62 - 0.2 * nu); holo.material.opacity = 0.03 + 0.03 * nu; hemi.intensity *= 0.86;   // teintes du ciel, de la brume et des lumières : celles de life.js, selon l'heure
+      const fd = Math.max(0.0016, G.fog * 0.42); scene.fog.density = fd; mGlow.color.setScalar(0.8 - 0.38 * nu); mVitre.color.setRGB(0.2 + 0.24 * nu, 0.3 + 0.12 * nu, 0.62 - 0.2 * nu); holo.material.opacity = 0.03 - 0.015 * nu; hemi.intensity *= 0.86;   // teintes du ciel, de la brume et des lumières : celles de life.js, selon l'heure
     };
     L.towerRects = towerRects; L.PORT = PORT; L.OX = OX; L.OZ = OZ; L.HALF = HALF;
     LY.ly10 = L;

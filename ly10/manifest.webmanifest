@@ -4,6 +4,8 @@
   "description": "LY10 — monde ouvert 3D, jouable hors ligne.",
   "start_url": "./index.html",
   "scope": "./",
+  "id": "./index.html",
+  "categories": ["games", "entertainment"],
   "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#1a0c05",

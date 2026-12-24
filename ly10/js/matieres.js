@@ -236,6 +236,7 @@
             vec2 p = vMtP.xz; float di = mtDist();
             float g1 = mtVn(p * 0.021) * 0.6 + mtVn(p * 0.067 + 7.3) * 0.4, g2 = mtVn(p * 0.55) * 0.55 + mtVn(p * 1.9 + 3.1) * 0.45, g3 = mtVn(p * vec2(13.0, 9.0));
             diffuseColor.rgb *= mix(vec3(0.40, 0.50, 0.42), vec3(0.72, 0.74, 0.66), g1);
+            diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11))) * vec3(1.02, 1.0, 0.86), diffuseColor.rgb, 0.62) * 0.86;
             diffuseColor.rgb *= 1.0 + (g2 - 0.5) * 0.75 * smoothstep(160.0, 40.0, di) + (g3 - 0.5) * 0.7 * smoothstep(34.0, 6.0, di);
           } }
         #endif`; }

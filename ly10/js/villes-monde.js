@@ -258,7 +258,7 @@
     } else for (const a of MONC[p.mon]) rc(a);
     if (p.mon === 'v_citadelle') return telepherique(c, B, S, add, x, y, z);
     // parvis : dalles et bancs
-    box(S, L, y, T, Rr, y + 0.05, Bt, 0xc8b08a, 0, 0); box(S, L + 1, y, T + 1, Rr - 1, y + 0.07, Bt - 1, 0xd8c09a, 0, 0);
+    box(S, L, y, T, Rr, y + 0.05, Bt, 0x8a7d6a, 0, 0); box(S, L + 1, y, T + 1, Rr - 1, y + 0.07, Bt - 1, 0x978871, 0, 0);
     for (const dz of [-14, 14]) box(S, Rr - 3, y, z + dz - 1, Rr - 2.4, y + 0.5, z + dz + 1, 0x6a4a34, 0, 1);
     for (const [tx, tz] of [[L + 2, T + 2], [L + 2, Bt - 2], [Rr - 2, T + 2], [Rr - 2, Bt - 2]]) S.push({ t: 't', x: tx, z: tz, s: 0.9 });
   }

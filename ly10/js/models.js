@@ -288,8 +288,10 @@
       } };
     c.setTop = (hex) => { c.opts.top = hex; H.couleurs(hex, c.opts.pants); };
   }
-  function retarget(c, G) {
+  function retarget(c, G, pur) {
     const V = G.viv, P = V.P;
+    if (!V.capte && LY.Demarche) V.capte = (Gm, Hp, h, v) => LY.Demarche.pose(c, Gm, Hp, h, v);
+    P.capte = pur ? null : V.capte;  // pose écrite à la main : squelette d'origine seul
     // niveau de détail : au-delà de 45 m la pose est recalculée une image sur trois
     const cam = LY.camera; if (cam) { c.root.getWorldPosition(vT); if (vT.distanceToSquared(cam.position) > 2025 && (V.n++ % 3)) return; }
     G.g.updateMatrixWorld(true);
@@ -306,7 +308,7 @@
   }
 
   /** Recalcule le corps vivant après une pose écrite à la main sur les os (postures, nage). */
-  LY.retarget = (c) => { const G = c.gltf; if (G && G.viv) { G.viv.n = 0; retarget(c, G); } };
+  LY.retarget = (c) => { const G = c.gltf; if (G && G.viv) { G.viv.n = 0; retarget(c, G, true); } };
 
   function upgrade(c) {
     if (c.gltf || !M.ready) return;
@@ -368,7 +370,10 @@
       if (G.w[n] < 0.002 && tg[n] === 0) G.w[n] = 0;
       G.acts[n].setEffectiveWeight(G.w[n]);
     }
-    if (state === 'move') {
+    if (G.viv && LY.Demarche && LY.Demarche.avance(c, dt, state, speed || 0)) {
+      const ph = G.lifts.ph || {}; // phase commune : les clips d'origine suivent la démarche captée
+      for (const n in NAT) if (G.acts[n]) { G.acts[n].setEffectiveTimeScale(0); G.acts[n].time = (((c.dem.u + (ph[n] || 0)) % 1) + 1) % 1 * G.acts[n].getClip().duration; }
+    } else if (state === 'move') {
       let dom = null;
       for (const n in NAT) if (G.acts[n]) { G.acts[n].setEffectiveTimeScale(THREE.MathUtils.clamp(speed / NAT[n], 0.5, 1.8)); if (!dom || G.w[n] > G.w[dom]) dom = n; }
       // pas synchronisés : les clips secondaires suivent la phase du clip dominant (pas de pieds croisés pendant le fondu)

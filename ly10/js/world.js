@@ -57,7 +57,7 @@
         'float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<6;i++){ if(float(i)>=uOct) break; v+=a*ns(p); p=p*2.07+vec2(1.7,9.2); a*=.5; } return v; }',
         'float dens(vec2 p, float thr){ float b = fbm(p*0.35); float d = fbm(p + vec2(b*1.6, b)); return smoothstep(thr, thr+0.17, d*0.75 + b*0.45); }',
         'void main(){ vec3 d = normalize(vD); float h = d.y;',
-        ' vec3 c = h > 0. ? mix(uHor, uMid, smoothstep(0.0,0.13,h)) : uLow;',
+        ' vec3 c = h > 0. ? mix(uHor, uMid, smoothstep(0.0,0.13,h)) : mix(uLow, uHor, smoothstep(-0.16,-0.035,h));',
         ' c = mix(c, uZen, smoothstep(0.1,0.6,h));',
         ' float st = fract(sin(dot(floor(d*180.), vec3(12.9898,78.233,37.719)))*43758.5453);',
         ' c += vec3(1.,0.88,0.7)*step(0.9975,st)*uStars*smoothstep(0.08,0.35,h)*(0.6+0.4*sin(uT*3.+st*90.));',
@@ -441,7 +441,8 @@
     // rive d'en face : skyline éclairée de l'autre côté de la baie
     const NSHORE = [40, 90, 150, 220][LOD];
     for (let i = 0; i < NSHORE; i++) farTower(rr(-650, 650), rr(430, 560), 30 + 120 * Math.exp(-Math.pow(rr(-2, 2), 2)));
-    plain.box(-700, WATER_Y - 1, 420, 700, 0.6, 600, 0x4a3226, {});
+    // socle en dalles de 50 × 60 m : masqué par la distance avec ses tours (d'un seul tenant, il restait seul en mer, vu de haut)
+    for (let x = -700; x < 700; x += 50) for (let z = 420; z < 600; z += 60) plain.box(x, WATER_Y - 1, z, x + 50, 0.6, z + 60, 0x4a3f38, {});
 
     /* ---------- Voie rapide surélevée (nord) : glissières, portiques, lumières ---------- */
     const HY = 10, HZ0 = -170, HZ1 = -154, HX = 600;
@@ -1240,13 +1241,16 @@
         ' al = min(al, mix(0.9, 1., clamp(fr*1.6 + d*0.012, 0., 1.)) + wk*0.4 + qf*0.5 + uNight*0.08);',
         // plage : la nappe s’amincit jusqu’à disparaître au bord du sable (pas de bord net)
         ' float plg = smoothstep(-150.6,-149.8,vW.x)*smoothstep(-95.4,-96.2,vW.x)*step(70., vW.z); if (plg > 0.) al *= mix(1., smoothstep(0.1, 5.5, vW.z - 74.6 + rd.z*2. + sin(vW.x*0.31+uT*0.5)*0.35), plg);',
+        // au large, la nappe du port se fond dans la mer de la région : jamais de bord de dalle
+        ' al *= smoothstep(0., 260., min(700. - abs(vW.x), 763. - vW.z));',
         ' gl_FragColor = vec4(mix(c, uFog, f*0.6), al); }'
       ].join('\n')
     }));
     water.material.transparent = true; W.banc = { x: -118, z: 150, R: 30, r0: 21, y: WATER_Y - 0.55 };
     W.bancH = (x, z) => { const B = W.banc, d = Math.hypot(x - B.x, z - B.z); if (d >= B.R) return null; if (d < B.r0) return B.y - 0.3 * (d / B.r0) * (d / B.r0); const t = (d - B.r0) / (B.R - B.r0), q = t * t * (3 - 2 * t); return (B.y - 0.3) * (1 - q) - 6 * q; };
     water.rotation.x = -Math.PI / 2; water.position.set(0, WATER_Y, QUAY_Z + 350);
-    scene.add(water); W.water = water;
+    scene.add(water); W.water = water; water.renderOrder = 1;
+    water.onBeforeRender = () => { if (scene.fog && !LY.under) water.material.uniforms.uDen.value = scene.fog.density; }; // même brume que le monde, y compris en altitude
 
     W.update = function (t, dt) {
       sky.material.uniforms.uT.value = t; water.material.uniforms.uT.value = t;
