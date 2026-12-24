@@ -20,6 +20,9 @@
     capot:      { base: 'sit',   pro: [-1.4, 1.2, 0.5, -0.2], H: [[-0.24, 0.02, -0.12], [0.24, 0.02, -0.12]], F: [[-0.14, -0.6, 0.32], [0.14, -0.6, 0.32]] },
     cheval:     { base: 'drive', pro: [-1.1, 1.3, -0.7, -0.7], H: [[-0.12, 0.3, 0.4], [0.12, 0.3, 0.4]], F: [[-0.36, -0.55, 0.06], [0.36, -0.55, 0.06]], spread: 0.55 },
     grazelle:   { base: 'drive', pro: [-1.1, 1.3, -0.7, -0.7], H: [[-0.13, 0.3, 0.42], [0.13, 0.3, 0.42]], F: [[-0.4, -0.52, 0.08], [0.4, -0.52, 0.08]], spread: 0.6 },
+    transat:    { base: 'idle',  tilt: 1.0, pro: [-0.5, 0.1, 0, 0], H: [[-0.31, 0.03, 0.02], [0.31, 0.03, 0.02]], F: [[-0.1, 0.02, 0.88], [0.1, 0.02, 0.88]] },
+    sable:      { base: 'sit',   tilt: 0.38, pro: [-1.2, 0.9, 0.5, -0.1], H: [[-0.3, -0.07, -0.44], [0.3, -0.07, -0.44]], F: [[-0.15, -0.05, 0.62], [0.15, -0.05, 0.7]], floor: true },
+    surf:       { base: 'sit',   pro: [-0.9, 1.2, -0.8, -0.4], H: [[-0.6, 0.45, 0.2], [0.6, 0.45, 0.2]], F: [[-0.4, -0.6, 0], [0.4, -0.6, 0]] },
     allonge:    { base: 'idle',  lie: true, pro: [0, 0, 0, 0], H: [[-0.3, 0.02, 0.1], [0.3, 0.02, 0.1]], F: null },
     etreinte:   { base: 'idle',  stand: true, pro: [0, 0, -1.2, -1.4], H: [[-0.2, 0.42, 0.3], [0.2, 0.42, 0.3]], F: null },
     cote:       { base: 'idle',  lie: true, pro: [-0.4, 0.6, -1.0, -0.8], H: [[-0.18, 0.4, 0.26], [0.18, 0.46, 0.22]], F: null }
@@ -92,7 +95,7 @@
     if (!a.keepHip) {
       // orientation : lacet, puis allongé (tête vers -z du lacet) et rotation sur le côté
       qy.setFromAxisAngle(AY, a.yaw || 0);
-      qx.setFromAxisAngle(AX, k.lie ? -PI / 2 : 0);
+      qx.setFromAxisAngle(AX, (k.lie ? -PI / 2 : k.tilt ? -k.tilt : 0) + (a.pente || 0)); // pente : sol incliné, tête vers le haut
       qs.setFromAxisAngle(AY, k.lie ? (a.spin || 0) : 0);
       root.quaternion.copy(qy).multiply(qx).multiply(qs);
       root.updateMatrixWorld(true);
@@ -134,6 +137,7 @@
       ccd(r.legs[i], tgt, iters); res.F.push(tgt.clone());
     }
     c.posture = { kind, H: res.H, F: res.F };
+    if (LY.retarget) LY.retarget(c);
     return res;
   }
 

@@ -286,16 +286,22 @@
     /* ---------- véhicules du décor (garés, villes, région) : on les prend, ils deviennent conduisibles ----------
        LY.vehDecor : [{ x, z, y, rot, id }] rempli par tout module de décor ; les voitures garées du monde y sont ajoutées ici */
     const VD = (LY.vehDecor = LY.vehDecor || []);
-    for (const o of W.parkedCars || []) VD.push({ x: o.x, z: o.z, y: 0.16, rot: o.alongX ? Math.PI / 2 : 0, id: 'citadine' });
+    for (const o of W.parkedCars || []) VD.push({ x: o.x, z: o.z, y: 0.16, get rot() { return o.rotG == null ? (o.alongX ? Math.PI / 2 : 0) : o.rotG + Math.PI / 2; }, get id() { return o.id || 'citadine'; }, get col() { return o.colV == null ? o.col : o.colV; } });   // modèle et teinte : ceux de la voiture affichée (world.js)
+    const horsBoite = (o) => { const s = LY.VEHICLES[o.id] || {}, dx = P.pos.x - o.x, dz = P.pos.z - o.z, c = Math.cos(o.rot), n = Math.sin(o.rot);   // distance du joueur à la carrosserie
+      return Math.hypot(Math.max(0, Math.abs(dx * n + dz * c) - (s.len || 4) / 2), Math.max(0, Math.abs(dx * c - dz * n) - (s.wid || 1.8) / 2)); };
     let nearDecor = null;
-    const decorIt = { get x() { return nearDecor ? nearDecor.x : 1e6; }, get z() { return nearDecor ? nearDecor.z : 1e6; }, get y() { return nearDecor ? nearDecor.y : 0.16; }, r: 3.4, veh: 1,
+    const decorIt = { get x() { return nearDecor ? nearDecor.x : 1e6; }, get z() { return nearDecor ? nearDecor.z : 1e6; }, get y() { return nearDecor ? nearDecor.y : 0.16; }, r: 5.2, veh: 1,
       get label() { return nearDecor ? 'Monter — ' + ((LY.VEHICLES[nearDecor.id] || {}).name || 'véhicule') : ''; },
-      when: () => { nearDecor = null; if (P.room || P.ship || P.ly10 || ctx.getDrive() || !ctx.VS) return false; let bd = 3.4;
-        for (const o of VD.concat(LY.vehLive || [])) { if (o.taken) continue; const d = Math.hypot(P.pos.x - o.x, P.pos.z - o.z); if (d < bd && Math.abs(P.pos.y - o.y) < 1.5) { bd = d; nearDecor = o; } } return !!nearDecor; },
+      when: () => { nearDecor = null; if (P.room || P.ship || P.ly10 || ctx.getDrive() || !ctx.VS) return false; let bd = 2.4;
+        for (const o of VD.concat(LY.vehLive || [], LY.rueDense ? LY.rueDense.live(P.pos.x, P.pos.z, 6) : [])) { if (o.taken || Math.abs(P.pos.x - o.x) > 6 || Math.abs(P.pos.z - o.z) > 6) continue; const d = horsBoite(o); if (d < bd && Math.abs(P.pos.y - o.y) < 1.5) { bd = d; nearDecor = o; } } return !!nearDecor; },
       act() { const o = nearDecor; if (!o) return; o.taken = true;
         if (o.take) o.take(); else hideInst(o.x, o.z, o.y); // véhicule animé (villes de la région) ou instance du décor du décor disparaît, sa boîte de collision aussi
         for (const b of W.near(o.x, o.z, 3)) if (b.x0 < o.x && b.x1 > o.x && b.z0 < o.z && b.z1 > o.z && b.y1 < 2.2) { b.y0 = -9; b.y1 = -8; }
-        ctx.enter(ctx.VS.add(o.id, o.x, o.y, o.z, o.rot)); } };
+        const F = LY.VEHICLES[o.id], teinte = F.color; if (o.col != null) F.color = o.col;   // la fiche est copiée à la création : la teinte reste propre à cette voiture
+        const v = ctx.VS.add(o.id, o.x, o.y, o.z, o.rot); F.color = teinte; if (o.v) v.vel.set(Math.sin(o.rot) * o.v * 0.4, 0, Math.cos(o.rot) * o.v * 0.4);
+        prises.push(v); if (prises.length > 5) { const k = prises.findIndex((q) => !q.driver && Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z) > 60); if (k >= 0) ctx.VS.drop(prises.splice(k, 1)[0]); }   // les plus anciennes, loin de la vue, sont rangées
+        ctx.enter(v); } };
+    const prises = [];
     function hideInst(x, z, y) { const M = new THREE.Matrix4(), V = new THREE.Vector3(), Z = new THREE.Matrix4().makeScale(0, 0, 0);
       scene.traverse((m) => { if (!m.isInstancedMesh) return; for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); V.setFromMatrixPosition(M).applyMatrix4(m.matrixWorld); if (Math.abs(V.x - x) < 0.6 && Math.abs(V.z - z) < 0.6 && Math.abs(V.y - y) < 1.5) { m.setMatrixAt(i, Z); m.instanceMatrix.needsUpdate = true; } } }); }
     carIt.veh = 1;

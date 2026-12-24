@@ -4,8 +4,10 @@
 (function () {
   'use strict';
   const LY = window.LY = window.LY || {};
-  /* Voitures (tools/make_voitures.py) : 6 modèles de marques inventées, chacun en 3 niveaux de détail (L0 ~15k, L1 ~5k, L2 ~0,8k triangles). */
-  const CARS = ['citadine', 'berline', 'suv', 'sportive', 'utilitaire', 'taxi', 'electrique'], CAR_LV = ['', '_l1', '_l2'];
+  /* Voitures (tools/sculta/voitures.js) : 16 modèles de marques inventées, chacun en 3 niveaux de détail (L0 11,4 à 12,6k triangles, L1 2,3 à 2,8k, L2 0,85 à 1,04k). */
+  const CARS = ['citadine', 'berline', 'suv', 'sportive', 'utilitaire', 'taxi', 'electrique', 'suv_compact', 'suv_luxe', 'tout_terrain', 'pickup', 'supercar', 'gt', 'berline_luxe', 'coupe', 'cabriolet'], CAR_LV = ['', '_l1', '_l2'];
+  /* lot 7d : fréquence de chaque silhouette dans la circulation (ville 2026 : citadines et SUV d'abord, supercars rares) et demi-longueur (m) pour les collisions */
+  const CAR_W = [4, 2, 3, 0.6, 1.5, 1.5, 2, 3, 1, 0.8, 0.8, 0.5, 0.5, 1.2, 0.7, 0.6], CAR_HL = [2.0, 2.42, 2.38, 2.26, 2.62, 2.4, 2.36, 2.12, 2.52, 2.4, 2.66, 2.38, 2.36, 2.64, 2.4, 1.96];
   const CAR_NAMES = []; for (const c of CARS) for (const l of CAR_LV) CAR_NAMES.push('voiture_' + c + l);
   const BOAT_NAMES = []; for (const b of ['jetski', 'vedette', 'voilier', 'yacht']) BOAT_NAMES.push('bateau_' + b, 'bateau_' + b + '_l1');
   for (const b of ['cargo', 'ferry', 'chalutier', 'voilier']) BOAT_NAMES.push('navire_' + b, 'navire_' + b + '_l1');
@@ -29,7 +31,9 @@
     m.customProgramCacheKey = () => 'lyfeu';
     return m;
   }
-  G.CARS = CARS;
+  G.CARS = CARS; G.CAR_HL = CAR_HL; G.TAXI = CARS.indexOf('taxi'); G.VTC = CARS.indexOf('berline_luxe');
+  const CAR_SUM = CAR_W.reduce((a, b) => a + b, 0);
+  G.pickCar = function (r) { let u = r * CAR_SUM; for (let i = 0; i < CAR_W.length; i++) { u -= CAR_W[i]; if (u < 0) return i; } return 0; };   // r ∈ [0, 1)
   /* Modèle de voiture : type (index ou nom) et niveau de détail 0/1/2 ; en « bas », L0 n'est jamais utilisé. */
   G.car = function (t, lv) { const c = typeof t === 'number' ? CARS[t % CARS.length] : t; return 'voiture_' + c + CAR_LV[Math.max(lv | 0, LY.gfx && LY.gfx.lod < 1 ? 1 : 0)]; };
   /* Vent : balancement des feuillages par sommet (hauteur locale au carré), phase par instance. G.wind.uWind piloté par le jeu. */
@@ -105,10 +109,10 @@
      du cou sous la coupe et on ajoute la tête (région 50 + variante). Raccord : le bas du cou scanné est recalé sur le cou du corps
      (même rayon, mêmes normales) → plus de dents de scie. Cheveux : les mèches MPFB (cartes alpha, coupes et teintes du passant) sont gardées
      et poussées hors du crâne scanné ; le « casque » du scan sous les mèches prend la teinte des cheveux (fraction négative de aReg.x). */
-  function greffeTete(geo, i, nom) {
+  function greffeTete(geo, i, nom, nu) {
     const t = G.tetes[i], B = G.teteBin[i]; if (!B) return;
     const useHd = nom === 'L0' && B.hd && t.hd, src = useHd ? t.hd : t.bas, buf = useHd ? B.hd : B.bas;
-    const lv = src.lod[nom === 'L0' ? 'h0' : nom === 'L1' && LY.gfx && LY.gfx.lod >= 2 ? 'h1' : 'h2'] || src.lod.h0;
+    const lv = src.lod[nom === 'L0' ? 'h0' : nom === 'L1' && LY.gfx && LY.gfx.lod >= (nu ? 1 : 2) ? 'h1' : 'h2'] || src.lod.h0;
     const m = src.nv, hp = new Float32Array(buf, src.pos, m * 3).slice(), hn = new Int8Array(buf, src.nor, m * 4), hu = new Uint16Array(buf, src.uv, m * 2), hj = new Uint8Array(buf, src.jw, m * 8);
     const hi = new Uint16Array(buf, lv[0], lv[1]);
     const P = geo.attributes.position, N = geo.attributes.normal, R = geo.attributes.aReg, I = geo.index, n = P.count;
@@ -166,8 +170,8 @@
     const sp = hairP.length > 3000 ? 0.012 : 0.02;   // niveaux lointains : mèches plus clairsemées
     /* 3. Coupe du corps et assemblage. La peau du cou (3/6) garde tout triangle qui a un sommet sous la coupe ; ses sommets au-dessus sont
        ramenés sur la coupe le long de l'arête vers le plus bas voisin → bord du corps rectiligne, sans trou même aux niveaux grossiers. */
-    const cut = new Uint8Array(n), skin = (r) => r === 3 || r === 6;
-    for (let k = 0; k < n; k++) { const r = Math.round(R.getX(k)); cut[k] = ((r === 4 && !isHair(k, r)) || r === 5 || r === 9) ? 1 : skin(r) && dd(k) > CUT ? 2 : 0; }
+    const cut = new Uint8Array(n), skin = (r) => r === 3 || r === 6, epaule = (k) => Math.abs(P.getZ(k) - oz) > 0.078 && dd(k) < 0.07;  // épaules nues au-dessus du plan de coupe : gardées (sinon aplaties en plateau)
+    for (let k = 0; k < n; k++) { const r = Math.round(R.getX(k)); cut[k] = ((r === 4 && !isHair(k, r)) || r === 5 || r === 9) ? 1 : skin(r) && dd(k) > CUT && !(nu && epaule(k)) ? 2 : 0; }
     const idx = [], bas = new Int32Array(n).fill(-1), Dk = new Float32Array(n); for (let k = 0; k < n; k++) Dk[k] = cut[k] === 2 ? dd(k) : 0;
     for (let q = 0; q < I.count; q += 3) { const t3 = [I.getX(q), I.getX(q + 1), I.getX(q + 2)]; if (t3.some((v) => cut[v] === 1)) continue;
       const lo = t3.filter((v) => cut[v] !== 2); if (!lo.length) continue;
@@ -178,7 +182,9 @@
     for (let k = 0; k < n; k++) { const b = bas[k]; if (b < 0) continue; const db = dd(b), f = (CUT - db) / Math.max(1e-6, Dk[k] - db);
       P.setXYZ(k, P.getX(b) + (P.getX(k) - P.getX(b)) * f, P.getY(b) + (P.getY(k) - P.getY(b)) * f, P.getZ(b) + (P.getZ(k) - P.getZ(b)) * f);
       const mx = N.getX(b) + (N.getX(k) - N.getX(b)) * f, my = N.getY(b) + (N.getY(k) - N.getY(b)) * f, mz = N.getZ(b) + (N.getZ(k) - N.getZ(b)) * f, l = Math.hypot(mx, my, mz) || 1; N.setXYZ(k, mx / l, my / l, mz / l); }
-    for (let q = 0; q < hi.length; q++) idx.push(n + hi[q]);
+    // tête 7 : le scan garde une bande d'épaules plate (jusqu'à 33 cm) au niveau de la coupe, visible sur un corps en maillot → retirée
+    const bande = (k) => i === 7 && Math.abs(hp[k * 3 + 2] - oz) > 0.075 && (hp[k * 3] - ox) * nx + (hp[k * 3 + 1] - oy) * ny + (hp[k * 3 + 2] - oz) * nz < 0.05;
+    for (let q = 0; q < hi.length; q += 3) if (!bande(hi[q]) && !bande(hi[q + 1]) && !bande(hi[q + 2])) idx.push(n + hi[q], n + hi[q + 1], n + hi[q + 2]);
     for (const key of Object.keys(geo.attributes)) {
       const A = geo.attributes[key], d = A.itemSize, o = new Float32Array((n + m) * d);
       for (let k = 0; k < n; k++) for (let c = 0; c < d; c++) o[k * d + c] = c === 0 ? A.getX(k) : c === 1 ? A.getY(k) : c === 2 ? A.getZ(k) : A.getW(k);
@@ -196,7 +202,7 @@
     }
     geo.setIndex(new THREE.BufferAttribute(n + m > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
   }
-  function prepHum(geo, i, nom) {
+  function prepHum(geo, i, nom, nu) {
     const A = geo && geo.attributes;
     if (geo) geo.morphAttributes = {};
     if (!geo || !A.uv || !A.uv2 || !A.texcoord_2 || !A.texcoord_3) throw new Error('humain_' + i + ' ' + nom + ' incomplet');
@@ -219,10 +225,10 @@
       delete G.refJ[i]; }
     geo.setAttribute('aReg', new THREE.BufferAttribute(rg, 3)); geo.setAttribute('aJ', new THREE.BufferAttribute(J, 4));
     for (const k of ['uv', 'uv2', 'texcoord_2', 'texcoord_3']) geo.deleteAttribute(k);
-    ourlet(geo, rg); lisseNormales(geo);
-    if (LY.Mode) LY.Mode.chaussures(geo, null, i);
+    if (!nu) ourlet(geo, rg); lisseNormales(geo);
+    if (LY.Mode && !nu) LY.Mode.chaussures(geo, null, i);  // nu : corps de baigneur (maillot modelé, pieds nus)
     cavite(geo);
-    if (G.tetes && G.tetes[i]) greffeTete(geo, i, nom);
+    if (G.tetes && G.tetes[i]) greffeTete(geo, i, nom, nu);
     const R = geo.attributes.aReg;
     geo.setAttribute('aRegV', R); geo.deleteAttribute('aReg');
     geo.computeBoundingSphere();
@@ -265,7 +271,8 @@
     if (!ne) return; ex /= ne; ey /= ne; ez /= ne;
     let cx = 0, cz = 0, nc = 0; for (let k = 0; k < n; k++) if (reg(k) === 3 && P.getY(k) > ey - 0.03 && Math.hypot(P.getX(k) - ex, P.getZ(k) - ez) < 0.16) { cx += P.getX(k); cz += P.getZ(k); nc++; }
     if (!nc) return; cx /= nc; cz /= nc; let fx = ex - cx, fz = ez - cz; const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;   // avant du visage
-    const C = 0.03, G = new Map(), key = (x, y, z) => Math.floor(x / C) + ',' + Math.floor(y / C) + ',' + Math.floor(z / C), RR = [0.022, 0.05];
+    const C = 0.03, G = new Map(), cle = (a, b, c) => ((a + 512) * 1024 + b + 512) * 1024 + c + 512, key = (x, y, z) => cle(Math.floor(x / C), Math.floor(y / C), Math.floor(z / C)), RR = [0.022, 0.05];  // clés entières et positions à plat : même résultat, chargement bien plus court
+    const XYZ = new Float32Array(n * 3); for (let k = 0; k < n; k++) { XYZ[k * 3] = P.getX(k); XYZ[k * 3 + 1] = P.getY(k); XYZ[k * 3 + 2] = P.getZ(k); }
     const tete = (k) => P.getY(k) > ey - 0.24 && Math.hypot(P.getX(k) - ex, P.getZ(k) - ez) < 0.24;
     for (let k = 0; k < n; k++) { const r = reg(k); if (r === 4 || !tete(k)) continue; const s = key(P.getX(k), P.getY(k), P.getZ(k)); let a = G.get(s); if (!a) G.set(s, a = []); a.push(k); }
     const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -274,8 +281,8 @@
       const x = P.getX(k), y = P.getY(k), z = P.getZ(k), nx = N.getX(k), ny = N.getY(k), nz = N.getZ(k);
       const gx = Math.floor(x / C), gy = Math.floor(y / C), gz = Math.floor(z / C); let ao = 0;
       for (const Rr of RR) { let o = 0, w = 0; const m = Math.ceil(Rr / C);
-        for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) for (let l = -m; l <= m; l++) { const a = G.get((gx + i) + ',' + (gy + j) + ',' + (gz + l)); if (!a) continue;
-          for (const q of a) { const dx = P.getX(q) - x, dy = P.getY(q) - y, dz = P.getZ(q) - z, d = Math.hypot(dx, dy, dz); if (d < 0.002 || d > Rr) continue;
+        for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) for (let l = -m; l <= m; l++) { const a = G.get(cle(gx + i, gy + j, gz + l)); if (!a) continue;
+          for (const q of a) { const dx = XYZ[q * 3] - x, dy = XYZ[q * 3 + 1] - y, dz = XYZ[q * 3 + 2] - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 < 4e-6 || d2 > Rr * Rr) continue; const d = Math.sqrt(d2);
             const f = 1 - d / Rr; o += Math.max(0, (dx * nx + dy * ny + dz * nz) / d) * f; w += f; } }
         if (w > 0) ao = Math.max(ao, Math.min(1, (o / w) * (Rr < 0.03 ? 3.2 : 2.6))); }
       const dx = x - ex, dy = y - ey, dz = z - ez, df = dx * fx + dz * fz, ds = Math.abs(dx * fz - dz * fx);
@@ -308,8 +315,20 @@
     const hd = LY.gfx && LY.gfx.lod >= 1;  // L0 (lisse) dès « moyen », réservé aux tout proches
     return Promise.all([glbMeshes(G.dir + 'humain_' + i + '.glb'), hd ? glbMeshes(G.dir + 'humain_' + i + '_hd.glb').catch((e) => { console.warn('LY10 : humain_' + i + '_hd indisponible', e && e.message); return {}; }) : Promise.resolve({}), tp]).then(([m, h]) => {
       const L1 = prepHum(m.L1, i, 'L1'), L2 = m.L2 ? prepHum(m.L2, i, 'L2') : L1, L0 = h.L0 ? prepHum(h.L0, i, 'L0') : null;
-      G.humainsLod[i] = [L0, L1, L2]; G.humains[i] = L1;
+      const L3 = LY.gfx && LY.gfx.touch && LY.gfx.lod < 2 && m.L2 ? allege(L2, 0.05, 'aRegV') : null;  // silhouette lointaine (~1 200 tri.), téléphone bas/moyen
+      G.humainsLod[i] = [L0, L1, L2, L3]; G.humains[i] = L1;
     });
+  }
+  /* Baigneurs : mêmes 12 personnes, corps pieds nus et maillot modelé (tools/mpfb_humains.py, BAIN=1). Chargés à la demande, une fois par personne. */
+  G.baigneursLod = []; const bainP = [];
+  function loadBaigneur(i) {
+    if (bainP[i]) return bainP[i];
+    const hd = LY.gfx && LY.gfx.lod >= 2;
+    return (bainP[i] = Promise.all([glbMeshes(G.dir + 'baigneur_' + i + '.glb'), hd ? glbMeshes(G.dir + 'baigneur_' + i + '_hd.glb').catch(() => ({})) : {}]).then(([m, h]) => {
+      const pres = LY.gfx && LY.gfx.lod === 1 ? m.L1.clone() : null;  // « moyen » : de tout près, même corps et tête du scan non simplifiée
+      const L1 = prepHum(m.L1, i, 'L1', true), L2 = prepHum(m.L2, i, 'L2', true), L0 = h.L0 ? prepHum(h.L0, i, 'L0', true) : pres ? prepHum(pres, i, 'L0', true) : null;
+      return (G.baigneursLod[i] = [L0, L1, L2]);
+    }).catch((e) => { console.warn('LY10 : baigneur_' + i + ' indisponible', e && e.message); return null; }));
   }
   /* Atlas : A = peaux (4 tuiles 1024, valeur × 0,5), reliefs des 11 tenues (512), yeux ; B = cheveux/sourcils/cils, un élément par canal. */
   G.atlas = null;
@@ -429,7 +448,7 @@
         im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
         im.castShadow = p.kind !== 'glow' && p.kind !== 'feu' && o.shadow !== false && L === cg; im.receiveShadow = p.kind !== 'glow'; im.frustumCulled = !one;
         if (L === cg && M.mid) { im.userData.lv = [geo, wrap(M.mid[pi])]; MIDS.push(im); if (G.lite) im.geometry = im.userData.lv[1]; }
-        if (im.castShadow && /^p:/.test(name) && !/^p:(feuillu|cypres)/.test(name)) { PSH.push(im); if (G.lite) im.castShadow = false; }  // mobilier Sculta : sans ombre portée sur téléphone bas/moyen (budget)
+        if (im.castShadow && (/^p:/.test(name) && !/^p:(feuillu|cypres)/.test(name) || /^navire_/.test(name))) { PSH.push(im); if (G.lite) im.castShadow = false; }  // mobilier Sculta et bateaux (sur l'eau) : sans ombre portée sur téléphone bas/moyen (budget)
         L.add(im); if (L === cg && lv[1]) (cg.userData.cell.hi = cg.userData.cell.hi || []).push(im); G.stats.draws++;
         if (o.wind || o.camFade) cl.forEach((it, i) => camFadeAdd(M, it, im, i));  // couronnes : effacées si la caméra y entre ou si elles masquent le joueur
       }
@@ -439,9 +458,9 @@
     return grp;
   };
   /* Version allégée d'une géométrie par regroupement de sommets sur une grille (pas q) : pour les modèles lointains. */
-  function allege(g0, q) {
+  function allege(g0, q, reg) {  // reg : attribut dont la partie entière (région du corps) ne doit pas être mélangée
     const g = g0.index ? g0 : g0, P = g.attributes.position, n = P.count, map = new Int32Array(n), key = new Map(), keep = [];
-    for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) / q) + ',' + Math.round(P.getY(i) / q) + ',' + Math.round(P.getZ(i) / q); let r = key.get(k); if (r === undefined) { key.set(k, r = keep.length); keep.push(i); } map[i] = r; }
+    for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) / q) + ',' + Math.round(P.getY(i) / q) + ',' + Math.round(P.getZ(i) / q) + (reg ? ',' + Math.round(g.attributes[reg].getX(i)) : ''); let r = key.get(k); if (r === undefined) { key.set(k, r = keep.length); keep.push(i); } map[i] = r; }
     const idx = g.index ? g.index.array : null, T = idx ? idx.length : n, out = [];
     for (let t = 0; t < T; t += 3) { const a = map[idx ? idx[t] : t], b = map[idx ? idx[t + 1] : t + 1], c = map[idx ? idx[t + 2] : t + 2]; if (a !== b && b !== c && a !== c) out.push(a, b, c); }
     const r = new THREE.BufferGeometry();
@@ -478,12 +497,35 @@
     return FADED.size;
   };
   /* Écarte les cellules au-delà de la distance d'affichage du niveau graphique (appelé à chaque image). */
+  /* Ombre portée d'un personnage en détail L2 sur téléphone bas/moyen (il ne reçoit pas d'ombre lui-même : aucune tache possible).
+     L'image garde la géométrie choisie : elle est relevée avant le calcul des ombres ; on la remet juste après. */
+  const OMB = [];
+  G.ombreLegere = function (light, scene) {
+    SC = scene;
+    const s = light.shadow, f = s.updateMatrices, ech = [];
+    s.updateMatrices = function () { if (G.lite && !ech.length) for (const im of OMB) if (im.userData.ombre && im.geometry !== im.userData.ombre) { ech.push(im, im.geometry); im.geometry = im.userData.ombre; } return f.apply(this, arguments); };
+    const a = scene.onAfterRender; scene.onAfterRender = function () { for (let i = 0; i < ech.length; i += 2) ech[i].geometry = ech[i + 1]; ech.length = 0; a.apply(this, arguments); };
+  };
+  /* Décors rapportés (fête foraine, circuit, ponton, rencontres), téléphone bas/moyen : un maillage lointain ou de quelques pixels n'est pas dessiné.
+     Par le masque de calques, pour ne pas toucher à .visible que ces modules pilotent eux-mêmes. */
+  LY.decorLoin = LY.decorLoin || [];
+  let tour = 0, LM = [], PL = [], SC = null, pg = null; const pm = new THREE.Matrix4(), lp = new THREE.Vector3();
+  function cullLoin() {
+    if (tour++ % 6) return;
+    if (tour % (PL.length ? 120 : 12) === 1 || !pg) { const N = []; for (const g of LY.decorLoin) g.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.geometry.attributes.position) { N.push(o); if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); } }); LM = N;
+      PL = []; pg = SC && SC.getObjectByName('plage'); if (pg) pg.traverse((o) => { if (o.isInstancedMesh && (o.castShadow || o.userData.omb0)) { o.userData.omb0 = true; PL.push(o); } }); }
+    // mobilier de plage : ombre seulement s'il est à moins de 45 m (bas/moyen)
+    for (const o of PL) { let v = !G.lite; for (let i = 0; i < o.count && !v; i++) { o.getMatrixAt(i, pm); v = lp.setFromMatrixPosition(pm).applyMatrix4(o.matrixWorld).distanceToSquared(cw0) < 2025; } o.castShadow = v; }
+    const D = G.lite && globalThis.__lod == null ? LY.gfx.distP(420, 420) : Infinity;
+    for (const o of LM) { const s = o.geometry.boundingSphere, d = lp.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(cw0), r = s.radius; o.layers.mask = D === Infinity || (d - r < D && r > d * 0.006) ? 1 : 0; }
+  }
   G.cull = function (camera) {
     if (LY.gfx && LY.gfx.budget) LY.gfx.budget(LY.frameTris);
     const D = LY.gfx && LY.gfx.dist ? LY.gfx.dist(LY.gfx.drawDist, 600) : Infinity, kL = LY.gfx && LY.gfx.touch ? Math.sqrt(LY.gfx.budgetK) : 1, Lo = globalThis.__lod === 0 ? Infinity : ((LY.gfx && LY.gfx.treeLod) || 60) * kL, Lc = globalThis.__lod === 0 ? Infinity : (LY.gfx && LY.gfx.carLod ? LY.gfx.carLod[1] : 45) * kL;
     camera.getWorldPosition(cw0);
     const lite = LY.gfx && LY.gfx.touch && LY.gfx.lod < 2 ? 1 : 0;  // téléphone bas/moyen : arbres proches allégés (budget ≤ 300 000 triangles)
     if (lite !== G.lite) { G.lite = lite; for (const im of MIDS) im.geometry = im.userData.lv[lite]; for (const im of PSH) im.castShadow = !lite; }
+    cullLoin();
     for (const g of CELLS) { const c = g.userData.cell; g.updateWorldMatrix(true, false); cw1.copy(c.c).applyMatrix4(g.matrixWorld); const d = cw1.distanceTo(cw0) - c.r; g.visible = d < Math.min(D, c.far * kL);
       if (c.lo) { const near = d < (c.car ? Lc : Lo); c.lo.visible = !near; for (const im of c.hi) im.visible = near; } }
     if (LY.Vehicle && LY.Vehicle.ALL) for (const v of LY.Vehicle.ALL) v.m.root.visible = !!v.driver || D === Infinity || v.pos.distanceTo(cw0) < D + 8;
@@ -529,7 +571,7 @@
         m4.compose(vv.set(x, y, z), qq, sy === undefined ? ss.set(sc, sc, sc) : ss.set(sc, sy, sz));
         for (const im of ims) { im.setMatrixAt(i, m4); if (im.userData.kind === 'tint') im.setColorAt(i, cc.set(col)); }
       },
-      count(n) { for (const im of ims) im.count = n; },
+      count(n) { for (const im of ims) { im.count = n; im.visible = n > 0; } },   // 16 modèles × 3 niveaux : pas d'appel de dessin pour les jeux vides
       flush() { for (const im of ims) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } }
     };
   };
@@ -706,7 +748,11 @@
     }
     vec3 hTissu(vec3 c) {
       float r = floor(vHR + 0.5);
-      if (vBn > 0.5 && ((r > 0.5 && r < 1.5 && (vBn < 1.5 || abs(vHP.z) > 0.15 || vHP.y > vA.w + 0.07)) || (r > 1.5 && r < 2.5 && vHP.y < (vBn < 1.5 ? 0.76 : 0.86))))
+      if (vBn > 4.5) { if (r > 0.5 && r < 2.5) {                                          // corps de baigneur : maille fine et mate, rayures pour une personne sur quatre
+        float ry = fract(vNeo * 7.31) < 0.26 ? smoothstep(-0.12, 0.12, sin(vHP.y * 150.0)) : 0.0;
+        return mix(c, c * 0.2 + 0.62, ry) * (0.95 + 0.07 * hN(vHP.zy * 420.0)); } }
+      else if (vBn > 2.5 && ((r > 0.5 && r < 1.5 && vHP.y < vA.w - 0.085) || (r > 1.5 && r < 2.5 && vHP.y > 0.985))) return vSk * (0.93 + 0.05 * vHN.y); // deux-pièces : taille nue
+      if (vBn > 0.5 && vBn < 4.5 && ((r > 0.5 && r < 1.5 && (vBn < 1.5 || abs(vHP.z) > 0.15 || vHP.y > vA.w + 0.07)) || (r > 1.5 && r < 2.5 && vHP.y < (vBn < 1.5 ? 0.76 : 0.86))))
         return vSk * (0.93 + 0.05 * vHN.y);  // maillot de bain (1 = slip, 2 = une-pièce) : hors du maillot, le tissu prend la teinte de la peau
       if (r > 49.5) return hTete(c);
       if (r > 9.5) return hShoe(c);
@@ -729,17 +775,17 @@
         return t; }
       if (r > 2.5 && r < 3.5) {                                                          // peau : atlas MakeHuman (pores, rides, lèvres) × teinte
         vec3 t = texture2D(uAtA, vAt).rgb; t = mix(t, vec3(0.5), smoothstep(0.62, 0.8, hLu(t))) * 2.0; vec2 q = vec2(atan(vHP.z, vHP.x), vHP.y);  // fond blanc de l'atlas (couture manche) ramené au ton moyen : plus de carrés clairs
-        t = mix(t, vec3(1.0), clamp((floor(vHR + 0.5) - vHR) / 0.4, 0.0, 1.0));  // cou sous la coupe : peau unie, raccord invisible avec le scan
+        float cu = clamp((floor(vHR + 0.5) - vHR) / 0.4, 0.0, 1.0), cr = 1.0 - cu; t = mix(t, vec3(1.0), cu);  // cou sous la coupe : peau unie, raccord invisible avec le scan
         float tl = hLu(t); t *= clamp(tl, 0.8, 1.1) / max(tl, 0.01);                     // relief de peau borné : plus de plaques claires sur les bras
         c *= mix(vec3(1.0), vec3(1.1, 0.86, 0.84), 0.5 * clamp((vHR - floor(vHR + 0.5)) / 0.24, 0.0, 1.0));  // rougeur des joues
         float rr = fract(vNeo * 13.7), cl = clamp((vHR - floor(vHR + 0.5)) / 0.24, 0.0, 1.0);
         c *= mix(vec3(1.0), vec3(1.1, 0.87, 0.86), rr * 0.55 * (cl + 0.7 * vFx.w));                                  // rougeurs (joues, nez) selon la personne
         c *= mix(vec3(1.0), vec3(0.9, 0.85, 0.88), vFx.z * (0.2 + 0.5 * fract(vNeo * 5.3)));                       // cernes
-        c *= pow(vec3(1.0 - 0.5 * vFx.x), vec3(1.0, 1.18, 1.35));                                                     // creux du visage : ombre chaude
+        c *= pow(vec3(1.0 - 0.5 * vFx.x * cr), vec3(1.0, 1.18, 1.35));                                                     // creux du visage : ombre chaude
         vec3 o = c * mix(vec3(hLu(t)), t, 0.5) * mix(vec3(1.0), vec3(1.03, 0.98, 0.98), 0.6 * hN(q * 9.0)) * (0.97 + 0.06 * hN(q * 2.5));
         if (vFx.y > 0.01) { float lv = smoothstep(0.0, 0.06, t.r - t.g * 1.1); vec2 bq = vec2(vHP.x * 0.7 + vHP.z, vHP.y) * 1400.0;  // barbe de trois jours (hors lèvres)
           float dn = mix(0.78, 0.65 + 0.35 * smoothstep(0.3, 0.8, hN(bq) * 0.6 + hN(bq * 2.3) * 0.4), 1.0 - smoothstep(0.8, 2.5, 1.0 / gl_FragCoord.w));
-          o = mix(o, o * vec3(0.5, 0.5, 0.53), vFx.y * dn * (1.0 - lv) * (0.6 + 0.4 * fract(vNeo * 3.1))); }
+          o = mix(o, o * vec3(0.5, 0.5, 0.53), vFx.y * cr * dn * (1.0 - lv) * (0.6 + 0.4 * fract(vNeo * 3.1))); }
         float ol = hLu(o); o = mix(vec3(ol), o, 1.0 + 0.08 * (1.0 - smoothstep(0.06, 0.2, ol)));                    // peaux foncées : chaudes, jamais grises
         return o; }
       if (r > 7.5 && r < 8.5) return c * hLu(texture2D(uAtA, vAt).rgb) * 2.0;          // second haut clair : relief seul
@@ -795,16 +841,16 @@
     const U = { uNuit: G.hLum.uNuit, uDore: G.hLum.uDore, uTime: G.wind.uTime, uAnim: { value: T }, uAnimSz: { value: new THREE.Vector2(T.image.width, T.image.height) }, uLogo: { value: LY.Mode ? LY.Mode.logoTex() : null }, uAtA: { value: G.atlas && G.atlas.a }, uAtB: { value: G.atlas && G.atlas.b }, uTete: G.teteU.a, uTeteN: G.teteU.n, uTRef: G.teteU.ref, uTEye: G.teteU.eye };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
-      let v = HUM_VS + sh.vertexShader.replace('void main() {', 'void main() {\n  aReg = aRegV;');
+      let v = HUM_VS + sh.vertexShader.replace('void main() {', 'void main() {\n  aReg = aRegV; if (abs(aReg.x - 6.0) < 0.3) aReg.x = floor(aSh.x / 1024.0) > 5.5 ? 3.0 : 2.0;');
       v = depth ? v.replace('#include <begin_vertex>', HUM_PD) : v.replace('#include <beginnormal_vertex>', HUM_N).replace('#include <begin_vertex>', HUM_P).replace('#include <color_vertex>', '#include <color_vertex>\n  vSc = color; vA = vec4(hHex(aSh.z), floor(aSh.w / 64.0) / 100.0); vB = vec2(mod(floor(aSh.x / 8.0), 64.0), mod(aSh.w, 64.0));\n  if (aReg.x > 9.5 && aReg.x < 49.5) vColor.xyz = hHex(aSh.y); else vColor.xyz *= hTint();\n  if (aReg.x > 49.4) vA = vec4(aC4.xyz, 0.0);');
       sh.vertexShader = v;
-      if (!depth) sh.fragmentShader = HUM_FS + sh.fragmentShader.replace('#include <lights_phong_pars_fragment>', HUM_SSS()).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  { float hR0 = floor(vHR + 0.5); if (hR0 > 0.5 && hR0 < 2.5 || hR0 > 7.5 && hR0 < 8.5) normal = hBosse(normal, -vViewPosition, hPli() * 0.006);\n    else if (hR0 > 49.5) normal = hTN(normal, -vViewPosition);\n    else if (hR0 > 2.5 && hR0 < 3.5 && length(vViewPosition) < 3.0) { vec2 hq = vec2(vHP.z + vHP.x * 0.7, vHP.y);  // pores et rides légères, près de la caméra seulement\n      normal = hBosse(normal, -vViewPosition, (hN(hq * 380.0) * 0.00013 + hN(hq * 900.0) * 0.00005 + hN(hq * vec2(60.0, 340.0)) * 0.00006) * (1.0 - smoothstep(1.5, 3.0, length(vViewPosition)))); } }')
+      if (!depth) sh.fragmentShader = HUM_FS + sh.fragmentShader.replace('#include <lights_phong_pars_fragment>', HUM_SSS()).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  { float hR0 = floor(vHR + 0.5); if (hR0 > 0.5 && hR0 < 2.5 || hR0 > 7.5 && hR0 < 8.5) normal = hBosse(normal, -vViewPosition, hPli() * 0.006);\n    else if (hR0 > 49.5) { if (vBn > 4.5 && (vHR - hR0 > 0.01 || dot(diffuseColor.rgb, vec3(0.333)) > 0.1)) normal = normalize(vNormal);  // cou recalé : quelques petits triangles sont retournés, leur normale reste vers le dehors\n      normal = hTN(normal, -vViewPosition); }\n    else if (hR0 > 2.5 && hR0 < 3.5 && length(vViewPosition) < 3.0) { vec2 hq = vec2(vHP.z + vHP.x * 0.7, vHP.y);  // pores et rides légères, près de la caméra seulement\n      normal = hBosse(normal, -vViewPosition, (hN(hq * 380.0) * 0.00013 + hN(hq * 900.0) * 0.00005 + hN(hq * vec2(60.0, 340.0)) * 0.00006) * (1.0 - smoothstep(1.5, 3.0, length(vViewPosition)))); } }')
         .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = hTissu(diffuseColor.rgb); diffuseColor.a = gA; { float hR1 = floor(vHR + 0.5); hSkF = hR1 > 2.5 && hR1 < 3.5 || hR1 > 49.5 ? 1.0 : 0.0; }')
-        .replace('#include <lights_phong_fragment>', '#include <lights_phong_fragment>\n  float hRg = floor(vHR + 0.5);\n  if (hRg > 49.5) { float hRo = mix(texture2D(uTeteN, vAt).b, 0.75, smoothstep(0.0, 0.6, (vHR - hRg) / 0.4)), hGl = 1.0 - hRo; material.specularColor = mix(vec3(0.05, 0.047, 0.045) + vec3(0.2) * hGl * hGl, vec3(0.7), gEy); material.specularShininess = mix(8.0 + 70.0 * hGl * hGl, 900.0, gEy); }  // rugosité du scan ; cornée humide\n  else if (hRg > 2.5 && hRg < 3.5) { float hFz = (vHR - hRg) / 0.24; float hTz = max(max(-hFz, 0.0), vFx.w), hDk = 1.0 - smoothstep(0.08, 0.3, hLu(diffuseColor.rgb)); material.specularColor = vec3(0.1, 0.095, 0.09) * (1.0 + 1.1 * hTz + 0.9 * hDk) * (1.0 - 0.7 * vFx.x); material.specularShininess = 12.0 + 22.0 * hTz; }  // front plus brillant\n  else if (hRg > 3.5 && hRg < 4.5) { material.specularColor = (diffuseColor.rgb * 0.5 + 0.07) * (0.3 + 0.6 * gHL); material.specularShininess = 38.0; }\n  else if (hRg > 4.5 && hRg < 5.5) { material.specularColor = vec3(0.35) * (1.0 - vFx.x); material.specularShininess = 400.0; }\n  else if (hRg > 5.5 && hRg < 6.5) { material.specularColor = vec3(0.02); }\n  else if (hRg > 9.5) { float hT = floor((hRg - 10.0) / 4.0), hP = hRg - 10.0 - hT * 4.0;\n    if (hP > 0.5 && hP < 1.5) { material.specularColor = vec3(0.1); material.specularShininess = 20.0; }\n    else if (hT > 3.5 && hT < 4.5) { material.specularColor = vec3(0.9); material.specularShininess = 140.0; }\n    else if (hT > 4.5 || (hT > 1.5 && hT < 2.5)) { material.specularColor = vec3(0.03); material.specularShininess = 8.0; }\n    else { material.specularColor = vec3(0.25); material.specularShininess = 40.0; } }')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  float hNk = 0.0; if (hRg > 49.5) { float hBn = smoothstep(0.0, 0.5, (vHR - hRg) / 0.4); hNk = hBn; reflectedLight.directSpecular *= 1.0 - hBn; reflectedLight.indirectDiffuse *= 1.0 + 0.5 * hBn; }  // cou sous le menton : ombre douce (le scan y laisse passer la lumière)\n  if (hRg > 2.5 && hRg < 3.5 || hRg > 49.5) { float hV = 1.0 - max(dot(normal, normalize(vViewPosition)), 0.0);\n    reflectedLight.directDiffuse += reflectedLight.directDiffuse * vec3(0.05, 0.015, 0.0) + diffuseColor.rgb * vec3(0.8, 0.45, 0.3) * pow(hV, 3.0) * 0.26;\n    reflectedLight.indirectDiffuse *= vec3(1.02, 0.99, 0.98); reflectedLight.directDiffuse *= 1.0 - hNk; }\n  if (hRg > 3.5 && hRg < 4.5) { vec3 hVh = normalize(vViewPosition), hTg = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float hm2 = hMeche();\n    vec3 hH = normalize(normalize(vec3(-0.3, 0.75, 0.55)) + hVh); float hS1 = dot(normalize(hTg + normal * (0.12 + 0.3 * (hm2 - 0.5))), hH), hS2 = dot(normalize(hTg - normal * 0.15), hH);\n    float hK = pow(sqrt(max(1.0 - hS1 * hS1, 0.0)), 90.0) * 0.22 + pow(sqrt(max(1.0 - hS2 * hS2, 0.0)), 24.0) * 0.12;  // reflets anisotropes le long des mèches\n    reflectedLight.directSpecular += mix(vec3(1.0, 0.95, 0.85), diffuseColor.rgb * 1.6 + 0.04, 0.4) * hK * smoothstep(0.25, 0.75, hm2) * (1.0 - 0.75 * uNuit) * max(dot(normal, hVh), 0.0); }\n  if (hRg > 4.5 && hRg < 5.5) { vec3 hVv = normalize(vViewPosition); float hC = pow(max(dot(reflect(-hVv, normal), normalize(vec3(-0.35, 0.55, 0.75))), 0.0), 700.0);\n    reflectedLight.directSpecular += vec3(1.0, 0.95, 0.88) * (hC * 0.9 * (1.0 - vFx.x) + pow(1.0 - max(dot(normal, hVv), 0.0), 4.0) * 0.06 * (0.5 + uNuit)); }\n  { float hF = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.5), hSk = (hRg > 2.5 && hRg < 3.5) ? 1.0 : 0.45;\n    vec3 hNeo = mix(vec3(1.0, 0.5, 0.18), vec3(1.0, 0.7, 0.42), vNeo);\n    vec3 hL = hNeo * uNuit * 0.3 + vec3(1.0, 0.62, 0.3) * uDore * 0.75;\n    reflectedLight.directDiffuse += diffuseColor.rgb * hL * hF * hSk * (1.0 - hNk); reflectedLight.directSpecular += hL * hF * hF * 0.12 * hSk * (1.0 - hNk); }');
+        .replace('#include <lights_phong_fragment>', '#include <lights_phong_fragment>\n  float hRg = floor(vHR + 0.5);\n  if (hRg > 49.5) { float hRo = mix(texture2D(uTeteN, vAt).b, 0.75, smoothstep(0.0, 0.6, (vHR - hRg) / 0.4)), hGl = 1.0 - hRo; material.specularColor = mix(vec3(0.05, 0.047, 0.045) + vec3(0.2) * hGl * hGl, vec3(0.7), gEy); material.specularShininess = mix(8.0 + 70.0 * hGl * hGl, 900.0, gEy); }  // rugosité du scan ; cornée humide\n  else if (hRg > 2.5 && hRg < 3.5) { float hFz = (vHR - hRg) / 0.24; float hTz = max(max(-hFz, 0.0), vFx.w), hDk = 1.0 - smoothstep(0.08, 0.3, hLu(diffuseColor.rgb)); material.specularColor = vec3(0.1, 0.095, 0.09) * (1.0 + 1.1 * hTz + 0.9 * hDk) * (1.0 - 0.7 * vFx.x); material.specularShininess = 12.0 + 22.0 * hTz; if (vBn > 4.5) material.specularColor *= 0.6; float hNk = smoothstep(0.35, 0.95, (hRg - vHR) / 0.4); material.specularColor *= 1.0 - hNk; }  // front plus brillant\n  else if (hRg > 3.5 && hRg < 4.5) { material.specularColor = (diffuseColor.rgb * 0.5 + 0.07) * (0.3 + 0.6 * gHL); material.specularShininess = 38.0; }\n  else if (hRg > 4.5 && hRg < 5.5) { material.specularColor = vec3(0.35) * (1.0 - vFx.x); material.specularShininess = 400.0; }\n  else if (hRg > 5.5 && hRg < 6.5) { material.specularColor = vec3(0.02); }\n  else if (hRg > 9.5) { float hT = floor((hRg - 10.0) / 4.0), hP = hRg - 10.0 - hT * 4.0;\n    if (hP > 0.5 && hP < 1.5) { material.specularColor = vec3(0.1); material.specularShininess = 20.0; }\n    else if (hT > 3.5 && hT < 4.5) { material.specularColor = vec3(0.9); material.specularShininess = 140.0; }\n    else if (hT > 4.5 || (hT > 1.5 && hT < 2.5)) { material.specularColor = vec3(0.03); material.specularShininess = 8.0; }\n    else { material.specularColor = vec3(0.25); material.specularShininess = 40.0; } }')
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  float hLd = dot(reflectedLight.directDiffuse, vec3(0.333)), hFw = fwidth(hLd) / (hLd + 0.004);\n  float hNk = 0.0; if (hRg > 49.5) { float hBn = smoothstep(0.0, 0.5, (vHR - hRg) / 0.4); reflectedLight.directSpecular *= 1.0 - hBn; if (vBn > 4.5) { reflectedLight.directDiffuse *= 1.0 - hBn * smoothstep(0.25, 0.6, hFw); hBn = 0.0; }  /* épaules nues : même lumière que le corps, sans les points de fuite de la carte des ombres */\n    hNk = hBn; reflectedLight.indirectDiffuse *= 1.0 + 0.5 * hBn; }  // cou sous le menton : ombre douce (le scan y laisse passer la lumière)\n  if (hRg > 2.5 && hRg < 3.5 || hRg > 49.5) { float hV = 1.0 - max(dot(normal, normalize(vViewPosition)), 0.0);\n    reflectedLight.directDiffuse += reflectedLight.directDiffuse * vec3(0.05, 0.015, 0.0) + diffuseColor.rgb * vec3(0.8, 0.45, 0.3) * pow(hV, 3.0) * 0.26;\n    reflectedLight.indirectDiffuse *= vec3(1.02, 0.99, 0.98); reflectedLight.directDiffuse *= 1.0 - hNk; }\n  if (hRg > 3.5 && hRg < 4.5) { vec3 hVh = normalize(vViewPosition), hTg = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float hm2 = hMeche();\n    vec3 hH = normalize(normalize(vec3(-0.3, 0.75, 0.55)) + hVh); float hS1 = dot(normalize(hTg + normal * (0.12 + 0.3 * (hm2 - 0.5))), hH), hS2 = dot(normalize(hTg - normal * 0.15), hH);\n    float hK = pow(sqrt(max(1.0 - hS1 * hS1, 0.0)), 90.0) * 0.22 + pow(sqrt(max(1.0 - hS2 * hS2, 0.0)), 24.0) * 0.12;  // reflets anisotropes le long des mèches\n    reflectedLight.directSpecular += mix(vec3(1.0, 0.95, 0.85), diffuseColor.rgb * 1.6 + 0.04, 0.4) * hK * smoothstep(0.25, 0.75, hm2) * (1.0 - 0.75 * uNuit) * max(dot(normal, hVh), 0.0); }\n  if (hRg > 4.5 && hRg < 5.5) { vec3 hVv = normalize(vViewPosition); float hC = pow(max(dot(reflect(-hVv, normal), normalize(vec3(-0.35, 0.55, 0.75))), 0.0), 700.0);\n    reflectedLight.directSpecular += vec3(1.0, 0.95, 0.88) * (hC * 0.9 * (1.0 - vFx.x) + pow(1.0 - max(dot(normal, hVv), 0.0), 4.0) * 0.06 * (0.5 + uNuit)); }\n  { float hF = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.5), hSk = (hRg > 2.5 && hRg < 3.5) ? 1.0 : 0.45;\n    vec3 hNeo = mix(vec3(1.0, 0.5, 0.18), vec3(1.0, 0.7, 0.42), vNeo);\n    vec3 hL = hNeo * uNuit * 0.3 + vec3(1.0, 0.62, 0.3) * uDore * 0.75;\n    reflectedLight.directDiffuse += diffuseColor.rgb * hL * hF * hSk * (1.0 - hNk); reflectedLight.directSpecular += hL * hF * hF * 0.12 * hSk * (1.0 - hNk); }');
     };
     const a2c = !depth && !!(LY.gfx && LY.gfx.msaa); if (a2c) { m.alphaToCoverage = true; m.defines = { HUM_A2C: '' }; }
-    m.customProgramCacheKey = () => 'lyhum20' + (depth ? 'd' : a2c ? 'a' : 'c');
+    m.customProgramCacheKey = () => 'lyhum28' + (depth ? 'd' : a2c ? 'a' : 'c');
     return m;
   }
   // peaux réelles (très claire → très foncée) et cheveux (noir, bruns, châtain, blond, roux) ; gris avec l'âge
@@ -859,7 +905,7 @@
       wp.set(x, y + 1.5, z).applyMatrix4(grp.matrixWorld); const d = wp.distanceTo(LY.camera.getWorldPosition(cw));
       if (d > 6 && globalThis.__lod == null && wp.sub(cw).dot(LY.camera.getWorldDirection(cf)) < 0.2 * d) return null; // derrière la caméra : non dessiné
       if (globalThis.__lod == null && LY.gfx && LY.gfx.distP && d > LY.gfx.distP(LY.gfx.vivDist, 150)) return null; // au-delà de la distance des personnages
-      const hl = G.hl(), want = globalThis.__lod != null ? globalThis.__lod : d < hl[0] ? G.l0(d) : d < hl[1] ? 1 : 2; return L[want] || L[1];
+      const hl = G.hl(), want = globalThis.__lod != null ? globalThis.__lod : d < hl[0] ? G.l0(d) : d < hl[1] ? 1 : d < Math.max(8, hl[1]) || !L[3] ? 2 : 3; return L[want] || L[1];
     }
     function col(a, j, hex) { c1.set(hex); a.setXYZ(j, c1.r, c1.g, c1.b); }
     return {
@@ -968,23 +1014,29 @@
     tex.needsUpdate = true;
     const at = {}; for (const k of ['aC1', 'aC2', 'aC3', 'aC4', 'aAnim', 'aFace']) { const n = k === 'aC1' ? 3 : 4; at[k] = new THREE.InstancedBufferAttribute(new Float32Array(n), n); }
     // niveaux de détail (L0 proche, L1, L2) partageant les mêmes attributs d'instance ; choisis à chaque pose selon la distance caméra
-    const GEO = (G.humainsLod[v] || [null, G.humains[v], null]).map((g0) => { if (!g0) return null; const g = new THREE.BufferGeometry();
+    const niveaux = (L) => L.map((g0) => { if (!g0) return null; const g = new THREE.BufferGeometry();
       for (const k in g0.attributes) g.setAttribute(k, g0.attributes[k]); g.setIndex(g0.index); for (const k in at) g.setAttribute(k, at[k]); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5); return g; });
+    let GEO = niveaux(G.humainsLod[v] || [null, G.humains[v], null]), corpsBain = false, mort = false;
     const geo = GEO[0] || GEO[1], lw = new THREE.Vector3(), lc = new THREE.Vector3();
     function lodVivant() {
       if (!LY.camera) return; im.getWorldPosition(lw); lw.y += 1.5; const d = lw.distanceTo(LY.camera.getWorldPosition(lc)), hl = G.hl();
       let vu = true; for (let o = im; o && vu; o = o.parent) vu = o.visible;  // caché : ne prend pas la place du L0 sur téléphone
-      const want = globalThis.__lod != null ? globalThis.__lod : d < hl[0] ? (vu ? G.l0(d) : 1) : d < hl[1] ? 1 : 2; const g = GEO[want] || GEO[1] || GEO[0]; if (im.geometry !== g) im.geometry = g;
+      const want = globalThis.__lod != null ? globalThis.__lod : corpsBain && G.lite && d < 5 && LY.gfx.budgetK > 0.4 ? 0 : d < hl[0] ? (vu ? G.l0(d) : 1) : d < hl[1] ? 1 : 2; const g = GEO[want] || GEO[1] || GEO[0]; if (im.geometry !== g) im.geometry = g;
+      im.userData.ombre = G.lite && g !== GEO[2] ? GEO[2] : null;
       im.count = globalThis.__lod != null || d < (LY.gfx && LY.gfx.distP ? LY.gfx.distP(LY.gfx.vivDist, 150) : Infinity) ? 1 : 0;
     }
     const im = new THREE.InstancedMesh(geo, humMat(false, tex), 1); im.frustumCulled = true; im.name = 'humain-vivant';
-    im.customDepthMaterial = humMat(true, tex); im.castShadow = !!o.shadow; im.receiveShadow = false;
+    im.customDepthMaterial = humMat(true, tex); im.castShadow = !!o.shadow; im.receiveShadow = false; if (o.shadow) OMB.push(im);
     m4.makeRotationY(-Math.PI / 2); im.setMatrixAt(0, m4);  // repère du maillage (x avant, z droite) → personnage (avant +z)
     const pt = o.motif != null ? o.motif : 0, mot = [Math.floor(rnd() * 16), Math.floor(rnd() * 8)];
     let hc = o.hair != null ? o.hair : CHEV[1];
-    const peau = o.skin != null ? o.skin : G.tetes && G.tetes[v] ? peauTete(v, rnd()) : PEAUX[ip];
+    let peau = o.skin != null ? o.skin : G.tetes && G.tetes[v] ? peauTete(v, rnd()) : PEAUX[ip];
     const sty = LY.Mode ? LY.Mode.tirage(rnd, !!o.female) : null;
+    /* bain : 1 slip, 2 une-pièce, 3 bikini, 4 short de bain → corps de baigneur dès qu'il est chargé (code 5 : tissu partout ; 6 : slip ou bikini) */
     function couleurs(top, pants, shoes) { // shoes : { type, col, acc } (facultatif)
+      if (shoes && shoes.bain) { const t = shoes.bain; shoes = Object.assign({}, shoes, { bain: corpsBain ? (t === 2 || t === 4 ? 5 : 6) : t === 4 ? 1 : t });
+        if (G.tetes && G.tetes[v]) peau = peauTete(v, 0.5);  // corps à la teinte exacte du visage
+        if (!corpsBain) loadBaigneur(v).then((L) => { if (!L || mort || corpsBain) return; corpsBain = true; const vieux = GEO; GEO = niveaux(L); im.geometry = GEO[1]; vieux.forEach((g) => g && g.dispose()); couleurs(top, pants, Object.assign({}, shoes, { bain: t })); lodVivant(); }); }
       if (sty) { if (shoes) Object.assign(sty, shoes); if (!o.female && sty.type === 4) sty.type = 0;
         const s4 = LY.Mode.pack(sty, poitrine(v), [0, 0, 0, 0]); at.aC2.setW(0, s4[0]); at.aC3.setW(0, s4[1]); at.aC4.setW(0, s4[2]); at.aAnim.setW(0, s4[3]);
         m4.makeRotationY(-Math.PI / 2); m4.setPosition(0, sty.type === 4 ? LY.Mode.LEVE : 0, 0); im.setMatrixAt(0, m4); im.instanceMatrix.needsUpdate = true; }
@@ -1041,7 +1093,8 @@
     /** ancre(os, out) : matrice de peau courante de l'os (repère du maillage, repos → posé) ; repos(os) : tête de l'os au repos. */
     function ancre(nom, out) { const i = ix(nom); out.copy(Gm[i]); dv.copy(h[i]).applyMatrix4(Gm[i]); return out.setPosition(dv.subVectors(Hp[i], dv)); }
     return { mesh: im, variant: v, poser, couleurs, ancre, repos: (nom) => h[ix(nom)], setTop(x, p) { couleurs(x, p); },
-      dispose() { im.material.dispose(); im.customDepthMaterial.dispose(); tex.dispose(); geo.dispose(); } };
+      get corpsBain() { return corpsBain; }, get peau() { return peau; },
+      dispose() { mort = true; im.material.dispose(); im.customDepthMaterial.dispose(); tex.dispose(); geo.dispose(); } };
   };
   function fouleSimple(max, o) {
     o = o || {}; const grp = new THREE.Group(), C = [], B = [], cn = [], bn = [];

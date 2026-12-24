@@ -25,7 +25,7 @@
 
   const hemi = new THREE.HemisphereLight(0xffb48a, 0x3a2018, 0.62), amb = new THREE.AmbientLight(0x4a2a24, 0.25);
   scene.add(hemi, amb);
-  const sun = new THREE.DirectionalLight(0xffa868, 1.25);
+  const sun = new THREE.DirectionalLight(0xffa868, 1.25); if (LY.Glb && LY.Glb.ombreLegere) LY.Glb.ombreLegere(sun, scene);
   sun.castShadow = G.sm > 0;
   let SM = G.sm || 1024;
   sun.shadow.mapSize.set(SM, SM);
@@ -117,7 +117,7 @@
   const eau = LY.makeEau({ scene, W, P, VS, hero, life, ly10, camera, getMis: () => mis, getDrive: () => drive, enter: (v) => enter(v), toast: (m, t) => toast(m, t), fade: (f, m) => fade(f, m), isTouch });
   const avia = LY.makeAviation({ board: (v) => boardAnim(v), scene, W, P, VS, getMis: () => mis, getDrive: () => drive, enter: (v) => enter(v), toast: (m, t) => toast(m, t), fade: (f, m) => fade(f, m), isTouch });
   const banc = LY.makeBanc({ scene, W, P, hero, camera, getMis: () => mis, getDrive: () => drive, toast: (m, t) => toast(m, t), isTouch, eau });
-  const trans = LY.makeTransport({ scene, W, P, toast: (m, t) => toast(m, t) });
+  const trans = LY.makeTransport({ scene, W, P, getDrive: () => drive, toast: (m, t) => toast(m, t) });
   const lois = LY.makeLoisirs({ scene, W, P, avia, eau, ly10, zones, hero, camera, getCam: () => cam, getMis: () => mis, getDrive: () => drive, getHour: () => (minutes / 60) % 24, toast: (m, t) => toast(m, t), isTouch, bail: (v) => bail(v) });
   const motos = LY.makeMotos({ scene, W, P, VS, ly10, hero, getMis: () => mis, getDrive: () => drive, getHour: () => (minutes / 60) % 24, toast: (m, t) => toast(m, t), isTouch, enter: (v) => enter(v), exitVehicle: () => exitVehicle() });
   const ciel = LY.makeCiel({ scene, W, P, camera, life, avia, isTouch });
@@ -132,7 +132,7 @@
     parent: scene, camera, seed: 1717, xs: W.XS, zs: W.ZS, rw: W.RW, y: 0.16, roadY: 0, lanes: [6.3, 6.8], gap: 3.6, lane: W.RW * 0.32,
     footprints: W.footprints, feux: LY.rues ? LY.rues.feux : [], glbFeux: () => W.glbFeux, addCollider: W.addCollider, avoid: W.lampPos || [],
     env: () => ({ night: life.night || 0, wet: life.wet || 0, wind: life.mt ? life.mt.wind : 0 }), active: () => !P.ly10,
-    otherCars: () => (life.cars || []).map(c => c.v.pos)
+    otherCars: () => (life.cars || []).map(c => c.v.pos).concat(VS.list.filter((v) => !v.boat && !v.ai && v.alt < 2 && Math.hypot(v.pos.x - P.pos.x, v.pos.z - P.pos.z) < 140).map((v) => v.pos))   // la circulation s'arrête aussi derrière les voitures du joueur
   }) : null;
   LY.rueDense = rueDense;
   const quart = LY.makeQuartiers({ scene, W, P, getAudio: () => ({ AC, master }) });
@@ -416,10 +416,11 @@
     const s = v.spec, air = v.mode === 'air', r = Math.min(1, Math.abs(v.speed) / (air ? s.flight.maxSpeed : s.maxSpeed)), gears = air ? 1 : 5, gr = Math.min(gears - 1, Math.floor(r * gears));
     const want = 0.25 + (r * gears - gr) * 0.75 + (v.boosting ? 0.25 : 0);
     eng.rpm += (want - eng.rpm) * (1 - Math.exp(-dt * 8));
-    const base = s.kind === 'bike' ? 70 : s.id === 'sportive' ? 48 : s.flight ? 62 : 38;
+    const sport = s.id === 'sportive' || s.model === 'sportive' || s.model === 'supercar' || s.id === 'supercar' || s.id === 'gt';   // lot 7d : supercar = V8 plus grave et plus rauque
+    const base = s.kind === 'bike' ? 70 : sport ? 31 : s.flight ? 62 : 38;
     eng.o1.frequency.setTargetAtTime(base * (1 + eng.rpm * 2.2), t, 0.03);
     eng.o2.frequency.setTargetAtTime(base * 0.5 * (1 + eng.rpm * 2.2), t, 0.03);
-    eng.f.frequency.setTargetAtTime(400 + eng.rpm * 1400, t, 0.05);
+    eng.f.frequency.setTargetAtTime((sport ? 300 : 400) + eng.rpm * (sport ? 1700 : 1400), t, 0.05);
     eng.g.gain.setTargetAtTime(0.05 + eng.rpm * 0.05, t, 0.05);
   }
   let hum = null;
@@ -973,6 +974,7 @@
     }
     const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), w = v.spec.wid / 2 + 0.55, l = v.spec.len / 2 + 0.6;
     const near = VS.near(v);
+    if (rueDense && !P.ly10) for (const b of rueDense.carBoxes()) near.add({ on: true, y0: 0, y1: 1.6, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 });   // ne pas descendre dans une voiture qui passe
     const cands = [[cy * w, -sy * w], [-cy * w, sy * w], [-sy * l, -cy * l], [sy * l, cy * l]];
     let spot = cands.find(([ox, oz]) => freeSpot(v.pos.x + ox, v.pos.z + oz, v.pos.y, near));
     if (!spot && isFloat(v)) { // hydravion : on descend vers le ponton le plus proche (sinon à l'eau)

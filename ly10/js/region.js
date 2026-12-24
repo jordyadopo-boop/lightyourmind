@@ -389,7 +389,7 @@
     /* ----- matières ----- */
     const terrMat = new THREE_.MeshLambertMaterial({ vertexColors: true });
     const roadMat = new THREE_.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    const seaMat = new THREE_.MeshLambertMaterial({ color: 0x5a4c34, transparent: true, opacity: 0.94 });
+    const seaMat = new THREE_.MeshLambertMaterial({ color: 0x1f6f9a, transparent: true, opacity: 0.94 });
     const group = new THREE_.Group(); group.visible = false; scene.add(group);
     const sea = new THREE_.Mesh(new THREE_.PlaneGeometry(14000, 14000).rotateX(-Math.PI / 2), seaMat); sea.position.y = SEA_Y; sea.frustumCulled = false; sea.receiveShadow = false; group.add(sea);
     const treeGeo = (() => {

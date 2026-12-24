@@ -442,7 +442,7 @@
     }
     function update(dt, T) {
       // le hall de karting (≈80k triangles) n'est dessiné que s'il est à portée du budget de vue (téléphone)
-      const hx = Math.max(-462 - P.pos.x, 0, P.pos.x + 375), hz = Math.max(-90 - P.pos.z, 0, P.pos.z - 61), vd = LY.gfx && LY.gfx.dist ? LY.gfx.dist(Infinity, 900) : Infinity;
+      const hx = Math.max(-462 - P.pos.x, 0, P.pos.x + 375), hz = Math.max(-90 - P.pos.z, 0, P.pos.z - 61), lite = LY.gfx && LY.gfx.touch && LY.gfx.lod < 2, vd = lite ? Math.min(200, LY.gfx.dist(Infinity, 900)) : LY.gfx && LY.gfx.dist ? LY.gfx.dist(Infinity, 900) : Infinity;  // bas/moyen : 200 m au plus, sinon le régulateur le faisait clignoter (+100 k) à travers la ville
       TG.visible = !P.ly10 && !P.ship && (!!S || Math.hypot(hx, hz) < vd); LG.visible = !!P.ly10;
       if (S) {
         const r = hero.root; r.rotation.order = 'YXZ'; r.rotation.y = S.h; r.rotation.x = 0; r.rotation.z = 0; if (!hero.gltf) seat(hero);

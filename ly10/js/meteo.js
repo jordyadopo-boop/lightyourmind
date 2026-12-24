@@ -243,13 +243,19 @@
     /* ---------- Digue de rochers (une seule InstancedMesh) : les vagues s'y brisent en gerbes d'écume ---------- */
     const NRK = [0, 14, 26, 40];
     let rocks = null; const rockPts = [];
+    // bloc de granit arrondi par la mer : sphère bosselée aux normales lisses, aucune facette
+    function rocher() {
+      const g = new THREE.SphereGeometry(1, 14, 10), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.13 * Math.sin(x * 3.1 + 1.3) * Math.cos(z * 2.7) + 0.09 * Math.sin(y * 4.3 + x * 2.2) + 0.04 * Math.sin(z * 8 + y * 6); p.setXYZ(i, x * k, y * k * 0.86, z * k); }
+      g.computeVertexNormals(); return g;
+    }
     function buildRocks() {
       if (rocks) { scene.remove(rocks); rocks.geometry.dispose(); rocks.material.dispose(); rocks = null; } rockPts.length = 0;
       const n = NRK[lod()]; if (!n || W.waterY === undefined) return;
-      rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0x4a3226 }), n); rocks.name = 'lyRocks';
+      rocks = new THREE.InstancedMesh(rocher(), new THREE.MeshLambertMaterial({ color: 0x6f6c66 }), n); rocks.name = 'lyRocks';
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3();
       for (let i = 0; i < n; i++) {
-        const side = i % 2 ? 1 : -1, x = side * (118 + (i >> 1) * 2.2 + rnd() * 2), z = 66 + rnd() * 5, r = 1.1 + rnd() * 1.4;
+        const side = i % 2 ? 1 : -1, x = (side < 0 ? -155 : 118) + side * ((i >> 1) * 2.2 + rnd() * 2), z = 66 + rnd() * 5, r = 1.1 + rnd() * 1.4;
         e.set(rnd() * 3, rnd() * 3, rnd() * 3); q.setFromEuler(e); sc.set(r * (1 + rnd() * 0.4), r * 0.8, r);
         m4.compose(new THREE.Vector3(x, W.waterY + r * 0.35, z), q, sc); rocks.setMatrixAt(i, m4); rockPts.push([x, z - r]);
       }

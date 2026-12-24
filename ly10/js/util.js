@@ -111,6 +111,22 @@
     }
   }
   LY.Builder = Builder;
+  /* Maillage indexé ou non, déjà construit, découpé en cellules de `size` m : attributs partagés, un index et une sphère par cellule,
+     donc le moteur écarte ce qui est hors champ, à l'image comme dans l'ombre. Aucune coupure de distance (enseignes, stores). */
+  LY.decoupe = function (mesh, size) {
+    const g0 = mesh.geometry, P = g0.attributes.position, I = g0.index ? g0.index.array : null, T = I ? I.length : P.count, cells = new Map(), v = new THREE.Vector3();
+    for (let t = 0; t < T; t += 3) { const a = I ? I[t] : t, b = I ? I[t + 1] : t + 1, c = I ? I[t + 2] : t + 2;
+      const k = Math.floor((P.getX(a) + P.getX(b) + P.getX(c)) / 3 / size) + ',' + Math.floor((P.getZ(a) + P.getZ(b) + P.getZ(c)) / 3 / size);
+      let L = cells.get(k); if (!L) cells.set(k, L = []); L.push(a, b, c); }
+    const grp = new THREE.Group(); grp.name = mesh.name; grp.material = mesh.material;
+    for (const L of cells.values()) {
+      const g = new THREE.BufferGeometry(); for (const k in g0.attributes) g.setAttribute(k, g0.attributes[k]); g.setIndex(L);
+      const bx = new THREE.Box3(); for (const i of L) bx.expandByPoint(v.fromBufferAttribute(P, i));
+      g.boundingBox = bx; g.boundingSphere = bx.getBoundingSphere(new THREE.Sphere());
+      const m = new THREE.Mesh(g, mesh.material); m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; m.renderOrder = mesh.renderOrder; grp.add(m);
+    }
+    return grp;
+  };
 
   // Façades : 8×8 cellules de fenêtres (map + emissiveMap)
   LY.facadeTextures = function () {

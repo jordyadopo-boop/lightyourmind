@@ -17,7 +17,7 @@
     const SEG = [6, 8, 12, 16][LOD];
     let seed = 40961; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const QZ = W.quayZ, OX = (LY.ly10 && LY.ly10.OX) || 0, OZ = (LY.ly10 && LY.ly10.OZ) || -2700;
-    const TG = new THREE.Group(), LG = new THREE.Group(); scene.add(TG, LG); LG.visible = false;
+    const TG = new THREE.Group(), LG = new THREE.Group(); scene.add(TG, LG); (LY.decorLoin = LY.decorLoin || []).push(TG, LG); LG.visible = false;
 
     /* ---------- Outils de modelage (normales lissées, comme vehicles.js) ---------- */
     function M(x, y, z, rx, ry, rz, sx, sy, sz) {

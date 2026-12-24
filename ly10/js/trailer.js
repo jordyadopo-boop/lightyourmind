@@ -68,7 +68,7 @@
       if (onEnd) onEnd();
     }
     T.skip = function () { if (T.on) T.t = Math.max(T.t, END - 0.7); };
-    T.state = () => ({ on: T.on, t: T.t, shot: T.shot, cap: T.cap, done: T.done, end: END });
+    T.state = () => ({ on: T.on, t: T.t, shot: T.shot, h: SHOTS[Math.max(0, T.shot)] ? SHOTS[Math.max(0, T.shot)].h : 0, world: SHOTS[Math.max(0, T.shot)] ? SHOTS[Math.max(0, T.shot)].world : "", cap: T.cap, done: T.done, end: END });
 
     function shotCam(s, k) {
       if (s.orbit) {

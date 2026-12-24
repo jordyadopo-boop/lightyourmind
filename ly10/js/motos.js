@@ -16,7 +16,7 @@
     let seed = 52147; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const OX = (LY.ly10 && LY.ly10.OX) || 0, OZ = (LY.ly10 && LY.ly10.OZ) || -2700;
     const XS = W.XS || [-135, -90, -45, 0, 45, 90, 135], ZS = W.ZS || [-135, -90, -45, 0, 40];
-    const TG = new THREE.Group(), LG = new THREE.Group(), RG = new THREE.Group(); scene.add(TG, LG, RG); LG.visible = false;
+    const TG = new THREE.Group(), LG = new THREE.Group(), RG = new THREE.Group(); scene.add(TG, LG, RG); (LY.decorLoin = LY.decorLoin || []).push(TG, LG); LG.visible = false;
 
     /* ---------- Outils de modelage (normales lissées, comme loisirs.js) ---------- */
     function M(x, y, z, rx, ry, rz, sx, sy, sz) {

@@ -305,6 +305,9 @@
     for (const nom in V.ancres) { const g = V.ancres[nom]; V.H.ancre(nom, g.matrix); g.matrix.premultiply(RY).multiply(RYi); g.matrixWorldNeedsUpdate = true; }
   }
 
+  /** Recalcule le corps vivant après une pose écrite à la main sur les os (postures, nage). */
+  LY.retarget = (c) => { const G = c.gltf; if (G && G.viv) { G.viv.n = 0; retarget(c, G); } };
+
   function upgrade(c) {
     if (c.gltf || !M.ready) return;
     try {

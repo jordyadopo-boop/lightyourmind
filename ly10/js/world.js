@@ -1057,9 +1057,9 @@
     const ftx = LY.facadeTextures();
     const facadeMesh = facade.meshCells(new THREE.MeshPhongMaterial({ shininess: 26, specular: 0x3a2a1e,  map: ftx.map, emissiveMap: ftx.emissive, emissive: 0xffffff, vertexColors: true }), 32, 'facades');
     const plainMesh = plain.meshCells(new THREE.MeshPhongMaterial({ shininess: 0, specular: 0,  vertexColors: true }), 32, 'ville');
-    const glowMesh = glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }));
+    const glowMesh = LY.decoupe(glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })), 64);
     for (const g of [facadeMesh, plainMesh]) { for (const m of g.children) { m.castShadow = true; m.receiveShadow = true; } scene.add(g); }
-    glowMesh.frustumCulled = false; scene.add(glowMesh);
+    scene.add(glowMesh);
     // Modules de façade Sculta (lot 7) : formes simples de repli par module, cachées dès que le module GLB est posé
     const facFb = {}, fbMat = new THREE.MeshPhongMaterial({ shininess: 0, specular: 0, vertexColors: true });
     for (const n in LY.Bat.fb) { const g = facFb[n] = LY.Bat.fb[n].meshCells(fbMat, 32, 'ville'); for (const m of g.children) { m.castShadow = m.receiveShadow = true; } scene.add(g); }
@@ -1089,10 +1089,12 @@
         add(Gb.place(Gb.prop && Gb.prop('palmier') || 'palmier', GL.palms.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: hash(o.x, o.z) * 6.28, s: o.h / 6 })), { wind: true, lo: Gb.prop && Gb.prop('palmier_l') }));
         add(Gb.place(P('banc')[0], GL.benches.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: o.rot })), P('banc')[1]));
         if (Gb.prop('fontaine') && GL.fountains.length) { add(Gb.place(Gb.prop('fontaine'), GL.fountains.map((o) => ({ x: o.x, y: 0.16, z: o.z, rot: 0 })))); fbFM.visible = fbFGM.visible = false; }
-        // voitures garées : 7 modèles (taxi en livrée), niveau lointain L2 pour les cellules éloignées
+        // voitures garées : 16 modèles tirés selon leur fréquence (taxi en livrée), niveau lointain L2 pour les cellules éloignées
         const cars = Gb.CARS.map(() => []);
-        GL.cars.forEach((o, i) => { const t = (i * 7 + ((hash(o.z, o.x) * 7) | 0)) % Gb.CARS.length;
-          cars[t].push({ x: o.x, y: 0, z: o.z, rot: (o.alongX ? 0 : Math.PI / 2) + (hash(o.x, o.z) < 0.5 ? 0 : up), col: t === 5 ? 0xd8a030 : o.col }); });
+        GL.cars.forEach((o, i) => { const u = (i * 0.618034 + hash(o.z, o.x)) % 1, t = Gb.pickCar ? Gb.pickCar(u) : (i * 7) % Gb.CARS.length, hl = (Gb.CAR_HL && Gb.CAR_HL[t]) || 2.1;
+          if (hl > 2.1) { const hx = o.alongX ? hl : 0.95, hz = o.alongX ? 0.95 : hl; collider(o.x - hx, 0, o.z - hz, o.x + hx, 1.5, o.z + hz); }   // modèles longs (berline de luxe, pick-up…) : boîte à leur vraie longueur
+          o.id = Gb.CARS[t]; o.rotG = (o.alongX ? 0 : Math.PI / 2) + (hash(o.x, o.z) < 0.5 ? 0 : up); o.colV = t === Gb.TAXI ? 0xd8a030 : o.col;   // relus par rue.js quand le joueur prend la voiture
+          cars[t].push({ x: o.x, y: 0, z: o.z, rot: o.rotG, col: o.colV }); });
         cars.forEach((l, t) => { if (l.length) add(Gb.place(Gb.car(t, 1), l, { shiny: true, lo: Gb.car(t, 2), cell: 20 })); });
         // Nouveau mobilier urbain (avec collisions) : poubelles, panneaux, feux tricolores aux carrefours
         const bins = [], signs = [], lights = [];
@@ -1122,7 +1124,7 @@
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(glowPts, 3));
     const pts = new THREE.Points(pg, new THREE.PointsMaterial({ size: 3.2, map: LY.glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffc27a }));
     scene.add(pts);
-    const signMesh = LY.Bat.sign.mesh(LY.Bat.signMaterial()); signMesh.frustumCulled = false; scene.add(signMesh);
+    const signMesh = LY.decoupe(LY.Bat.sign.mesh(LY.Bat.signMaterial()), 64); scene.add(signMesh);
     W.signMat = signMesh.material;
     W.lampPts = pts; W.lampHeads = glowPts; W.facadeMat = facadeMesh.material; W.plainMat = plainMesh.material;
     if (LY.Mat) { LY.Mat.apply(W.facadeMat, 'facade'); }
@@ -1172,8 +1174,10 @@
         'uniform float uT, uDen, uSunK, uNight, uSwell; uniform vec4 uBoat, uBanc; uniform vec3 uSun, uFog, uDeep, uSkyA, uSkyB; varying vec3 vW;',
         'float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
         'void main(){ vec3 V = normalize(cameraPosition - vW);',
-        // vu d'en dessous : plafond ambré (fenêtre de Snell), la surface ondule
-        ' if (cameraPosition.y < vW.y) { float up = clamp(V.y, 0., 1.); vec3 uc = mix(vec3(0.22,0.14,0.08), vec3(0.78,0.5,0.28), pow(1.-up, 0.4)*0.5 + 0.35*sin(vW.x*0.7+uT)*sin(vW.z*0.6-uT*0.8)*0.5+0.17); gl_FragColor = vec4(uc * (1.-uNight*0.6), 0.9); return; }',
+        // vu d'en dessous : plafond bleu-vert lumineux (fenêtre de Snell), la surface ondule
+        ' if (cameraPosition.y < vW.y) { float up = clamp(-V.y, 0., 1.), rid = sin(vW.x*0.7+uT)*sin(vW.z*0.6-uT*0.8), fil = pow(1.-abs(sin(vW.x*0.9+sin(vW.z*0.7+uT)*1.4+uT*0.6)), 6.);',
+        '   vec3 uc = mix(vec3(0.05,0.30,0.38), vec3(0.50,0.86,0.90), smoothstep(0.35, 0.95, up)) + vec3(0.05,0.09,0.09)*rid + vec3(0.20,0.26,0.24)*fil*up;',
+        '   float dv2 = length(cameraPosition - vW), fv = 1.-exp(-uDen*uDen*dv2*dv2*9.); gl_FragColor = vec4(mix(uc*(1.-uNight*0.78), uFog, clamp(fv, 0., 1.)), 0.97); return; }',
         // vagues : les hautes fréquences s'effacent avec la distance (pas de moiré au loin)
         ' float dd = length(cameraPosition - vW), e1 = exp(-dd*0.012), e2 = exp(-dd*0.03), e3 = exp(-dd*0.05);',
         ' float a = sin(vW.x*0.35+uT*1.3)*(0.3+0.7*e1)+sin(vW.z*0.52-uT*1.1+vW.x*0.2)*0.8*e1+sin((vW.x+vW.z)*1.7+uT*2.3)*0.35*e2+sin(vW.x*3.1-vW.z*2.3+uT*3.)*0.2*e3;',
@@ -1207,12 +1211,12 @@
         ' float foam = smoothstep(1.6, 2.6, sw*uSwell*1.5 + a*0.35 + hh(floor(vW.xz*2.))*0.5) * uSwell * e1; c = mix(c, vec3(0.9, 0.82, 0.7) * (0.3 + 0.7*(1.-uNight*0.75)), clamp(foam, 0., 0.8));',
         // étape 4 : corps d'eau turquoise chaud (jade, jamais bleu) visible de près / à la verticale, écume de quai, paillettes
         ' float vert = clamp(V.y, 0., 1.), eb = exp(-dd*0.0008); vec3 body = mix(vec3(0.03, 0.21, 0.40), vec3(0.10, 0.52, 0.72), vert) * (0.3 + 0.7*(1.-uNight*0.85));',
-        ' c = mix(c, body + vec3(0.12, 0.1, 0.03)*(a*0.5+0.5) + vec3(0.25,0.3,0.12)*pow(max(a*0.5+0.5,0.),4.)*0.5, clamp(0.8 + vert, 0., 1.)*(1.-fr*0.4)*0.95*eb);',
+        ' c = mix(c, body + vec3(0.12, 0.1, 0.03)*clamp(a*0.5+0.5,-0.4,1.3) + vec3(0.25,0.3,0.12)*pow(clamp(a*0.5+0.5,0.,1.15),4.)*0.5, clamp(0.8 + vert, 0., 1.)*(1.-fr*0.4)*0.95*eb);',
         ' float qd = vW.z - 63., wv = 0.5 + 0.5*sin(uT*0.9 + vW.x*0.08), q2 = qd - wv*1.2;',
         ' float lace = smoothstep(0.55, 0.85, sin(vW.x*2.1 + sin(vW.z*3.3 + uT*0.7)*1.6 + uT*0.4) * sin(vW.z*2.7 + sin(vW.x*1.7 - uT*0.5)*1.8) * 0.5 + 0.5 + (hh(floor(vW.xz*5.))-0.5)*0.25);',
         ' float qf = smoothstep(-1., 0., qd) * (smoothstep(1.1, 0.1, qd) + smoothstep(7., 0.5, q2) * lace * 0.95 + smoothstep(2.6, 1.6, abs(q2 - 1.8)) * 0.35 * lace);',
         ' c = mix(c, vec3(1.0, 0.95, 0.86) * (0.3 + 0.7*(1.-uNight*0.75)), clamp(qf, 0., 0.95) * exp(-dd*0.004));',
-        ' c += vec3(1., 0.86, 0.6) * step(0.985, hh(floor(vW.xz*6.) + floor(uT*5.))) * smoothstep(0.5, 0.1, length(fract(vW.xz*6.)-0.5)) * pow(s, 6.) * uSunK * e2 * 1.5;',
+        ' c += vec3(1., 0.86, 0.6) * step(0.985, hh(floor(vW.xz*6.) + floor(uT*5.))) * smoothstep(0.5, 0.1, length(fract(vW.xz*6.)-0.5)) * pow(s, 6.) * uSunK * e2 * 1.5 * smoothstep(3., 12., dd);',
         // banc de sable : eau peu profonde émeraude-jade, transparente, caustiques qui ondulent sur le fond
         ' float shl = (1. - smoothstep(uBanc.z*0.72, uBanc.z*1.05, length(vW.xz - uBanc.xy))) * uBanc.w; float al = 1.;',
         ' if (shl > 0.001) { vec2 cp = vW.xz*1.3; float cau = pow(max(0., sin(cp.x*2.+uT*1.2+sin(cp.y*1.7+uT*0.8)*1.5)*sin(cp.y*2.3-uT*1.0+sin(cp.x*1.9-uT*0.6)*1.4)), 3.);',

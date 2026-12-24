@@ -1103,11 +1103,26 @@
 
   /* ---------- Parc de véhicules ---------- */
   const IDLE = { throttle: 0, steer: 0, hand: true, boost: false, lift: 0 };
+  /* Fiches des autres silhouettes de la rue (lot 7d) : une voiture prise dans la rue se conduit avec son vrai modèle GLB.
+     [nom, longueur, largeur, hauteur, empattement, rayon de roue, accélération, vitesse max, adhérence] */
+  const RUE = {
+    berline: ['Berline Astrée', 4.86, 1.86, 1.47, 2.85, 0.33, 12, 40, 9.4], suv: ['SUV Vagabond', 4.78, 1.94, 1.72, 2.8, 0.38, 11, 37, 8.8],
+    utilitaire: ['Utilitaire Porteur', 5.31, 1.96, 2.12, 3.1, 0.34, 8.5, 31, 8], taxi: ['Taxi de Solène', 4.82, 1.86, 1.6, 2.85, 0.33, 12, 40, 9.4],
+    electrique: ['Électrique Onde', 4.76, 1.92, 1.6, 2.9, 0.36, 15, 42, 9.6], suv_compact: ['Compact Pico', 4.26, 1.8, 1.6, 2.64, 0.36, 11, 35, 9],
+    suv_luxe: ['Grand Domaine', 5.15, 2, 1.89, 3, 0.43, 13, 42, 8.8], tout_terrain: ['Tout-terrain Falaise', 4.92, 2, 2.04, 2.7, 0.44, 11, 34, 8.6],
+    pickup: ['Pick-up Rancho', 5.43, 1.9, 1.84, 3.08, 0.4, 11, 36, 8.4], supercar: ['Fulgurante V10', 4.79, 2.1, 1.17, 2.78, 0.36, 19, 62, 11.5],
+    gt: ['Aurèle Grand Tourisme', 4.75, 1.98, 1.31, 2.8, 0.37, 17, 57, 11], berline_luxe: ['Berline Impériale', 5.39, 1.94, 1.52, 3.2, 0.38, 14, 46, 9.6],
+    coupe: ['Coupé Vesper', 4.88, 1.9, 1.4, 2.86, 0.37, 16, 52, 10.6], cabriolet: ['Roadster Cigale', 3.95, 1.82, 1.13, 2.31, 0.32, 13, 43, 10.2]
+  };
+  for (const id in RUE) { const [name, len, wid, hgt, wheelbase, wheelR, accel, maxSpeed, grip] = RUE[id];
+    LY.VEHICLES[id] = { name, kind: 'car', color: 0xb8b4ae, len, wid, hgt, wheelbase, track: wid - 0.26, wheelR, accel, maxSpeed, reverse: 8, brake: 26 + (accel - 11) * 0.8, grip, drift: 2.3, steer: 2.25, boost: 1.35, camDist: 2.8 + len * 0.95, camH: 0.75 + hgt * 0.52, flight: null }; }
+
   LY.makeVehicles = function (scene, W) {
     const list = [];
     const sys = {
       W, list, onSplash: null,
       add(id, x, y, z, yaw) { const v = new Vehicle(id, x, y, z, yaw, scene); list.push(v); return v; },
+      drop(v) { const i = list.indexOf(v), j = Vehicle.ALL.indexOf(v); if (i >= 0) list.splice(i, 1); if (j >= 0) Vehicle.ALL.splice(j, 1); scene.remove(v.m.root); if (v.blob) scene.remove(v.blob); },
       near(v) {
         const set = W.near(v.pos.x, v.pos.z, v.spec.len + 3 + v.vel.length() * 0.06);
         for (const o of list) if (o !== v) set.add(o.col);

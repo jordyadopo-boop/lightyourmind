@@ -47,7 +47,7 @@
     });
     towerMat.extensions = { derivatives: true };
     function buildTowers() {
-      const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, 0.5, 0);
+      const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, 0.5, 0); { const I = Array.from(g.index.array); I.splice(18, 6); g.setIndex(I); g.clearGroups(); }  // sans la face du dessous (jamais vue)
       const im = new THREE.InstancedMesh(g, towerMat, NT); im.frustumCulled = false;
       const aCol = new Float32Array(NT * 3), aInfo = new Float32Array(NT * 2), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
       const DT = { x: 360, z: -430 }; // centre-ville

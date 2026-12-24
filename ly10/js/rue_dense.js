@@ -235,7 +235,7 @@
       const mRef = new THREE.MeshBasicMaterial({ map: streak(), vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
       const meshes = [qWin.mesh(mWin), qSign.mesh(mSign), qBlade.mesh(mBlade), qLit.mesh(mLit), qAwn.mesh(mLit), qRef.mesh(mRef)];
       meshes[3].receiveShadow = meshes[4].receiveShadow = true; meshes[4].castShadow = lod > 0; meshes[5].renderOrder = 3;
-      for (const m of meshes) root.add(m);
+      for (const m of meshes) root.add(m === meshes[5] ? m : LY.decoupe(m, 32));  // vitrines, enseignes, stores : écartés hors champ
 
       /* ===== Câbles aériens + guirlandes ===== */
       const cab = [], bulbs = [], bcol = [];
@@ -378,20 +378,38 @@
         const dx = x - player.x, dz = z - player.z, d = Math.hypot(dx, dz) || 1;
         return (dx * camFwd.x + dz * camFwd.z) / d > 0.35;
       }
-      const carPos = (c) => c.axis === 'x' ? [c.s, c.L + c.dir * c.lane] : [c.L - c.dir * c.lane, c.s];
+      const carPos = (c) => c.tn ? c.tn.p : c.axis === 'x' ? [c.s, c.L + c.dir * c.lane] : [c.L - c.dir * c.lane, c.s];
+      const cap = (c) => c.tn ? c.tn.f : c.axis === 'x' ? [c.dir, 0] : [0, c.dir];   // sens de marche
+      const suite = (axis, s, dir) => cross(axis).some(k => (k - s) * dir > 1);        // reste-t-il un carrefour devant ?
+      // dernier carrefour d'une rue : la voiture tourne dans la rue qui la croise (courbe de Bézier) au lieu de disparaître au bout
+      function virage(c, C) {
+        const ax = c.axis === 'x' ? 'z' : 'x', ds = [1, -1].filter(d => suite(ax, c.L, d)); if (!ds.length) return null;
+        const dir = ds[(rng() * ds.length) | 0], sg = c.axis === 'x' ? 1 : -1;
+        return { C, ax, dir, coin: C - sg * dir * c.lane, s: c.L + sg * c.dir * c.lane };
+      }
+      function tourner(c, dt, extra) {
+        const t = c.tn, dev = (e, g) => { const dx = e.x - t.p[0], dz = e.z - t.p[1], a = dx * t.f[0] + dz * t.f[1]; return a > 0 && a < g && Math.abs(dx * t.f[1] - dz * t.f[0]) < 1.8; };
+        const vt = dev(player, 5.5) || extra.some(e => dev(e, 7.5)) ? 0 : 4.5;
+        c.v = Math.max(0, c.v + Math.max(-9 * dt, Math.min(3 * dt, vt - c.v))); t.u = Math.min(1, t.u + c.v * dt / (t.R * 1.62));
+        const u = t.u, w = 1 - u, A = t.a, K = t.k, B = t.b, gx = w * (K[0] - A[0]) + u * (B[0] - K[0]), gz = w * (K[1] - A[1]) + u * (B[1] - K[1]), n = Math.hypot(gx, gz) || 1;
+        t.p = [w * w * A[0] + 2 * w * u * K[0] + u * u * B[0], w * w * A[1] + 2 * w * u * K[1] + u * u * B[1]]; t.f = [gx / n, gz / n];
+        if (u >= 1) c.tn = null;
+      }
       function spawnCar(c, far) {
+        c.tn = c.vi = null;
         for (let t = 0; t < 30; t++) {
           const st = streets[(rng() * streets.length) | 0], other = st.axis === 'x' ? player.z : player.x, along = st.axis === 'x' ? player.x : player.z;
           if (Math.abs(st.L - other) > RC * 0.95) continue;
           const s = Math.max(st.lo + 3, Math.min(st.hi - 3, along + (rng() * 2 - 1) * RC));
           c.axis = st.axis; c.L = st.L; c.lo = st.lo; c.hi = st.hi; c.dir = rng() < 0.5 ? 1 : -1; c.s = s; c.lane = o.lane || rw * 0.45;
+          if (!suite(c.axis, s, c.dir)) continue;   // jamais lancée vers un cul-de-sac
           const p = carPos(c), d = Math.hypot(p[0] - player.x, p[1] - player.z);
           if (d > RC * 0.95 || d < (far ? Math.max(25, RC * 0.6) : 10)) continue;
           if (far && t < 25 && d < RC * 0.8 && visibleSpot(p[0], p[1])) continue;
           if (cross(c.axis).some(C => Math.abs(s - C) < rw + 1)) continue;
           if (cars.some(k => k !== c && k.axis === c.axis && k.L === c.L && k.dir === c.dir && Math.abs(k.s - c.s) < 10)) continue;
           if (o.blocked && o.blocked(p[0], p[1])) continue;
-          c.vmax = (o.carSpeed || 9) * (0.8 + rng() * 0.45); c.v = far ? c.vmax * 0.7 : c.vmax * rng(); c.m = (rng() * ((LY.Glb.CARS && LY.Glb.CARS.length) || 6)) | 0; c.col = c.m === 5 ? 0xd8a030 : CARS[(rng() * CARS.length) | 0];   // 7 modèles (dont l'électrique) ; le taxi garde sa livrée
+          c.vmax = (o.carSpeed || 9) * (0.8 + rng() * 0.45); c.v = far ? c.vmax * 0.7 : c.vmax * rng(); const G0 = LY.Glb; c.m = G0.pickCar ? G0.pickCar(rng()) : (rng() * 6) | 0; const cc = CARS[(rng() * CARS.length) | 0]; c.col = c.m === G0.TAXI ? 0xd8a030 : c.m === G0.VTC && cc > 0x606060 ? 0x1a1816 : cc;   // lot 7d : 16 silhouettes tirées selon leur fréquence ; taxi en livrée, la berline de luxe souvent en VTC noir
           c.on = true; return true;
         }
         c.on = false; return false;
@@ -400,6 +418,7 @@
         const extra = o.otherCars ? o.otherCars() : [];
         for (const c of cars) {
           if (!c.on) { if (rng() < 0.05) spawnCar(c, true); continue; }
+          if (c.tn) { tourner(c, dt, extra); continue; }
           const cr = cross(c.axis); let stopAt = Infinity;
           // prochain carrefour devant
           let C = null; for (const k of cr) { const d = (k - c.s) * c.dir; if (d > -rw * 0.6 && (C === null || d < (C - c.s) * c.dir)) C = k; }
@@ -414,7 +433,16 @@
           const look = (x, z, gap) => { const dx = x - p[0], dz = z - p[1], ahead = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx); if (ahead > 0 && ahead < 14 && lat < 1.8) stopAt = Math.min(stopAt, Math.max(0, ahead - gap)); };
           look(player.x, player.z, 4.5);
           for (const e of extra) look(e.x, e.z, 6.5);
-          const vt = Math.min(c.vmax, Math.sqrt(2 * 4.5 * Math.max(0, stopAt - 0.3)));
+          let vt = Math.min(c.vmax, Math.sqrt(2 * 4.5 * Math.max(0, stopAt - 0.3)));
+          if (C !== null && !suite(c.axis, C, c.dir)) {
+            const V = c.vi && c.vi.C === C ? c.vi : (c.vi = virage(c, C));
+            if (V) { const R = 4, d = (V.coin - c.s) * c.dir - R; vt = Math.min(vt, Math.sqrt(20 + 6 * Math.max(0, d)));
+              if (d <= 0) {
+                if (cars.some(k => k !== c && k.on && k.axis === V.ax && k.L === C && k.dir === V.dir && Math.abs(k.s - V.s - V.dir * R) < 7)) vt = 0;   // la rue où elle tourne est prise : elle attend
+                else { const a = carPos(c), kx = c.axis === 'x' ? [V.coin, a[1]] : [a[0], V.coin];
+                  c.axis = V.ax; c.L = C; c.dir = V.dir; c.s = V.s + V.dir * R; const st = streets.find(q => q.axis === V.ax && q.L === C); c.lo = st.lo; c.hi = st.hi; c.vi = null;
+                  const b = carPos(c); c.tn = { a, k: kx, b, u: 0, R, p: a, f: [fx, fz] }; tourner(c, dt, extra); continue; } } }
+          }
           c.v += Math.max(-9 * dt, Math.min(3 * dt, vt - c.v)); if (c.v < 0) c.v = 0;
           c.s += c.dir * c.v * dt;
           const q = carPos(c);
@@ -507,7 +535,7 @@
         let np = 0; const CD = [], cl0 = LY.gfx && LY.gfx.carLod || [16, 45], kk = LY.gfx && LY.gfx.touch ? Math.sqrt(LY.gfx.budgetK) : 1, cl = [cl0[0] * kk, cl0[1] * kk], cfar = LY.gfx && LY.gfx.touch ? cl[1] * 5 : Infinity; // tél. : voitures lointaines omises (budget triangles)
         for (const k in dyn) if (k[0] === 'c' && dyn[k]) { dyn[k].n = 0; CD.push(dyn[k]); }
         for (const c of cars) {
-          if (!c.on) continue; const p = carPos(c), rot = c.axis === 'x' ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? -Math.PI / 2 : Math.PI / 2);
+          if (!c.on) continue; const p = carPos(c), f = cap(c), rot = Math.atan2(-f[1], f[0]);
           const dd = Math.hypot(p[0] - player.x, p[1] - player.z); if (dd > cfar) continue; const d = dyn['c' + LY.Glb.car(c.m | 0, dd < cl[0] ? 0 : dd < cl[1] ? 1 : 2)]; if (!d) continue;
           d.set(d.n++, p[0], o.carY ? o.carY(p[0], p[1]) : RY, p[1], rot, 1, c.col, 0);
           if (pools && nightK > 0.05 && dd < 90) { qP.setFromAxisAngle(upP, rot); mP.compose(vP.set(p[0], o.carY ? o.carY(p[0], p[1]) : RY, p[1]), qP, sP); for (const im of pools) im.setMatrixAt(np, mP); np++; }
@@ -541,7 +569,8 @@
         lastP = [px, pz];
         updateCars(dt, T); updateWalkers(dt, T); draw();
       };
-      // le joueur à pied ne traverse pas les voitures du trafic (boîte orientée 4.6 × 2 m)
+      // le joueur à pied ne traverse pas les voitures du trafic (boîte orientée : longueur réelle du modèle × 2 m)
+      const hlOf = c => ((LY.Glb.CAR_HL && LY.Glb.CAR_HL[c.m | 0]) || 2.25) + 0.1;
       D.pushOut = function (pos, r) {
         if (!inited || (o.active && !o.active()) || pos.y > 2.2) return false;
         let hit = false;
@@ -549,7 +578,7 @@
           if (!c.on) continue;
           const p = carPos(c), dx = pos.x - p[0], dz = pos.z - p[1];
           const a = c.axis === 'x' ? dx : dz, l = c.axis === 'x' ? dz : dx;
-          const ha = 2.35 + r, hl = 1.0 + r, oa = ha - Math.abs(a), ol = hl - Math.abs(l);
+          const ha = hlOf(c) + r, hl = 1.0 + r, oa = ha - Math.abs(a), ol = hl - Math.abs(l);
           if (oa <= 0 || ol <= 0) continue;
           hit = true;
           if (oa < ol) { const s = (a < 0 ? -1 : 1) * oa; if (c.axis === 'x') pos.x += s; else pos.z += s; }
@@ -557,7 +586,15 @@
         }
         return hit;
       };
-      D.carBoxes = () => cars.filter(c => c.on).map(c => { const p = carPos(c), hx = c.axis === 'x' ? 2.35 : 1.0, hz = c.axis === 'x' ? 1.0 : 2.35; return { x0: p[0] - hx, x1: p[0] + hx, z0: p[1] - hz, z1: p[1] + hz }; });
+      // voitures montables autour du joueur (rue.js) : même modèle, même teinte ; prise, la place se libère et une autre arrive plus loin
+      D.live = (x, z, r) => {
+        const out = []; if (!inited || (o.active && !o.active())) return out;
+        for (const c of cars) { if (!c.on) continue; const p = carPos(c); if (Math.abs(p[0] - x) > r || Math.abs(p[1] - z) > r) continue;
+          out.push({ x: p[0], z: p[1], y: o.carY ? o.carY(p[0], p[1]) : RY, rot: Math.atan2(...cap(c)), id: LY.Glb.CARS[c.m | 0], col: c.col, v: c.v, take() { c.on = false; } }); }
+        return out;
+      };
+      D.carModels = () => cars.filter(c => c.on).map(c => LY.Glb.CARS[c.m | 0]);   // débogage : silhouettes en circulation
+      D.carBoxes = () => cars.filter(c => c.on).map(c => { const p = carPos(c), h = hlOf(c), hx = c.axis === 'x' ? h : 1.0, hz = c.axis === 'x' ? 1.0 : h; return { x0: p[0] - hx, x1: p[0] + hx, z0: p[1] - hz, z1: p[1] + hz, axis: c.axis, L: c.L }; });
       D.ready = ready;
       D.counts = () => ({ walkers: walkers.filter(w => w.on).length, cars: cars.filter(c => c.on).length, shops: shops.length, blades: nBlade, awnings: nAwn, stalls: nStall, globes: globes.length, lens: lens.length, bulbs: bulbs.length / 3 });
       return D;

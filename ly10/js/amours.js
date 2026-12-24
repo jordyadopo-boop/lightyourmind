@@ -64,7 +64,7 @@
     /* ---------- Matériaux ---------- */
     const MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
     const GLASS = new THREE.MeshLambertMaterial({ color: 0xffd9a8, transparent: true, opacity: 0.32, depthWrite: false });
-    const grp = new THREE.Group(); grp.name = 'amours'; scene.add(grp);
+    const grp = new THREE.Group(); grp.name = 'amours'; scene.add(grp); (LY.decorLoin = LY.decorLoin || []).push(grp);
     const C = (h) => new THREE.Color(h);
     const mtx = (x, y, z, rx, ry, rz, s) => new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0, 'YXZ')), s ? new V3(s[0], s[1], s[2]) : new V3(1, 1, 1));
     const cyl = (r0, r1, h, n) => new THREE.CylinderGeometry(r0, r1, h, n || 10);

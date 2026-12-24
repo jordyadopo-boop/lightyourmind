@@ -280,11 +280,44 @@
       const PITCH = 56, i0 = Math.round((x - c.x) / PITCH), j0 = Math.round((z - c.z) / PITCH); return { i0, j0, PITCH };
     }
     const hwOf = (n) => (n % 4 === 0 ? 10 : 7);
-    function spawn(R, c, w, drive) {
+    /* villes au plan réel (villes-osm.js) : voitures et passants suivent les vraies rues, pas la grille de 56 m */
+    const cle = (q) => Math.round(q[0] * 2) + ',' + Math.round(q[1] * 2);
+    const okRue = (S, r, k, drive) => { if (drive ? r.cls > 4 || r.w < 5 : r.cls < 1 || r.cls > 6) return false; const a = r.p[k], b = r.p[k + 1]; return !S.inRail((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 2); };
+    function noeuds(S, drive) { const n = drive ? 'ndV' : 'ndP'; if (S[n]) return S[n]; const M = (S[n] = new Map());
+      for (const r of S.roads) for (let k = 0; k + 1 < r.p.length; k++) if (okRue(S, r, k, drive)) for (const e of [0, 1]) { const q = cle(r.p[k + e]); let L = M.get(q); if (!L) M.set(q, (L = [])); L.push({ r, k, d: e ? -1 : 1 }); }
+      return M; }
+    const prox = [null, null];   // tronçons proches du joueur, refaits quand il a bougé de 25 m
+    function proches(S, drive) { const i = drive ? 1 : 0, o = prox[i]; if (o && o.S === S && Math.hypot(o.x - P.pos.x, o.z - P.pos.z) < 25) return o.L;
+      const L = [], R0 = drive ? 140 : 75, CH = 400, gx = Math.floor(P.pos.x / CH), gz = Math.floor(P.pos.z / CH);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const B = S.bucket.get((gx + a) + ',' + (gz + b)); if (B) for (const it of B.rd) { const p = it.r.p[it.k], q = it.r.p[it.k + 1]; if (Math.hypot((p[0] + q[0]) / 2 - P.pos.x, (p[1] + q[1]) / 2 - P.pos.z) < R0 && okRue(S, it.r, it.k, drive)) L.push({ r: it.r, k: it.k, l: Math.hypot(q[0] - p[0], q[1] - p[1]) }); } }
+      let t = 0; for (const q of L) q.c = (t += q.l); prox[i] = { S, x: P.pos.x, z: P.pos.z, L }; return L; }
+    function suivre(S, w, drive, net, dt) {   // place l'usager sur son tronçon : net = pose directe, sinon virage adouci
+      const p = w.r.p, a = p[w.k + (w.d > 0 ? 0 : 1)], b = p[w.k + (w.d > 0 ? 1 : 0)], l = (w.l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 0.01), fx = (b[0] - a[0]) / l, fz = (b[1] - a[1]) / l;
+      const e = drive ? Math.max(1.3, w.r.w * 0.24) : w.r.cls <= 4 ? w.cote * (w.r.w / 2 + 1.2) : w.cote * w.r.w * 0.3;
+      const x = a[0] + fx * w.u - fz * e, z = a[1] + fz * w.u + fx * e, cap = Math.atan2(fx, fz);
+      if (net) { w.x = x; w.z = z; w.yaw = cap; } else { const g = Math.min(1, dt * (drive ? 4.5 : 3)); w.x += (x - w.x) * g; w.z += (z - w.z) * g; let q = cap - w.yaw; q -= Math.round(q / (2 * Math.PI)) * 2 * Math.PI; w.yaw += q * g; }
+      w.fx = Math.sin(w.yaw); w.fz = Math.cos(w.yaw); w.y = S.rh(w.x, w.z) + (!drive && w.r.cls > 0 ? 0.18 : 0.24);
+    }
+    function avancer(S, w, drive, d) {
+      w.u += d; let g = 0;
+      while (w.u > w.l && g++ < 6) { w.u -= w.l; const b = w.r.p[w.k + (w.d > 0 ? 1 : 0)], a = w.r.p[w.k + (w.d > 0 ? 0 : 1)], fx = (b[0] - a[0]) / w.l, fz = (b[1] - a[1]) / w.l; let best = null, bs = -9;
+        for (const o of noeuds(S, drive).get(cle(b)) || []) { if (o.r === w.r && o.k === w.k) continue; const q = o.r.p[o.k + (o.d > 0 ? 1 : 0)], v = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1, cs = ((q[0] - b[0]) * fx + (q[1] - b[1]) * fz) / v; if (cs < -0.75) continue; const sc = cs + Math.random() * 0.9; if (sc > bs) { bs = sc; best = o; } }
+        if (best) { w.r = best.r; w.k = best.k; w.d = best.d; } else { w.d = -w.d; w.u = 0; }   // bout de rue : demi-tour
+        const p = w.r.p[w.k], q = w.r.p[w.k + 1]; w.l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 0.01; }
+    }
+    function naitre(S, w, drive, loin) {
+      const L = proches(S, drive); w.vide = !L.length; if (w.vide) return w; const tot = L[L.length - 1].c;
+      for (let e = 0; e < 8; e++) { const t = Math.random() * tot, s = L.find((q) => q.c >= t) || L[0]; w.r = s.r; w.k = s.k; w.d = Math.random() < 0.5 ? 1 : -1; w.cote = Math.random() < 0.5 ? 1 : -1; w.u = Math.random() * s.l; suivre(S, w, drive, true, 0);
+        const dj = Math.hypot(w.x - P.pos.x, w.z - P.pos.z); if (dj < (loin ? (drive ? 60 : 30) : 6)) continue; if (drive && drivers.some((q) => q !== w && !q.gone && q.r && Math.hypot(q.x - w.x, q.z - w.z) < 9)) continue; return w; }
+      w.vide = true; return w;
+    }
+    function spawn(R, c, w, drive, loin) {
+      if (c.osm) { w.sp = drive ? 6 + Math.random() * 3 : 1 + Math.random() * 0.6; w.ph = Math.random() * 6.28; w.col = (Math.random() * 1e6) | 0; w.sk = (Math.random() * 5) | 0; w.v = null; return naitre(c.osm, w, drive, loin); }
       const b = bandLines(c, P.pos.x, P.pos.z), vert = Math.random() < 0.5, k = (Math.random() * 3 | 0) - 1;
       const ax = vert ? 'x' : 'z', idx = (vert ? b.i0 : b.j0) + k, hw = hwOf(idx), cen = (vert ? c.x : c.z) + idx * b.PITCH;
-      const side = Math.random() < 0.5 ? 1 : -1;
-      w.ax = ax; w.lane = cen + side * (drive ? hw * 0.4 : hw + 0.55); w.dir = drive ? side : (Math.random() < 0.5 ? 1 : -1);
+      if (vert && c.station && c.rail && Math.abs(cen - c.station.x) < 32 + hw && Math.abs(c.rail.zc - P.pos.z) < 300 && (w.essai = (w.essai | 0) + 1) < 12) return spawn(R, c, w, drive, loin);   // la gare barre ces rues-là
+      w.essai = 0; const side = Math.random() < 0.5 ? 1 : -1;
+      w.ax = ax; w.lane = cen + side * (drive ? hw * 0.4 : hw + 0.55); w.dir = drive ? (vert ? -side : side) : (Math.random() < 0.5 ? 1 : -1);
       w.s = (vert ? P.pos.z : P.pos.x) + (Math.random() * 2 - 1) * (drive ? 120 : 70); w.sp = drive ? 6 + (idx & 3) * 1.1 : 1.0 + Math.random() * 0.6;
       w.c = c; w.ph = Math.random() * 6.28; w.col = (Math.random() * 1e6) | 0; w.stop = 0; w.sk = (Math.random() * 5) | 0;
       return w;
@@ -296,35 +329,46 @@
       while (walkers.length < nPed) walkers.push(spawn(R, c, {}, false));
       while (drivers.length < nCar) drivers.push(spawn(R, c, {}, true));
       while (walkers.length > nPed) walkers.pop(); while (drivers.length > nCar) drivers.pop();
+      const vj = o.getDrive && o.getDrive(), arret = vj ? 5 : 3.2;   // les voitures freinent devant le joueur, à pied ou au volant, et l'une derrière l'autre
+      const allure = (w) => { let lib = 99; const px = w.ax === 'x' ? P.pos.x : P.pos.z, ps = w.ax === 'x' ? P.pos.z : P.pos.x, dj = (ps - w.s) * w.dir;
+        if (dj > 0 && Math.abs(px - w.lane) < 1.9 && Math.abs(P.pos.y - c.base) < 3) lib = dj - arret;
+        for (const q of drivers) if (q !== w && !q.gone && q.ax === w.ax && q.dir === w.dir && Math.abs(q.lane - w.lane) < 1.5) { const d = (q.s - w.s) * w.dir; if (d > 0) lib = Math.min(lib, d - 6.5); }
+        return freiner(w, lib); };
+      const freiner = (w, lib) => { const but = w.sp * Math.max(0, Math.min(1, lib / 9)); w.v = w.v == null ? w.sp : w.v + Math.max(-14 * dt, Math.min(4 * dt, but - w.v)); return w.v; };
+      const allureRue = (w) => { let lib = 99; const voir = (x, z, lat, marge) => { const dx = x - w.x, dz = z - w.z, av = dx * w.fx + dz * w.fz; if (av > 0 && av < 40 && Math.abs(dx * w.fz - dz * w.fx) < lat) lib = Math.min(lib, av - marge); };
+        if (Math.abs(P.pos.y - w.y) < 3) voir(P.pos.x, P.pos.z, 1.9, arret); for (const q of drivers) if (q !== w && !q.gone && !q.vide && q.fx * w.fx + q.fz * w.fz > 0.3) voir(q.x, q.z, 1.5, 6.5); return freiner(w, lib); };
+      const S = c.osm;
       const upd = (w, drive) => {
-        w.s += w.dir * w.sp * dt; const x = w.ax === 'x' ? w.lane : w.s, z = w.ax === 'x' ? w.s : w.lane;
+        if (S) { if (w.vide) { naitre(S, w, drive, true); if (w.vide) return; } avancer(S, w, drive, (drive ? allureRue(w) : w.sp) * dt); suivre(S, w, drive, false, dt); if (Math.hypot(w.x - P.pos.x, w.z - P.pos.z) > (drive ? 170 : 95)) spawn(R, c, w, drive, true); return; }
+        w.s += w.dir * (drive ? allure(w) : w.sp) * dt; const x = w.ax === 'x' ? w.lane : w.s, z = w.ax === 'x' ? w.s : w.lane;
         const dd = Math.hypot(x - P.pos.x, z - P.pos.z);
-        if (dd > (drive ? 170 : 95) || !R.cityAt(x, z, 0.9)) spawn(R, c, w, drive);
+        if (dd > (drive ? 170 : 95) || !R.cityAt(x, z, 0.9)) spawn(R, c, w, drive, true);
       };
       let n = 0;
       if (!pool.foule && LY.Glb && LY.Glb.ready && LY.Glb.foule) { pool.foule = LY.Glb.foule(pool.nPed, { shadow: false }); if (pool.foule) G.add(pool.foule.group); }
       if (pool.foule) { // passants GLB arrondis, 8 morphologies (peau, coiffure, carrure) tirées par passant
         const F = pool.foule; F.begin();
         for (const w of walkers) {
-          upd(w, false); const x = w.ax === 'x' ? w.lane : w.s, z = w.ax === 'x' ? w.s : w.lane, fx = w.ax === 'x' ? 0 : w.dir, fz = w.ax === 'x' ? w.dir : 0;
-          const ph = T * 4.3 * w.sp + w.ph, sw = Math.sin(ph) * 0.5, y = c.base + 0.12;
+          upd(w, false); if (S && w.vide) continue; const vx = w.ax === 'x', x = S ? w.x : vx ? w.lane : w.s, z = S ? w.z : vx ? w.s : w.lane, fx = S ? w.fx : vx ? 0 : w.dir, fz = S ? w.fz : vx ? w.dir : 0;
+          const ph = T * 4.3 * w.sp + w.ph, sw = Math.sin(ph) * 0.5, y = S ? w.y : c.base + 0.12;
           F.add(w.col * 3 + w.sk, x, y, z, Math.atan2(-fz, fx), 0.92 + (w.sk % 3) * 0.05, CLOTH[w.col % CLOTH.length], PANTS[(w.col + w.sk) % PANTS.length], sw, -sw * 0.8, sw * 0.8, ph);
         }
         F.end(); pool.peds.count = pool.heads.count = 0;
       } else
       for (const w of walkers) {
-        upd(w, false); const x = w.ax === 'x' ? w.lane : w.s, z = w.ax === 'x' ? w.s : w.lane, yaw = w.ax === 'x' ? (w.dir > 0 ? 0 : Math.PI) : (w.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+        upd(w, false); if (S && w.vide) continue; const x = S ? w.x : w.ax === 'x' ? w.lane : w.s, z = S ? w.z : w.ax === 'x' ? w.s : w.lane, yaw = S ? w.yaw : w.ax === 'x' ? (w.dir > 0 ? 0 : Math.PI) : (w.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
         const bob = Math.abs(Math.sin(T * 7 * w.sp + w.ph)) * 0.04;
-        D.position.set(x, c.base + 0.12 + bob, z); D.rotation.set(0, yaw, Math.sin(T * 3.5 * w.sp + w.ph) * 0.03); D.scale.setScalar(0.94 + (w.sk % 3) * 0.04); D.updateMatrix();
+        D.position.set(x, (S ? w.y : c.base + 0.12) + bob, z); D.rotation.set(0, yaw, Math.sin(T * 3.5 * w.sp + w.ph) * 0.03); D.scale.setScalar(0.94 + (w.sk % 3) * 0.04); D.updateMatrix();
         pool.peds.setMatrixAt(n, D.matrix); pool.heads.setMatrixAt(n, D.matrix); pool.peds.setColorAt(n, col.setHex(CLOTH[w.col % CLOTH.length])); pool.heads.setColorAt(n, col.setHex(SKIN[w.sk])); n++;
       }
       if (!pool.foule) pool.peds.count = pool.heads.count = n; pool.peds.instanceMatrix.needsUpdate = pool.heads.instanceMatrix.needsUpdate = true; pool.peds.instanceColor.needsUpdate = pool.heads.instanceColor.needsUpdate = true;
       n = 0; const VL = (LY.vehLive = []); // voitures de la région : montables (rue.js)
       for (const w of drivers) {
-        if (w.gone) continue;
-        upd(w, true); const x = w.ax === 'x' ? w.lane : w.s, z = w.ax === 'x' ? w.s : w.lane, yaw = w.ax === 'x' ? (w.dir > 0 ? 0 : Math.PI) : (w.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
-        D.position.set(x, c.base + 0.1, z); D.rotation.set(0, yaw - (w.ax === 'x' ? 0 : 0), 0); D.scale.setScalar(1); D.updateMatrix();
-        VL.push({ x, z, y: c.base + 0.1, rot: yaw, id: 'citadine', take: () => { w.gone = true; } });
+        if (w.gone) { if (T < w.gone) continue; w.gone = 0; spawn(R, c, w, true, true); }   // voiture prise par le joueur : une autre arrive plus tard
+        upd(w, true); if (S && w.vide) continue; const x = S ? w.x : w.ax === 'x' ? w.lane : w.s, z = S ? w.z : w.ax === 'x' ? w.s : w.lane, y = S ? w.y : c.base + 0.1, yaw = S ? w.yaw : w.ax === 'x' ? (w.dir > 0 ? 0 : Math.PI) : (w.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+        D.position.set(x, y, z); D.rotation.set(0, yaw - Math.PI / 2, S ? Math.atan2(S.rh(x + w.fx * 1.8, z + w.fz * 1.8) - S.rh(x - w.fx * 1.8, z - w.fz * 1.8), 3.6) : 0);   // les voitures ont l'avant en +X
+        D.scale.setScalar(1); D.updateMatrix();
+        VL.push({ x, z, y, rot: yaw, id: 'berline', col: CARC[w.col % CARC.length], v: w.v, take: () => { w.gone = T + 25; } });
         pool.cars.setMatrixAt(n, D.matrix); pool.cars.setColorAt(n, col.setHex(CARC[w.col % CARC.length])); n++;
       }
       pool.cars.count = n; pool.cars.instanceMatrix.needsUpdate = true; pool.cars.instanceColor.needsUpdate = true;
@@ -349,7 +393,7 @@
       if (portSite) { IT.port.on = true; IT.port.x = portSite.door.x; IT.port.z = portSite.door.z; IT.port.y = 0.9; IT.port.r = 18; IT.port.label = TX('Embarquer sur le ferry — port de ' + portSite.name, 'Board the ferry — ' + portSite.name + ' harbour'); }
       // foule/voitures dans la ville la plus proche
       const c = reg.cityAt(px, pz, 1.0);
-      if (c && Math.abs(P.pos.y - c.base) < 6) popUpdate(reg, c, Math.min(dt, 0.1), T); else popOff();
+      if (c && Math.abs(P.pos.y - (c.osm ? c.osm.rh(px, pz) : c.base)) < 6) popUpdate(reg, c, Math.min(dt, 0.1), T); else popOff();
     }
     return { update, group: G };
   };

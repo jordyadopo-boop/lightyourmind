@@ -227,7 +227,7 @@
     const lod = Math.max(0, Math.min(3, (LY.gfx && LY.gfx.lod) | 0));
     const P = plan(lod), R = build(P);
     const mesh = R.B.mesh(W.plainMat || new THREE.MeshPhongMaterial({ vertexColors: true }));
-    mesh.castShadow = lod > 0; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'rues';
+    mesh.castShadow = lod > (LY.gfx && LY.gfx.touch ? 1 : 0); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'rues';  // bordures au ras du sol : sans ombre portée sur téléphone bas/moyen
     const gmesh = R.G.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); gmesh.frustumCulled = false; gmesh.name = 'ruesFeux';
     const mcells = R.B.meshCells(mesh.material, 32, 'rues'); for (const m of mcells.children) { m.castShadow = mesh.castShadow; m.receiveShadow = true; }
     scene.add(mcells, gmesh);  // S.mesh reste le maillage complet (hors scène) pour les contrôles

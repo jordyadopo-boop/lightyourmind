@@ -203,7 +203,7 @@
     for (const v of L.cars) { v.root = v.m.root; }
 
     /* ---------- Ciel : deux soleils et une planète annelée ---------- */
-    const sky = new THREE.Group(); sky.visible = false; scene.add(sky);
+    const sky = new THREE.Group(); sky.visible = false; scene.add(sky); L.sky = sky; // masqué sous l'eau par eau.js
     {
       const dome = new THREE.Mesh(new THREE.SphereGeometry(430, 24, 14), new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false, fog: false,

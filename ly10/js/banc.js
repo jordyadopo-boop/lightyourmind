@@ -27,7 +27,7 @@
         c[i * 3] = t.r; c[i * 3 + 1] = t.g; c[i * 3 + 2] = t.b;
       }
       g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals();
-      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+      const m = new THREE.Mesh(g, eau.fondEau(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), W.waterY));
       m.position.set(B.x, 0, B.z); m.receiveShadow = true; m.name = 'bancSable'; scene.add(m);
     }
 
@@ -71,7 +71,7 @@
       }
     }
     const barMesh = bar.mesh(W.plainMat || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
-    barMesh.castShadow = lod() > 0; barMesh.receiveShadow = true; barMesh.name = 'bancBar'; scene.add(barMesh);
+    barMesh.castShadow = lod() > 0; barMesh.receiveShadow = true; barMesh.name = 'bancBar'; scene.add(barMesh); (LY.decorLoin = LY.decorLoin || []).push(barMesh);
 
     /* ---------- Glacières et bouées flottantes (bercées par la houle) ---------- */
     const floaters = [];
@@ -102,14 +102,14 @@
         m.root.position.set(x, WY, z); m.root.rotation.y = yaw; scene.add(m.root);
         const hl = spec.len / 2, hw = spec.wid / 2, ex = Math.abs(Math.sin(yaw)) * hl + Math.abs(Math.cos(yaw)) * hw, ez = Math.abs(Math.cos(yaw)) * hl + Math.abs(Math.sin(yaw)) * hw;
         const col = solid(x - ex, -6, z - ez, x + ex, WY + spec.hgt, z + ez);
-        boats.push({ id, x, z, yaw, root: m.root, col, ph: i * 1.3 });
+        boats.push({ id, x, z, yaw, root: m.root, m, col, ph: i * 1.3 });
       });
     }
 
     /* ---------- Foule : maillots, danse, trinque, discute, touristes ---------- */
     const SKINS = [0xf1c8a0, 0xd9a07a, 0xb07a50, 0x8a5a3a, 0x6b4226, 0xe8b88c, 0xc08a5c];
-    const SUITS = [0xff7a45, 0xffc247, 0xe8604c, 0x6fbf8e, 0xff9a52, 0xf4ead5, 0xd9503a, 0xc8a02a, 0x9ec36a, 0xff6f91];
-    const SHORTS = [0x3a2418, 0x8a3a1c, 0xc8782a, 0x5a6a2c, 0xf4ead5, 0x6b2a1a];
+    const SUITS = [0xc8242a, 0x1f5f8f, 0xf2c21e, 0x18806a, 0xd8357a, 0x222428, 0x1fa392, 0x2b3f9c, 0x7a3f8c, 0x2aa0b8];
+    const SHORTS = [0x22405c, 0x1f6a5a, 0xc8242a, 0x222428, 0xf0c020, 0x3a5fa8];
     const HAIRS = [0x1e120c, 0x2a1a12, 0x5a3a22, 0xc8a050, 0xe8c9a0, 0x7a2a1a];
     const pick = (a) => a[Math.floor(rnd() * a.length)];
     const crowd = [];
@@ -126,8 +126,8 @@
       if (female) c.setTop(pick(SUITS));
       c.root.position.set(x, o && o.y !== undefined ? o.y : floor(x, z), z); c.root.rotation.y = yaw;
       c.armR.e.add(cupGroup()); c.cup = c.armR.e.children[c.armR.e.children.length - 1]; c.cup.visible = kind === 'toast' || kind === 'chat';
-      scene.add(c.root);
-      const n = { c, kind, x, z, yaw, style: Math.floor(rnd() * 4), wave: 0, ph: rnd() * 6, fy: c.root.position.y };
+      (o && o.bord ? o.bord.root : scene).add(c.root);
+      const n = { c, kind, x, z, yaw, col: female ? pick(SUITS) : pick(SHORTS), bain: kind === 'barman' ? 0 : female ? (rnd() < 0.35 ? 2 : 3) : rnd() < 0.55 ? 4 : 1, style: Math.floor(rnd() * 4), wave: 0, ph: rnd() * 6, fy: c.root.position.y };
       crowd.push(n); return n;
     }
     {
@@ -150,6 +150,14 @@
       }
       // barman derrière le comptoir, sur le plancher
       const bm = spawn('barman', BX + 1.2, BZ + 0.6, PI, { y: DK, female: false, top: 0xf4ead5, pants: 0x3a2418, skin: 0xb07a50, hair: 0x1e120c });
+      // à bord des bateaux de fête : on danse, on trinque, on discute (repère du bateau : ils suivent la houle)
+      const BORD = {
+        yacht: [['dance', -0.85, 3.82, -0.7, 2.6], ['toast', 0.5, 1.52, -5.2, 3.3], ['dance', 0.75, 3.82, -0.5, -2.7], ['chat', -0.7, 1.52, -4.7, 1.2], ['toast', -0.5, 1.52, 4.6, 0.5], ['dance', 0.6, 1.52, 5.0, -1.2]],
+        vedette: [['toast', 0.05, 0.97, 1.6, 0.4], ['chat', -0.6, 0.97, -1.05, 2.4]],
+        voilier: [['chat', -0.72, 0.97, -0.5, 1.5], ['toast', 0.72, 0.97, -1.0, -1.4]] };
+      for (const b of boats) for (const [k, x, y, z, w] of (BORD[b.id] || []).slice(0, [2, 3, 5, 6][lod()])) {
+        const n = spawn(k, x, z, w, { y, bord: b }), sy = Math.sin(b.yaw), cy = Math.cos(b.yaw); n.bord = b; n.x = b.x + x * cy + z * sy; n.z = b.z - x * sy + z * cy;
+      }
       bm.c.opts.female = false; bm.fy = DK; bm.c.cup.visible = false; W.banc.barman = bm;
     }
 
@@ -190,7 +198,7 @@
     }
     function nearest(r) {
       let best = null, bd = r;
-      for (const n of crowd) { if (n.kind === 'barman') continue; const d = Math.hypot(n.x - P.pos.x, n.z - P.pos.z); if (d < bd) { bd = d; best = n; } }
+      for (const n of crowd) { if (n.kind === 'barman' || n.bord) continue; const d = Math.hypot(n.x - P.pos.x, n.z - P.pos.z); if (d < bd) { bd = d; best = n; } }
       return best;
     }
     function prompt() {
@@ -229,7 +237,10 @@
       const el = (mesh, x, z) => Math.hypot(camPos.x - x, camPos.z - z);
       const camPos = ctx.camera.position, vis = 140;
       // bateaux et flotteurs bercés par la houle (positions fixes, tangage doux)
-      for (const b of boats) { b.root.position.y = WY + Math.sin(t * 0.9 + b.ph) * 0.05; b.root.rotation.z = Math.sin(t * 0.7 + b.ph) * 0.012; b.root.rotation.x = Math.sin(t * 0.6 + b.ph * 2) * 0.01; }
+      for (const b of boats) { b.root.position.y = WY + Math.sin(t * 0.9 + b.ph) * 0.05; b.root.rotation.z = Math.sin(t * 0.7 + b.ph) * 0.012; b.root.rotation.x = Math.sin(t * 0.6 + b.ph * 2) * 0.01;
+        // téléphone bas/moyen : au-delà de 70 m, coque Sculta remplacée par les pièces codées (même règle que eau.js, budget ≤ 300 k)
+        if (b.m.glb) { const f = !(LY.gfx && LY.gfx.lod >= 2) && Math.hypot(camPos.x - b.x, camPos.z - b.z) > 70;
+          if (f !== !!b.m.far) { b.m.far = f; b.m.glb.visible = !f; b.root.traverse((o) => { if (o.userData.sk) o.visible = f; }); } } }
       for (const f of floaters) { f.o.position.y = WY + 0.05 + Math.sin(t * 1.3 + f.ph) * 0.04; f.o.rotation.z = Math.sin(t * 1.1 + f.ph) * 0.08; }
       for (const o of dropped.slice()) { o.userData.life -= dt; o.position.y = WY + 0.05 + Math.sin(t * 1.5 + o.id) * 0.03; o.rotation.z = Math.sin(t * 1.2 + o.id) * 0.15; if (o.userData.life <= 0) { o.visible = false; dropped.splice(dropped.indexOf(o), 1); pool.push(o); } }
       for (const c of clouds) c.m.position.x = c.x0 + ((t * c.sp) % 400) - 200;
@@ -238,6 +249,7 @@
       for (const n of crowd) {
         const c = n.c, d = Math.hypot(camPos.x - n.x, camPos.z - n.z);
         c.root.visible = d < vis; if (d >= vis) continue;
+        const viv = c.gltf && c.gltf.viv; if (n.bain && viv && n.suit !== viv) { n.suit = viv; LY.maillot(c, n.col, n.bain); }   // vrai corps de baigneur
         const dance = n.kind === 'dance' || (n.kind === 'barman' && false);
         LY.animate(c, dt, dance ? 'dance' : 'idle', 0, t, n.style);
         c.root.position.y = n.fy;
