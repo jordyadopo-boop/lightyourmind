@@ -73,7 +73,7 @@
           float dk = (1.0 - night) * (1.0 - 0.6 * gold) * (1.0 - 0.5 * wet);
           c = mix(c, c * c * (3.0 - 2.0 * c), 0.42 * dk);
           c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.0 + 0.08 * dk);
-          c += vec3(0.018, 0.008, -0.004) * (1.0 - l) * (1.0 - 0.5 * night) * (1.0 - 0.65 * dk);
+          c += mix(vec3(0.018, 0.008, -0.004) * (1.0 - 0.65 * dk), vec3(0.0, 0.002, 0.008), night) * (1.0 - l);   // la nuit, les ombres tirent vers le bleu, jamais vers le brun
           c *= mix(vec3(1.0), vec3(1.015, 1.0, 0.975), smoothstep(0.4, 1.0, l));
           // brume lumineuse en bas de l'image quand c'est mouillé
           c += vec3(0.035, 0.034, 0.033) * wet * smoothstep(0.55, 0.0, vUv.y);

@@ -449,6 +449,21 @@
     function flatQuad(B, x0, z0, x1, z1, y, col) { B.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], col); }
     const ROADC = { mot: new THREE_.Color(0x2d2d2e), sec: new THREE_.Color(0x373736), st: new THREE_.Color(0x2b2b2b), av: new THREE_.Color(0x2e2e2f), side: new THREE_.Color(0x7a6650), park: new THREE_.Color(0x5f6b33) };
 
+    /* chaussée d'un bloc : asphalte (matière « sol »), tirets d'axe et passages piétons ; les rues suivent la grille, sauf le bord extérieur ajouté si le voisin manque */
+    const TIRET = C(0xd8d4c8);
+    function rues(c, i, j, bl, base, lod, B) {
+      const hw = (n) => (n % 4 === 0 ? 10 : 7), v = (a, b) => cityBlock(c, a, b), y = base + 0.035, ym = base + 0.05;
+      const o = !v(i - 1, j), e = !v(i + 1, j), n = !v(i, j - 1), s = !v(i, j + 1);
+      flatQuad(B, bl.x0 - (o ? hw(i) : 0), bl.z0 - (n ? hw(j) : 0), bl.x1 + (e ? hw(i + 1) : 0), bl.z1 + (s ? hw(j + 1) : 0), y, ROADC.st);
+      if (lod) return;
+      const axe = (k, a0, a1, w, vert) => { // axe k, le long de [a0, a1], demi-largeur w
+        const q = (u0, v0, u1, v1) => (vert ? flatQuad(B, u0, v0, u1, v1, ym, TIRET) : flatQuad(B, v0, u0, v1, u1, ym, TIRET));
+        for (let t = a0 + 6; t + 3 < a1 - 5; t += 7) q(k - 0.08, t, k + 0.08, t + 3);
+        for (const p of [a0 + 1.2, a1 - 3.8]) for (let u = -w + 0.9; u < w - 0.8; u += 1.15) q(k + u, p, k + u + 0.55, p + 2.6);
+      };
+      axe(bl.x0, bl.z0 + hw(j), bl.z1 - hw(j + 1), hw(i), true); axe(bl.z0, bl.x0 + hw(i), bl.x1 - hw(i + 1), hw(j), false);
+      if (e) axe(bl.x1, bl.z0 + hw(j), bl.z1 - hw(j + 1), hw(i + 1), true); if (s) axe(bl.z1, bl.x0 + hw(i), bl.x1 - hw(i + 1), hw(j + 1), false);
+    }
     function buildCity(c, cx0, cz0, lod, B, FB, cols) {
       const pad = c.r * 1.0, x0 = Math.max(cx0, c.x - pad), x1 = Math.min(cx0 + CH, c.x + pad), z0 = Math.max(cz0, c.z - pad), z1 = Math.min(cz0 + CH, c.z + pad);
       if (x0 >= x1 || z0 >= z1) return;
@@ -461,7 +476,7 @@
         const L = bl.x0 + hw(i), Rr = bl.x1 - hw(i + 1), T = bl.z0 + hw(j), Bt = bl.z1 - hw(j + 1);
         const site = siteAt(c, mx, mz), K = KINDS[site.kind];
         const hr = hash(i, j, c.id);
-        const rv = LY.villes && LY.villes.reserved(c, i, j); if (rv === 'osm') continue; if (rv) { flatQuad(B, L, T, Rr, Bt, base + 0.12, ROADC.side); continue; }
+        const rv = LY.villes && LY.villes.reserved(c, i, j); if (rv === 'osm') continue; rues(c, i, j, bl, base, lod, B); if (rv) { flatQuad(B, L, T, Rr, Bt, base + 0.12, ROADC.side); continue; }
         if (site.kind === 'gar') { flatQuad(B, L, T, Rr, Bt, base + 0.12, ROADC.park); if (lod === 0 && cols.trees.length < 400) for (let t = 0; t < 4; t++) cols.trees.push(L + 4 + hash(i, j, t) * (Rr - L - 8), base, T + 4 + hash(j, i, t + 9) * (Bt - T - 8), 0.9 + hash(i, j, t + 4) * 0.5); continue; }
         flatQuad(B, L, T, Rr, Bt, base + 0.12, ROADC.side);
         if (lod === 1) {

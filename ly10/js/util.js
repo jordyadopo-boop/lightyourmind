@@ -141,11 +141,34 @@
   LY.facadeTextures = function () {
     const N = 512, cell = N / 8;
     const a = document.createElement('canvas'); a.width = a.height = N;
-    const b = document.createElement('canvas'); b.width = b.height = N;
-    const ca = a.getContext('2d'), cb = b.getContext('2d');
+    const b = document.createElement('canvas'); b.width = b.height = N * 2;   // carte de nuit deux fois plus fine : on voit la pièce derrière la vitre
+    const ca = a.getContext('2d'), cb = b.getContext('2d'); cb.scale(2, 2);
     ca.fillStyle = '#ffffff'; ca.fillRect(0, 0, N, N);
     cb.fillStyle = '#000000'; cb.fillRect(0, 0, N, N);
     const r = (() => { let s = 99; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+    // Pièce éclairée vue de la rue : plafond clair, murs qui s'assombrissent, lampe, meuble ou plante, rideaux. Jamais un aplat.
+    const piece = (x, y, w, h, warm, dim, rid, n) => {
+      const q = (k) => { const v = Math.sin(n * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+      const C = (k, t) => '#' + new THREE.Color(warm).lerp(new THREE.Color(0x7a3a18), t || 0).multiplyScalar(Math.min(1, k * dim)).getHexString();
+      cb.save(); cb.beginPath(); cb.rect(x, y, w, h); cb.clip();
+      let g = cb.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, C(0.5)); g.addColorStop(0.2, C(0.62)); g.addColorStop(0.75, C(0.36, 0.25)); g.addColorStop(1, C(0.2, 0.4));
+      cb.fillStyle = g; cb.fillRect(x, y, w, h);
+      cb.fillStyle = C(0.74); cb.beginPath(); cb.moveTo(x, y); cb.lineTo(x + w, y); cb.lineTo(x + w * 0.8, y + h * 0.12); cb.lineTo(x + w * 0.2, y + h * 0.12); cb.fill();   // plafond en perspective
+      cb.fillStyle = 'rgba(0,0,0,0.2)'; cb.beginPath(); cb.moveTo(x, y); cb.lineTo(x + w * 0.2, y + h * 0.12); cb.lineTo(x + w * 0.2, y + h * 0.86); cb.lineTo(x, y + h); cb.fill();   // mur de côté
+      const lx = x + w * (0.34 + 0.34 * q(1)), ly = y + h * (0.27 + 0.1 * q(2));
+      g = cb.createRadialGradient(lx, ly, 0.5, lx, ly, w * 0.6); g.addColorStop(0, C(1)); g.addColorStop(0.22, C(0.74)); g.addColorStop(1, 'rgba(0,0,0,0)'); cb.globalAlpha = 0.75; cb.fillStyle = g; cb.fillRect(x, y, w, h); cb.globalAlpha = 1;
+      cb.fillStyle = C(0.16, 0.6); cb.fillRect(lx - 0.25, y + h * 0.1, 0.5, ly - y - h * 0.1);   // suspension
+      cb.fillStyle = C(1); cb.beginPath(); cb.ellipse(lx, ly, w * 0.085, h * 0.04, 0, 0, 7); cb.fill();
+      const k = Math.floor(q(3) * 4), sb = C(0.1, 0.7), b0 = y + h;
+      cb.fillStyle = sb;
+      if (k === 0) { cb.fillRect(x + w * 0.56, y + h * 0.36, w * 0.3, h * 0.64); cb.fillStyle = C(0.34, 0.5); for (let e = 0; e < 4; e++) for (let l = 0; l < 6; l++) if (q(20 + e * 7 + l) > 0.25) cb.fillRect(x + w * (0.58 + l * 0.044), y + h * (0.41 + e * 0.14) + q(e * 3 + l), w * 0.03, h * 0.09); }   // bibliothèque
+      else if (k === 1) { cb.fillRect(x + w * 0.12, b0 - h * 0.2, w * 0.6, h * 0.2); cb.beginPath(); cb.ellipse(x + w * 0.42, b0 - h * 0.2, w * 0.3, h * 0.07, 0, 0, 7); cb.fill(); }   // canapé
+      else if (k === 2) { cb.fillRect(x + w * 0.2, b0 - h * 0.14, w * 0.14, h * 0.14); for (let e = 0; e < 7; e++) { const an = -2.6 + e * 0.35; cb.beginPath(); cb.ellipse(x + w * 0.27 + Math.cos(an) * w * 0.12, b0 - h * 0.2 + Math.sin(an) * h * 0.13, w * 0.11, h * 0.026, an, 0, 7); cb.fill(); } }   // plante
+      else { cb.fillRect(x + w * 0.16, y + h * 0.3, w * 0.24, h * 0.2); cb.fillStyle = C(0.42, 0.3); cb.fillRect(x + w * 0.19, y + h * 0.325, w * 0.18, h * 0.15); cb.fillStyle = sb; cb.fillRect(x + w * 0.3, b0 - h * 0.13, w * 0.5, h * 0.03); cb.fillRect(x + w * 0.34, b0 - h * 0.1, w * 0.03, h * 0.1); cb.fillRect(x + w * 0.72, b0 - h * 0.1, w * 0.03, h * 0.1); }   // cadre et table
+      if (rid) for (const s of [0, 1]) for (let e = 0; e < 4; e++) { cb.fillStyle = C(e % 2 ? 0.3 : 0.4, 0.3); cb.fillRect(x + (s ? w * 0.76 : 0) + e * w * 0.06, y, w * 0.06, h); }   // rideaux plissés
+      cb.fillStyle = '#000'; cb.fillRect(x + w / 2 - 1, y, 2, h); for (let e = 1; e < 3; e++) cb.fillRect(x, y + h * e / 3 - 0.5, w, 1);
+      cb.restore();
+    };
     // grain de pierre / enduit et joints d'assises (relief peint, teinté par la couleur de façade)
     for (let k = 0; k < 9000; k++) { const v = 222 + Math.floor(r() * 34); ca.fillStyle = 'rgb(' + v + ',' + (v - 4) + ',' + (v - 10) + ')'; ca.fillRect(r() * N, r() * N, 1 + r() * 2, 1 + r() * 2); }
     ca.fillStyle = 'rgba(120,96,80,0.16)';
@@ -169,11 +192,7 @@
       ca.fillStyle = 'rgba(255,240,220,0.22)'; ca.beginPath(); ca.moveTo(wx, wy); ca.lineTo(wx + ww * 0.4, wy); ca.lineTo(wx, wy + wh * 0.6); ca.fill(); // reflet oblique
       ca.fillStyle = '#d8ccbe'; ca.fillRect(wx + ww / 2 - 1, wy, 2, wh); // meneau
       for (let q = 1; q < 3; q++) ca.fillRect(wx, wy + wh * q / 3 - 0.5, ww, 1); // petits-bois
-      if (lit) {
-        const c = new THREE.Color(warm).multiplyScalar(dim); cb.fillStyle = '#' + c.getHexString(); cb.fillRect(wx, wy, ww, wh);
-        cb.fillStyle = '#000'; cb.fillRect(wx + ww / 2 - 1, wy, 2, wh); for (let q = 1; q < 3; q++) cb.fillRect(wx, wy + wh * q / 3 - 0.5, ww, 1);
-        if (cur < 0.5) { cb.fillStyle = 'rgba(0,0,0,0.35)'; cb.fillRect(wx, wy, ww * 0.22, wh); cb.fillRect(wx + ww * 0.78, wy, ww * 0.22, wh); }
-      }
+      if (lit) piece(wx, wy, ww, wh, warm, dim, cur < 0.5, i * 8 + j);
     }
     const t1 = new THREE.CanvasTexture(a), t2 = new THREE.CanvasTexture(b);
     [t1, t2].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; });

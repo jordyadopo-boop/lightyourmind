@@ -1,7 +1,7 @@
 /* LY10 — Météo cinématographique (étape 16 quinquies bis).
    Machine à états à transitions douces : dégagé → orage qui arrive (gros nuages sombres sur mer calme) → brouillard épais
    → forte pluie → mer agitée (houle, écume, embruns) → éclairs lointains → orage de nuit → ouragan.
-   Pilote LY.life via `life.mt` (palette d'orage, brume, vent, éclair) et la pluie. Palette chaude, jamais de bleu.
+   Pilote LY.life via `life.mt` (palette d'orage, brume, vent, éclair) et la pluie. Nuit bleue, jamais brune ; le jour, ciel bleu.
    LCG propre : n'entame pas LY.rand (le debug `step` reste déterministe). Détail réglé par LY.gfx.lod. */
 (function () {
   const LY = window.LY;
@@ -96,7 +96,7 @@
     }
     buildLow();
     const lowC = new THREE.Color();
-    const cTint = new THREE.Color(), cDark = new THREE.Color(0.34, 0.27, 0.23), cNight = new THREE.Color(0.16, 0.1, 0.13), cFl = new THREE.Color(1, 0.88, 0.7), cBright = new THREE.Color(1, 0.9, 0.76), cRim = new THREE.Color(1, 0.72, 0.38), cT2 = new THREE.Color();
+    const cTint = new THREE.Color(), cDark = new THREE.Color(0.30, 0.31, 0.33), cNight = new THREE.Color(0.055, 0.07, 0.115), cFl = new THREE.Color(1, 0.88, 0.7), cBright = new THREE.Color(1, 0.97, 0.93), cRim = new THREE.Color(1, 0.72, 0.38), cT2 = new THREE.Color();
     let boltA = 0; const thunderQ = []; M.thunderPending = () => thunderQ.length;
 
     /* ---------- Éclairs ramifiés : rubans additifs (cœur + halo) tournés vers la caméra ---------- */

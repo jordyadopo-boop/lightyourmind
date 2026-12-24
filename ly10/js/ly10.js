@@ -202,32 +202,29 @@
     }
     for (const v of L.cars) { v.root = v.m.root; }
 
-    /* ---------- Ciel : deux soleils et une planète annelée ---------- */
-    const LN = { value: 0 };   // part de nuit, de 0 à 1
+    /* ---------- Ciel : le même que partout (bleu le jour, orange au couchant, bleu nuit), avec un second soleil et une planète annelée ---------- */
     const sky = new THREE.Group(); sky.visible = false; scene.add(sky); L.sky = sky; // masqué sous l'eau par eau.js
     {
+      const cs = W.sky.material;   // palette, nuages, étoiles et météo communs : life.js les met à jour chaque image
       const dome = new THREE.Mesh(new THREE.SphereGeometry(430, 24, 14), new THREE.ShaderMaterial({
-        side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uN: LN },
-        vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-        fragmentShader: `uniform float uN; varying vec3 vD; float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
-          void main(){ vec3 d = normalize(vD);
-            vec3 c = mix(vec3(0.34,0.12,0.06), vec3(0.06,0.02,0.04), smoothstep(-0.05,0.75,d.y));
-            c = mix(vec3(0.3,0.1,0.05), c, smoothstep(-0.3,0.02,d.y));
-            vec3 s1 = normalize(vec3(0.5,0.16,-0.84)); float a = max(dot(d,s1),0.);
-            c += vec3(1.,0.5,0.18)*(pow(a,900.)*3. + pow(a,40.)*0.5 + pow(a,6.)*0.18);
-            vec3 s2 = normalize(vec3(-0.62,0.3,-0.72)); float b = max(dot(d,s2),0.);
-            c += vec3(1.,0.9,0.7)*(pow(b,4000.)*3. + pow(b,120.)*0.35);
-            c *= 1. - 0.75*uN;
+        side: THREE.BackSide, depthWrite: false, fog: false, uniforms: cs.uniforms, vertexShader: cs.vertexShader,
+        fragmentShader: cs.fragmentShader.replace('gl_FragColor = vec4(c,1.); }', `
+            float clair = (1.0 - uNight) * (1.0 - cov * 0.9) * (1.0 - cd * 0.9);
+            vec3 s2 = normalize(uSun + 0.42 * normalize(cross(uSun, vec3(0.,1.,0.))) + vec3(0.,0.08,0.)); float b2 = max(dot(d,s2),0.);
+            c += uDisc * (smoothstep(0.99985,0.99993,b2) + pow(b2,900.)*0.35) * clair;
             vec3 pc = normalize(vec3(-0.12,0.5,-0.86)); vec3 rt = normalize(cross(pc, vec3(0.,1.,0.))); vec3 up = cross(rt, pc);
-            vec2 q = vec2(dot(d,rt), dot(d,up)) * 3.2; float inFront = step(0., dot(d,pc));
-            float disc = step(length(q), 0.5) * inFront;
+            vec2 q = vec2(dot(d,rt), dot(d,up)) * 3.2; float inFront = step(0., dot(d,pc)), lq = length(q);
+            float disc = smoothstep(0.503, 0.494, lq) * inFront;
             vec2 r2 = mat2(0.94,-0.34,0.34,0.94) * q; float rr = length(vec2(r2.x, r2.y*3.4));
-            float ringM = step(0.66, rr) * step(rr, 1.05) * inFront * (0.55 + 0.45*sin(rr*70.));
-            float lit = clamp(0.35 + dot(normalize(vec3(q, sqrt(max(0.25-dot(q,q),0.)))), normalize(vec3(0.6,0.3,0.7))), 0., 1.);
-            c = mix(c, vec3(0.95,0.5,0.35)*lit + 0.05, disc);
-            c = mix(c, vec3(0.9,0.6,0.35)*0.7, ringM*(1.-disc*step(r2.y,0.)));
-            c += vec3(1.,0.8,0.6) * step(0.9972, h(floor(d*260.))) * smoothstep(0.1,0.6,d.y) * 0.8;
-            gl_FragColor = vec4(c,1.); }`
+            float ringM = smoothstep(0.65, 0.67, rr) * smoothstep(1.06, 1.03, rr) * inFront * (0.55 + 0.45*sin(rr*70.));
+            vec3 nP = vec3(q, sqrt(max(0.25-lq*lq,0.))) * 2.;
+            float lp = clamp(dot(nP, normalize(vec3(0.6,0.3,0.7)))*1.1, 0., 1.);
+            vec3 cp = mix(vec3(0.62,0.55,0.47), vec3(0.50,0.41,0.34), 0.5 + 0.5*sin(r2.y*34. + fbm(q*5.)*5.)) * lp;
+            // comme une lune en plein jour : la planète se fond dans le ciel, sa part d'ombre disparaît, les nuages passent devant
+            float vu = mix(0.42, 0.75, uNight) * (1. - cd*0.95) * (1. - cov*0.9);
+            c = mix(c, max(c, cp*mix(1.25, 0.6, uNight) + c*0.35), disc*vu);
+            c = mix(c, vec3(0.66,0.58,0.50)*mix(1.2, 0.5, uNight), ringM*(1.-disc*step(r2.y,0.))*vu*0.7);
+            gl_FragColor = vec4(c,1.); }`)
       }));
       dome.renderOrder = -3; dome.frustumCulled = false; sky.add(dome);
     }
@@ -338,7 +335,16 @@
       env: () => ({ night: 0.85, wet: 0.7, wind: 0.2 }), active: () => L.active, otherCars: () => L.cars.map(v => v.pos), carSpeed: 10
     }) : null;
     L.rue = RD;
-    L.update = function (dt, T, nuit = 0) {
+    // la vapeur du lac chaud : des volutes aux bords fondus, plus jamais des panneaux rectangulaires
+    let vapOk = false;
+    function vapeur(lake) {
+      if (vapOk) return; vapOk = true;
+      const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+      for (let i = 0; i < 26; i++) { const a = i * 2.4, r = Math.sqrt(i / 26) * 34, R = 16 + (i * 7) % 13, px = 64 + Math.cos(a) * r, py = 64 + Math.sin(a) * r, q = x.createRadialGradient(px, py, 0, px, py, R); q.addColorStop(0, 'rgba(255,255,255,0.22)'); q.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = q; x.fillRect(0, 0, 128, 128); }
+      const tx = new THREE.CanvasTexture(c), vus = new Set();
+      lake.traverse(o => { const m = o.material, p = o.geometry && o.geometry.parameters; if (m && m.isMeshBasicMaterial && m.transparent && p && p.width === 5 && p.height === 3 && !vus.has(m)) { vus.add(m); m.map = tx; m.fog = true; m.needsUpdate = true; } });
+    }
+    L.update = function (dt, T, nu = 0, lake = null) {
       if (!L.active && !L.prev) return;
       if (RD && L.active) { RD.update(dt, T, P.pos.x, P.pos.z); if (!document.body.classList.contains('driving')) RD.pushOut(P.pos, 0.35); }
       if (crowd && L.active) crowd(Math.min(dt, 0.1), T);
@@ -352,10 +358,8 @@
         if (v.pos.z < b.z0 + 4) { v.pos.z = b.z0 + 4; v.vel.z = Math.max(0, v.vel.z); } else if (v.pos.z > b.z1 - 4) { v.pos.z = b.z1 - 4; v.vel.z = Math.min(0, v.vel.z); }
       }
       sky.position.copy(camera.position); sky.scale.setScalar(Math.min(1, camera.far * 0.92 / 430));
-      const fd = Math.max(0.0016, G.fog * 0.42); LN.value = nuit;
-      scene.fog.density = fd; scene.fog.color.setHex(0x4a1c0e).multiplyScalar(1 - 0.72 * nuit); scene.background.copy(scene.fog.color);   // la nuit tombe aussi ici : sans cela, les réglages nocturnes de l'image voilaient tout de blanc
-      sun.color.setHex(0xffa860);
-      hemi.color.setHex(0xffc890); hemi.groundColor.setHex(0x4a2418); hemi.intensity = 0.62 - 0.38 * nuit; amb.color.setHex(0x7a4030); amb.intensity = 0.36 - 0.16 * nuit;
+      if (lake) vapeur(lake);
+      const fd = Math.max(0.0016, G.fog * 0.42); scene.fog.density = fd; mGlow.color.setScalar(0.8 - 0.38 * nu); hemi.intensity *= 0.86;   // teintes du ciel, de la brume et des lumières : celles de life.js, selon l'heure
     };
     L.towerRects = towerRects; L.PORT = PORT; L.OX = OX; L.OZ = OZ; L.HALF = HALF;
     LY.ly10 = L;

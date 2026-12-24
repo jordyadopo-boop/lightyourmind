@@ -170,10 +170,11 @@
 
     /* ---------- Mise à jour : geysers, cristaux, teinte du ciel ---------- */
     const cFog = new THREE.Color(), cHemi = new THREE.Color(), tmp = new THREE.Color();
-    const FOG = { ville: 0x4a1c0e, sel: 0x6a2414, silice: 0x3e2c10, ancre: 0x3a1226 }, HEM = { ville: 0xffc890, sel: 0xffb08a, silice: 0xf0d890, ancre: 0xffa0c8 };
+    // nuance propre à chaque zone, posée en touche légère sur la brume et le ciel de l'heure (bleus le jour, bleu nuit la nuit)
+    const FOG = { ville: 0xd8d2cc, sel: 0xe6dcd2, silice: 0xd2dcc8, ancre: 0xdccfdc }, HEM = { ville: 0xfff4e6, sel: 0xfff0e2, silice: 0xf4f6e2, ancre: 0xffeaf4 };
     const ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
     Z.launches = 0;
-    Z.update = function (dt, T) {
+    Z.update = function (dt, T, nu = 0) {
       if (!L.active) return;
       const drive = getDrive && getDrive();
       for (const g of Z.geysers) {
@@ -183,6 +184,8 @@
         if (on && !drive && !P.ship && P.pos.y < 1.2 && Math.hypot(P.pos.x - g.x, P.pos.z - g.z) < 2) { P.vy = 11; P.ground = false; P.pos.y += 0.1; Z.launches++; LY.sfx && LY.sfx('jump'); }
       }
       Z.crownMat.color.copy(tmp.setHex(0xc8ff6a)).lerp(cHemi.setHex(0xffe08a), 0.5 + Math.sin(T * 1.3) * 0.5);
+      // les lueurs baissent la nuit : l'œil (et l'exposition) s'y est fait, sinon elles brûlent l'image
+      mGlow.color.setScalar(0.8 - 0.38 * nu); Z.crownMat.color.multiplyScalar(0.62 - 0.32 * nu);
       if (Z.echoCrown) { Z.echoCrown.rotation.y = T * 0.2; Z.echoCrown.position.y = 21 + Math.sin(T) * 0.4; }
       Z.heartG.rotation.y = T * 0.4; Z.heartT1.rotation.x = T * 1.1; Z.heartT2.rotation.z = T * 0.7; Z.heartCore.rotation.y = -T * 1.5;
       Z.heartCore.scale.setScalar(1 + Math.sin(T * 3) * 0.08);
@@ -190,7 +193,7 @@
       const x = P.pos.x, z = P.pos.z, we = ss(OX + 220, OX + 300, x), ww = ss(OX - 220, OX - 300, x), wn = ss(OZ - 230, OZ - 300, z) * (1 - we) * (1 - ww);
       cFog.setHex(FOG.ville).lerp(tmp.setHex(FOG.sel), we).lerp(tmp.setHex(FOG.silice), ww).lerp(tmp.setHex(FOG.ancre), wn);
       cHemi.setHex(HEM.ville).lerp(tmp.setHex(HEM.sel), we).lerp(tmp.setHex(HEM.silice), ww).lerp(tmp.setHex(HEM.ancre), wn);
-      scene.fog.color.copy(cFog); scene.background.copy(cFog); hemi.color.copy(cHemi);
+      scene.fog.color.lerp(tmp.copy(scene.fog.color).multiply(cFog), 0.6); scene.background.copy(scene.fog.color); hemi.color.multiply(cHemi);
     };
     Z.tp = function (k) {
       // arrivée à 2,4 m devant Orsa / Ilyo (encore à portée de dialogue) : jamais dans leur corps
