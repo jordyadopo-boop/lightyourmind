@@ -16,8 +16,8 @@
     const g = new THREE.Group(); g.visible = false; scene.add(g); L.group = g;
     const mLit = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 8, specular: 0x1a120c });
     if (LY.Mat) LY.Mat.apply(mLit, 'sol');
-    const mGlow = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-    const hull = new LY.Builder(), glow = new LY.Builder();
+    const mGlow = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), mVitre = new THREE.MeshBasicMaterial({ vertexColors: true });   // vitres : verre gris-bleu le jour, bureaux éclairés la nuit
+    const hull = new LY.Builder(), glow = new LY.Builder(), vitres = new LY.Builder();
     const C = (c, k) => new THREE.Color(c).multiplyScalar(k || 1);
     let seed = 20261;
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -25,7 +25,7 @@
 
     /* ---------- Sol, rues, couloirs ---------- */
     const lines = []; for (let k = -3; k <= 3; k++) lines.push(k * PITCH);
-    hull.box(OX - 260, -0.2, OZ - 260, OX + 260, 0, OZ + 260, C(0x2a1810));
+    hull.box(OX - 260, -0.2, OZ - 260, OX + 260, 0, OZ + 260, C(0x5a5751));   // dallage minéral
     for (const k of lines) {
       hull.box(OX + k - ROAD / 2, 0, OZ - HALF - 20, OX + k + ROAD / 2, 0.03, OZ + HALF + 20, C(0x1d1d1e));
       hull.box(OX - HALF - 20, 0, OZ + k - ROAD / 2, OX + HALF + 20, 0.04, OZ + k + ROAD / 2, C(0x1d1d1e));
@@ -49,7 +49,7 @@
 
     /* ---------- Tours ---------- */
     const blocks = [], towerRects = [];
-    const wallCols = [0x6a3a20, 0x4a2a1c, 0x2a1a16, 0x7a4a2c, 0x3a2420];
+    const wallCols = [0x8d877c, 0x62666c, 0x474d55, 0xa39a8a, 0x6e6258];   // bétons, zinc, pierre : teintes de vraies tours
     function windows(x0, z0, x1, z1, h, face, y0) {
       // bandes de fenêtres ambrées sur une face (face : 0=+z 1=-z 2=+x 3=-x)
       const along = face < 2 ? x1 - x0 : z1 - z0;
@@ -60,10 +60,10 @@
           const a = -along / 2 + i * seg + 1.2, b = -along / 2 + (i + 1) * seg - 1.2;
           const cc = C(rnd() < 0.15 ? 0xff4fd8 : rnd() < 0.5 ? 0xffc86b : 0xff9a3c, 1.1);
           const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-          if (face === 0) glow.box(cx + a, y, z1 + 0.02, cx + b, y + 2.4, z1 + 0.12, cc);
-          else if (face === 1) glow.box(cx + a, y, z0 - 0.12, cx + b, y + 2.4, z0 - 0.02, cc);
-          else if (face === 2) glow.box(x1 + 0.02, y, cz + a, x1 + 0.12, y + 2.4, cz + b, cc);
-          else glow.box(x0 - 0.12, y, cz + a, x0 - 0.02, y + 2.4, cz + b, cc);
+          if (face === 0) vitres.box(cx + a, y, z1 + 0.02, cx + b, y + 2.4, z1 + 0.12, cc);
+          else if (face === 1) vitres.box(cx + a, y, z0 - 0.12, cx + b, y + 2.4, z0 - 0.02, cc);
+          else if (face === 2) vitres.box(x1 + 0.02, y, cz + a, x1 + 0.12, y + 2.4, cz + b, cc);
+          else vitres.box(x0 - 0.12, y, cz + a, x0 - 0.02, y + 2.4, cz + b, cc);
         }
       }
     }
@@ -73,26 +73,26 @@
       const hw = 15 + rnd() * 2.5, hd = 15 + rnd() * 2.5, h = 45 + rnd() * rnd() * 120 + (Math.abs(i + 0.5) > 2 ? 0 : 15);
       const c = C(wallCols[(rnd() * wallCols.length) | 0]);
       blocks.push({ cx, cz, hw, hd, h });
-      hull.box(cx - 19, 0, cz - 19, cx + 19, 0.5, cz + 19, C(0x3a2418)); // socle de bloc
+      hull.box(cx - 19, 0, cz - 19, cx + 19, 0.5, cz + 19, C(0x6b6862)); // socle de bloc
       const h1 = h * 0.62, h2 = h;
       hull.box(cx - hw, 0.5, cz - hd, cx + hw, h1, cz + hd, c); col(cx - hw, h1, cz - hd, cx + hw, cz + hd);
       const w2 = hw * 0.66, d2 = hd * 0.66;
-      hull.box(cx - w2, h1, cz - d2, cx + w2, h2, cz + d2, C(0x241512)); col(cx - w2, h2, cz - d2, cx + w2, cz + d2, h1);
+      hull.box(cx - w2, h1, cz - d2, cx + w2, h2, cz + d2, C(0x3c4249)); col(cx - w2, h2, cz - d2, cx + w2, cz + d2, h1);
       for (let f = 0; f < 4; f++) windows(cx - hw, cz - hd, cx + hw, cz + hd, h1, f);
       for (let f = 0; f < 4; f++) windows(cx - w2, cz - d2, cx + w2, cz + d2, h2, f, h1);
       glow.box(cx - w2, h2, cz - d2, cx + w2, h2 + 0.6, cz + d2, C(rnd() < 0.5 ? 0xffb347 : 0xff4fd8, 1.5)); // couronne
       // acrotère sur la terrasse intermédiaire + édicule technique au sommet (sans tirage)
-      const t = 0.4, pc = C(0x3a2418);
+      const t = 0.4, pc = C(0x6b6862);
       hull.box(cx - hw, h1, cz - hd, cx + hw, h1 + 1, cz - hd + t, pc); hull.box(cx - hw, h1, cz + hd - t, cx + hw, h1 + 1, cz + hd, pc);
       hull.box(cx - hw, h1, cz - hd + t, cx - hw + t, h1 + 1, cz + hd - t, pc); hull.box(cx + hw - t, h1, cz - hd + t, cx + hw, h1 + 1, cz + hd - t, pc);
       const pw = w2 * 0.4, pd = d2 * 0.4;
-      hull.box(cx - pw, h2 + 0.6, cz - pd, cx + pw, h2 + 3.6, cz + pd, C(0x2e1c16));
+      hull.box(cx - pw, h2 + 0.6, cz - pd, cx + pw, h2 + 3.6, cz + pd, C(0x4a4f56));
       if (((LY.gfx && LY.gfx.lod) || 0) >= 1) hull.box(cx - pw - 0.15, h2 + 3.6, cz - pd - 0.15, cx + pw + 0.15, h2 + 3.75, cz + pd + 0.15, pc, { bottom: true });
       if (LY.Bat) LY.Bat.stats.ly10++;
       glow.box(cx - 0.25, h2 + 3.75, cz - 0.25, cx + 0.25, h2 + 9, cz + 0.25, C(0xff3a1e, 1.6)); // balise
       towerRects.push([cx - hw, cz - hd, cx + hw, cz + hd]);
     }
-    const gMesh = hull.mesh(mLit), glMesh = glow.mesh(mGlow);
+    const gMesh = hull.mesh(mLit), glMesh = glow.mesh(mGlow), viMesh = vitres.mesh(mVitre); g.add(viMesh);
     g.add(gMesh, glMesh);
 
     /* ---------- Place centrale : piste, hologrammes, navette de retour ---------- */
@@ -359,7 +359,7 @@
       }
       sky.position.copy(camera.position); sky.scale.setScalar(Math.min(1, camera.far * 0.92 / 430));
       if (lake) vapeur(lake);
-      const fd = Math.max(0.0016, G.fog * 0.42); scene.fog.density = fd; mGlow.color.setScalar(0.8 - 0.38 * nu); hemi.intensity *= 0.86;   // teintes du ciel, de la brume et des lumières : celles de life.js, selon l'heure
+      const fd = Math.max(0.0016, G.fog * 0.42); scene.fog.density = fd; mGlow.color.setScalar(0.8 - 0.38 * nu); mVitre.color.setRGB(0.2 + 0.24 * nu, 0.3 + 0.12 * nu, 0.62 - 0.2 * nu); holo.material.opacity = 0.03 + 0.03 * nu; hemi.intensity *= 0.86;   // teintes du ciel, de la brume et des lumières : celles de life.js, selon l'heure
     };
     L.towerRects = towerRects; L.PORT = PORT; L.OX = OX; L.OZ = OZ; L.HALF = HALF;
     LY.ly10 = L;

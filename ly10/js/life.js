@@ -508,7 +508,7 @@
       const u = W.sky.material.uniforms;
       u.uZen.value.copy(OUT.zen); u.uMid.value.copy(OUT.mid); u.uHor.value.copy(OUT.hor); u.uLow.value.copy(OUT.low);
       u.uGlow.value.copy(OUT.glow); u.uDisc.value.copy(OUT.disc); u.uCloud.value.copy(OUT.cloud);
-      u.uCov.value = clamp(0.24 + L.rain * 0.9 + mt.storm * 1.1 + (mt.cloud || 0) * 0.35, 0, 1); u.uDark.value = clamp(mt.storm * 1.05 + L.rain * 0.55, 0, 1); u.uFlash.value = mt.flash; u.uNight.value = n; u.uOct.value = [3, 4, 5, 6][LY.gfx.lod] || 4; u.uStars.value = n * (1 - clamp(L.rain + mt.storm, 0, 1)); u.uSunK.value = 1 - n * 0.8;
+      u.uCov.value = clamp(0.06 + 0.18 * n + L.rain * 0.9 + mt.storm * 1.1 + (mt.cloud || 0) * 0.35, 0, 1); u.uDark.value = clamp(mt.storm * 1.05 + L.rain * 0.55, 0, 1); u.uFlash.value = mt.flash; u.uNight.value = n; u.uOct.value = [3, 4, 5, 6][LY.gfx.lod] || 4; u.uStars.value = n * (1 - clamp(L.rain + mt.storm, 0, 1)); u.uSunK.value = 1 - n * 0.8;
       const wu = W.water.material.uniforms;
       wu.uDeep.value.copy(OUT.deep); wu.uSkyA.value.copy(OUT.skyA); wu.uSkyB.value.copy(OUT.skyB);
       wu.uSunK.value = (1 - n * 0.75) * (1 - L.rain * 0.8); wu.uDen.value = OUT.den * LY.gfx.fog / 0.0068; wu.uNight.value = n;

@@ -400,13 +400,13 @@
     /* ----- construction d'un morceau ----- */
     const chunks = new Map(), tmpC = new THREE_.Color();
     const C = (hex) => tmpC.set(hex).clone();
-    const TC = { sand: C(0xc9a36a), dry: C(0x8a7a42), grass: C(0x7d7a3e), forest: C(0x56602e), rock: C(0x8a6a52), peak: C(0xd9c7b0), city: C(0x3b3029), cap: C(0x3b2a20), mud: C(0x6f5a3c) };
+    const TC = { sand: C(0xc9a36a), dry: C(0x7c8046), grass: C(0x54702f), forest: C(0x3f5a28), rock: C(0x8a6a52), peak: C(0xd9c7b0), city: C(0x3b3029), cap: C(0x3b2a20), mud: C(0x6f5a3c) };
     function terrColor(x, z, h, slope, out) {
       const t = sm(0, 3000, rectDist(x, z, ZS));
       const f = fbm(x / 700, z / 700, 2, 12);
       if (h < 0.6) out.copy(TC.sand); else if (h < 3) out.copy(TC.sand).lerp(TC.dry, (h - 0.6) / 2.4);
       else if (f > 0.52 && h < 130 && slope < 0.6) out.copy(TC.forest).lerp(TC.grass, vnoise(x / 40, z / 40, 3) * 0.5);
-      else out.copy(TC.grass).lerp(TC.dry, f * 0.8);
+      else out.copy(TC.grass).lerp(TC.dry, f * 0.55).multiplyScalar(0.84 + 0.32 * vnoise(x / 90, z / 90, 5));   // prairies : verts variés, plages plus sèches
       if (h > 120) out.lerp(TC.rock, sm(120, 220, h)); if (h > 260) out.lerp(TC.peak, sm(260, 340, h));
       if (slope > 0.55) out.lerp(TC.rock, Math.min(1, (slope - 0.55) * 2.5));
       if (h < -0.4) out.set(0x7d6a4a).lerp(TC.sand, 0.2);

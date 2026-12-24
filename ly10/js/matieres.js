@@ -232,6 +232,11 @@
             if (gris) mtS = mtTri(uMt0, 4.0, nn, mtT, mtB); else mtS = mtTri(uMt1, 1.3, nn, mtT, mtB);
             mtk = uMtK * smoothstep(120.0, 30.0, mtDist()) * smoothstep(uMtV.z, uMtV.z * 0.93, vd);
             diffuseColor.rgb *= mix(1.0, mtS.b * 2.0, mtk);
+          } else if (green && nn.y > 0.7) {   // herbe : grandes plages, touffes et brins, chacun effacé avant de scintiller
+            vec2 p = vMtP.xz; float di = mtDist();
+            float g1 = mtVn(p * 0.021) * 0.6 + mtVn(p * 0.067 + 7.3) * 0.4, g2 = mtVn(p * 0.55) * 0.55 + mtVn(p * 1.9 + 3.1) * 0.45, g3 = mtVn(p * vec2(13.0, 9.0));
+            diffuseColor.rgb *= mix(vec3(0.40, 0.50, 0.42), vec3(0.72, 0.74, 0.66), g1);
+            diffuseColor.rgb *= 1.0 + (g2 - 0.5) * 0.75 * smoothstep(160.0, 40.0, di) + (g3 - 0.5) * 0.7 * smoothstep(34.0, 6.0, di);
           } }
         #endif`; }
       else pick = `

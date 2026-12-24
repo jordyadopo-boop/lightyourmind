@@ -227,7 +227,8 @@
     const PWALLS = [0xe6dcc4, 0xdcd0b4, 0xe8e0cc, 0xd8cab0, 0xd0c4a6, 0xe2d6bc];
     const WALLS = [0x8a4a36, 0x9a5a40, 0x7c4232, 0x8e5038, 0xb8b2a4, 0xafa694, 0x5a6068, 0x646a70, 0xc8bca8, 0xbeb29c];
     const ekey = (a, b) => { const p = Math.round(a[0] * 4) + ':' + Math.round(a[1] * 4), q = Math.round(b[0] * 4) + ':' + Math.round(b[1] * 4); return p < q ? p + '|' + q : q + '|' + p; };
-    const edges = new Map(); const keep = [];
+    const edges = new Map(), keep = [], tous = [], nE = new Map();
+    for (const b of blds) b.p.forEach((q, k) => { const e = ekey(q, b.p[(k + 1) % b.p.length]); nE.set(e, (nE.get(e) || 0) + 1); });
     for (const b of blds) {
       let A = area(b.p); if (Math.abs(A) < 12) continue; if (A < 0) { b.p.reverse(); A = -A; }
       let sx = 0, sz = 0, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -235,19 +236,45 @@
       b.cx = sx / b.p.length; b.cz = sz / b.p.length; Object.assign(b, { A, x0, x1, z0, z1 });
       if (inRail(b.cx, b.cz, 3) || inTel(b.cx, b.cz, 4) || (Pc && Math.hypot(b.cx - Pc[0], b.cz - Pc[1]) < prof.clr) || isW(b.cx, b.cz)) continue;
       if (tel && Math.hypot(b.cx - tel.mx, b.cz - tel.zP) < 10) continue;
-      let yb = hAt(b.cx, b.cz); for (const q of b.p) yb = Math.min(yb, hAt(q[0], q[1])); b.yb = Math.max(yb, base); b.top = b.yb + Math.max(3, b.h);
-      if (PAR && !b.lv && b.ty === 0 && b.h === 11) b.h = 19 + Math.floor(hs(b.cx, b.cz, 9) * 3) * 1.6; // immeubles de 6 à 7 niveaux
+      let yb = hAt(b.cx, b.cz); for (const q of b.p) yb = Math.min(yb, hAt(q[0], q[1])); b.yb = Math.max(yb, base);
+      b.e = b.p.map((q, k) => ekey(q, b.p[(k + 1) % b.p.length]));
+      const inconnu = !b.lv && b.ty <= 1 && b.h === 11; // hauteur absente des données : valeur par défaut du convertisseur
+      if (inconnu && b.A < 130 && !b.e.some((k) => nE.get(k) > 1)) { b.pav = 1; b.h = b.A < 45 ? 2.9 : 3.3 + hs(b.cx, b.cz, 9) * 0.5; } // petit volume isolé (kiosque, loge de gardien) : un seul niveau, toit bas
+      else if (inconnu && PAR && b.ty === 0) b.h = 19 + Math.floor(hs(b.cx, b.cz, 9) * 3) * 1.6; // immeubles de 6 à 7 niveaux
+      b.top = b.yb + Math.max(2.8, b.h);
       if (b.ty === 3 && b.h > 18) { b.dome = b.top; b.top = b.yb + Math.min(16, b.h * 0.4); }
       const r = hs(b.cx * 0.13, b.cz * 0.17, 3);
       b.wc = b.ty === 3 ? 0xb8b0a0 : b.ty === 5 ? 0x8a8680 : b.ty === 6 ? 0x9a948a : b.ty === 8 ? 0x6a6e70 : (PAR ? PWALLS : WALLS)[Math.floor(r * (PAR ? PWALLS : WALLS).length)];
-      if (PAR && b.ty !== 3 && b.ty !== 5 && b.ty !== 6) { b.mans = 1; b.rc = hs(b.cx, b.cz, 4) < 0.6 ? 0x7a8088 : 0x5c646e; b.wc = b.ty === 8 ? 0xb4aa96 : b.wc; } // calcaire, mansardes zinc / ardoise
+      if (PAR && !b.pav && b.ty !== 3 && b.ty !== 5 && b.ty !== 6) { b.mans = 1; b.rc = hs(b.cx, b.cz, 4) < 0.6 ? 0x7a8088 : 0x5c646e; b.wc = b.ty === 8 ? 0xb4aa96 : b.wc; } // calcaire, mansardes zinc / ardoise
       if (!b.mans) b.rc = b.ty === 5 || b.ty === 6 || b.A > 900 ? 0x45474a : hs(b.cz, b.cx, 7) < 0.25 ? 0x7a3a28 : 0x2e3238;
       b.cv = convex(b.p);
-      b.e = b.p.map((q, k) => ekey(q, b.p[(k + 1) % b.p.length]));
-      for (const k of b.e) { const l = edges.get(k); if (l) l.push(b); else edges.set(k, [b]); }
+      tous.push(b);
+    }
+    /* Corps superposés : dans les relevés, un même immeuble peut être décrit par son contour ET par ses parties, posés sur la même
+       emprise. L'arête commune y est parcourue dans le MÊME sens ; entre deux voisins mitoyens elle l'est en sens inverse. */
+    const dansB = (b, q) => q.x0 >= b.x0 - 0.3 && q.x1 <= b.x1 + 0.3 && q.z0 >= b.z0 - 0.3 && q.z1 <= b.z1 + 0.3 && inPoly(b.p, q.cx, q.cz) && q.p.every((v, k) => { const w = q.p[(k + 1) % q.p.length]; return inPoly(b.p, v[0] * 0.98 + q.cx * 0.02, v[1] * 0.98 + q.cz * 0.02) && inPoly(b.p, (v[0] + w[0]) * 0.49 + q.cx * 0.02, (v[1] + w[1]) * 0.49 + q.cz * 0.02); });
+    const casier = new Map(), kc = (x, z) => Math.floor(x / 60) + ',' + Math.floor(z / 60);
+    for (const b of tous) { const k = kc(b.cx, b.cz), l = casier.get(k); if (l) l.push(b); else casier.set(k, [b]); }
+    for (const b of [...tous].sort((p, q) => q.A - p.A)) {
+      if (b.ty === 3) continue; const dd = [];
+      for (let i = Math.floor(b.x0 / 60); i <= Math.floor(b.x1 / 60); i++) for (let j = Math.floor(b.z0 / 60); j <= Math.floor(b.z1 / 60); j++) for (const q of casier.get(i + ',' + j) || []) if (q !== b && !q.cache && (q.A < b.A || (q.A === b.A && q.top < b.top)) && dansB(b, q)) dd.push(q);
+      if (!dd.length) continue;
+      let som = 0; for (const q of dd) som += q.A;
+      if (som > b.A * 0.7) b.cache = 1; // les parties décrivent tout l'immeuble : le contour ferait double emploi
+      else for (const q of dd) if (q.top <= b.top + 0.4) q.cache = 1; // partie entièrement noyée dans le corps
+    }
+    for (const b of tous) {
+      if (b.cache) continue;
+      b.p.forEach((q, i) => { const w = b.p[(i + 1) % b.p.length], k = b.e[i], o = { b, d: q[0] < w[0] || (q[0] === w[0] && q[1] < w[1]) }, l = edges.get(k); if (l) l.push(o); else edges.set(k, [o]); });
       keep.push(b); put(b.cx, b.cz, { t: 'bd', b });
     }
-    for (const b of keep) b.eb = b.e.map((k) => { const l = edges.get(k); if (l.length < 2) return null; let o = -1; for (const q of l) if (q !== b) o = Math.max(o, q.top); return b.top > o + 0.4 ? o : false; });
+    // mur de chaque arête : null = plein mur depuis le sol, nombre = mur au-dessus du voisin mitoyen, false = pas de mur
+    keep.forEach((b, i) => { b.i = i; });
+    for (const b of keep) b.eb = b.e.map((k, i) => {
+      const l = edges.get(k); if (l.length < 2) return null; const d = l.find((o) => o.b === b).d; let mit = -1, sup = false;
+      for (const o of l) { const q = o.b; if (q === b) continue; if (o.d !== d) mit = Math.max(mit, q.top); else if (q.top > b.top + 0.05 || (q.top > b.top - 0.05 && q.i < b.i)) sup = true; }
+      if (sup) return false; if (mit < 0) return null; return b.top > mit + 0.4 ? mit : false;
+    });
 
     /* ---- quais : bords de l'eau, hors bordure de découpe et ponts ---- */
     const lim = E - 61.5;

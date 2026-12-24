@@ -73,10 +73,10 @@
         ' vec2 sd = normalize(uSun.xz+1e-4)*0.22; float sh = dens(uv + sd, thr) * 0.6 + dens(uv + sd*2.2, thr) * 0.4;',
         ' float lit = clamp(1. - sh*1.1, 0., 1.);',
         ' vec3 cTop = uCloud*mix(1.4, 0.55, uDark) + uGlow*0.25*uSunK*(1.-uDark);',
-        ' vec3 cSh = mix(uCloud*0.6, uLow*0.75, 0.4)*mix(1., 0.45, uDark);',
+        ' vec3 cSh = mix(uCloud*0.8, uLow*0.95, 0.3)*mix(1., 0.32, uDark);',
         ' vec3 cc = mix(cSh, cTop, lit);',
         ' cc += uDisc*pow(s,10.)*(1.-cd)*2.2*uSunK*(1.-uDark);',  // liseré argenté autour du soleil
-        ' float base = smoothstep(0.55, 1., cd); cc *= mix(1., 0.72, base*(0.4+uDark*0.6));',  // ventres sombres
+        ' float base = smoothstep(0.55, 1., cd); cc *= mix(1., 0.72, base*(0.2+uDark*0.8));',  // ventres sombres
         ' float far = smoothstep(0.0, 0.16, h); cd *= far; cc = mix(uHor*0.9, cc, smoothstep(0.0,0.3,h));',
         ' float fl = uFlash * (0.35 + 0.65*exp(-6.*length(d.xz/(hc+0.3) - uFlashP)));',
         ' cc += vec3(1.,0.86,0.7)*fl*(0.5+cd)*0.7;',

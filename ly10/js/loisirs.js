@@ -440,11 +440,36 @@
     const SP = { x: -168, z: 18, top: 58 };
     {
       const B = new LY.Builder();
-      for (let i = 0; i < 9; i++) {
-        const s = 6 - i * 0.45, y = i * 6.6;
-        put(B, new THREE.DodecahedronGeometry(1, LOD > 1 ? 1 : 0), C([0x8a5a3a, 0x7a4a30, 0x9a6a44][i % 3]), M(SP.x + Math.sin(i * 1.7) * 0.8, y + 3, SP.z + Math.cos(i * 2.3) * 0.8, i * 0.4, i * 0.9, 0, s, 4.2, s));
+      { // un seul rocher continu : pied évasé, cannelures d'érosion, strates et rebords, sommet plat
+        const NA = LOD > 1 ? 44 : 24, NY = LOD > 1 ? 84 : 44, P = [], K = [], I = [];
+        const T3 = [C(0x8c6a4c), C(0x74563f), C(0xa58763), C(0x6a5342)], c = new THREE.Color();
+        const hs = (x, y) => { const q = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return q - Math.floor(q); };
+        const bl = (a, y, na, h) => { // blocs fracturés : chaque dalle a son avancée propre, bords francs
+          const w = Math.floor(y / h), d = a / (Math.PI * 2) * na + hs(w, 3) * na, k = Math.floor(d) % na; return hs(k, w) - 0.5; };
+        for (let j = 0; j <= NY; j++) {
+          const v = j / NY, y = v * (SP.top + 0.05), st = Math.sin(y * 0.95) * 0.5 + Math.sin(y * 2.3 + 1.1) * 0.28;
+          const r0 = 3.35 + 1.55 * Math.pow(1 - v, 1.4) + 1.5 * Math.exp(-y * 0.55), k = 1 - Math.pow(v, 9);   // au ras du sommet : la plate-forme reste ronde
+          for (let i = 0; i <= NA; i++) {
+            const a = (i % NA) / NA * Math.PI * 2;
+            const fl = Math.sin(a * 3 + y * 0.05 + 0.7) * 0.34 + Math.sin(a * 7 - y * 0.09) * 0.2 + Math.sin(a * 11 + y * 0.21 + 2) * 0.12;
+            const bo = Math.sin(y * 0.33 + Math.sin(a + 1.3) * 2.2) * 0.3;
+            const b1 = bl(a, y + Math.sin(a * 2) * 2, 5, 9.5), b2 = bl(a, y + 40, 11, 3.7), b3 = hs(i % NA, j + 90) - 0.5;
+            const r = r0 + (fl + bo * 1.3 + st * 0.3 + b1 * 1.5 + b2 * 0.8 + b3 * 0.3) * k;
+            P.push(SP.x + Math.cos(a) * r + Math.sin(y * 0.09) * 0.45 * k, y, SP.z + Math.sin(a) * r + (Math.cos(y * 0.07) - 1) * 0.35 * k);
+            const q = (y * 0.42 + Math.sin(a * 2 + 0.6) * 0.35 + 40) % 4, n = Math.floor(q);
+            c.copy(T3[n]).lerp(T3[(n + 1) % 4], Math.pow(q - n, 3)).multiplyScalar(0.8 + fl * 0.3 + b1 * 0.2 + b2 * 0.32 + b3 * 0.26); K.push(c.r, c.g, c.b);
+          }
+        }
+        for (let j = 0; j < NY; j++) for (let i = 0; i < NA; i++) { const a = j * (NA + 1) + i, b = a + NA + 1; I.push(a, b, a + 1, b, b + 1, a + 1); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
+        const N = g.attributes.normal.array, v0 = new V3(), v1 = new V3(), v2 = new V3();
+        for (let t = 0; t < I.length; t += 3) { // cassures : normale de facette mêlée à la normale lissée
+          v0.fromArray(P, I[t] * 3); v1.fromArray(P, I[t + 1] * 3).sub(v0); v2.fromArray(P, I[t + 2] * 3).sub(v0); v1.cross(v2).normalize();
+          for (let e = 0; e < 3; e++) { const q = I[t + e] * 3; v2.fromArray(N, q).multiplyScalar(0.3).addScaledVector(v1, 0.7).normalize();
+            B.p.push(P[q], P[q + 1], P[q + 2]); B.n.push(v2.x, v2.y, v2.z); B.c.push(K[q], K[q + 1], K[q + 2]); B.uv.push(0.01, 0.01); }
+        }
       }
-      put(B, lathe([[0, 0], [3.2, 0], [3.4, 0.3], [0, 0.4]], SEG + 4), C(0xc8a070), M(SP.x, SP.top, SP.z));
+      put(B, lathe([[0, 0], [3.2, 0], [3.4, 0.3], [0, 0.4]], SEG + 4), C(0x9a8468), M(SP.x, SP.top, SP.z));
       for (let i = 0; i < 4; i++) rod(B, [SP.x + 1.5, SP.top + 0.3, SP.z + 1.5 - i], [SP.x + 1.5, SP.top + 1.3, SP.z + 1.5 - i], 0.04, C(0x3a2a20));
       mk(B);
       W.addCollider({ x0: SP.x - 4.5, x1: SP.x + 4.5, z0: SP.z - 4.5, z1: SP.z + 4.5, y0: 0, y1: SP.top, on: true });
@@ -455,11 +480,11 @@
         booth(TG, x, z, 0, col, txt);
         addIt({ x, z: z + 1.3, r: 1.6, y: 0, when: () => onTerre() && free(), label: lbl, act: () => startFlight(k) });
       });
-      sign(TG, 'AIGUILLE DE SOLÈNE', 5, 0.8, SP.x, 7, SP.z + 5.2, 0);
+      sign(TG, 'AIGUILLE DE SOLÈNE', 5, 0.8, SP.x, 7, SP.z + 7, 0);
     }
     // thermiques (colonnes d'air chaud entre l'aiguille et la plage)
     const THERM = [[-150, 42], [-132, 30], [-158, 58], [-120, 52]].map(([x, z]) => ({ x, z, r: 6 }));
-    const thermM = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const thermM = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.018, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     for (const t of THERM) { const m = new THREE.Mesh(new THREE.CylinderGeometry(t.r, t.r * 0.6, 50, 14, 1, true), thermM); m.position.set(t.x, 25, t.z); TG.add(m); t.m = m; }
     const WINGR = rings(TG, [[-150, 44, 36, 0.6], [-136, 34, 52, 0.4], [-128, 24, 68, 0.2], [-124, 14, 84, 0]], 3.4);
 
@@ -856,7 +881,7 @@
     /* ===================== Mise à jour visuelle ===================== */
     function update(dt, T) {
       TG.visible = !P.ly10 && !P.ship; LG.visible = !!P.ly10;
-      { const vol = !!S && S.kind !== 'game' && S.kind !== 'ride' && S.kind !== 'kart'; for (const r of WINGR) r.m.visible = vol; } // anneaux de vol : seulement pendant un saut
+      { const vol = !!S && S.kind !== 'game' && S.kind !== 'ride' && S.kind !== 'kart'; for (const r of WINGR) r.m.visible = vol; for (const t of THERM) t.m.visible = vol; } // anneaux et colonnes de vol : seulement pendant un saut
       fair.ang += dt * 0.12;
       if (TG.visible) {
         fair.wheel.rotation.z = fair.ang;
