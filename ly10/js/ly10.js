@@ -203,12 +203,13 @@
     for (const v of L.cars) { v.root = v.m.root; }
 
     /* ---------- Ciel : deux soleils et une planète annelée ---------- */
+    const LN = { value: 0 };   // part de nuit, de 0 à 1
     const sky = new THREE.Group(); sky.visible = false; scene.add(sky); L.sky = sky; // masqué sous l'eau par eau.js
     {
       const dome = new THREE.Mesh(new THREE.SphereGeometry(430, 24, 14), new THREE.ShaderMaterial({
-        side: THREE.BackSide, depthWrite: false, fog: false,
+        side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uN: LN },
         vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-        fragmentShader: `varying vec3 vD; float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
+        fragmentShader: `uniform float uN; varying vec3 vD; float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
           void main(){ vec3 d = normalize(vD);
             vec3 c = mix(vec3(0.34,0.12,0.06), vec3(0.06,0.02,0.04), smoothstep(-0.05,0.75,d.y));
             c = mix(vec3(0.3,0.1,0.05), c, smoothstep(-0.3,0.02,d.y));
@@ -216,6 +217,7 @@
             c += vec3(1.,0.5,0.18)*(pow(a,900.)*3. + pow(a,40.)*0.5 + pow(a,6.)*0.18);
             vec3 s2 = normalize(vec3(-0.62,0.3,-0.72)); float b = max(dot(d,s2),0.);
             c += vec3(1.,0.9,0.7)*(pow(b,4000.)*3. + pow(b,120.)*0.35);
+            c *= 1. - 0.75*uN;
             vec3 pc = normalize(vec3(-0.12,0.5,-0.86)); vec3 rt = normalize(cross(pc, vec3(0.,1.,0.))); vec3 up = cross(rt, pc);
             vec2 q = vec2(dot(d,rt), dot(d,up)) * 3.2; float inFront = step(0., dot(d,pc));
             float disc = step(length(q), 0.5) * inFront;
@@ -336,7 +338,7 @@
       env: () => ({ night: 0.85, wet: 0.7, wind: 0.2 }), active: () => L.active, otherCars: () => L.cars.map(v => v.pos), carSpeed: 10
     }) : null;
     L.rue = RD;
-    L.update = function (dt, T) {
+    L.update = function (dt, T, nuit = 0) {
       if (!L.active && !L.prev) return;
       if (RD && L.active) { RD.update(dt, T, P.pos.x, P.pos.z); if (!document.body.classList.contains('driving')) RD.pushOut(P.pos, 0.35); }
       if (crowd && L.active) crowd(Math.min(dt, 0.1), T);
@@ -350,10 +352,10 @@
         if (v.pos.z < b.z0 + 4) { v.pos.z = b.z0 + 4; v.vel.z = Math.max(0, v.vel.z); } else if (v.pos.z > b.z1 - 4) { v.pos.z = b.z1 - 4; v.vel.z = Math.min(0, v.vel.z); }
       }
       sky.position.copy(camera.position); sky.scale.setScalar(Math.min(1, camera.far * 0.92 / 430));
-      const fd = Math.max(0.0016, G.fog * 0.42);
-      scene.fog.density = fd; scene.fog.color.setHex(0x4a1c0e); scene.background.setHex(0x4a1c0e);
+      const fd = Math.max(0.0016, G.fog * 0.42); LN.value = nuit;
+      scene.fog.density = fd; scene.fog.color.setHex(0x4a1c0e).multiplyScalar(1 - 0.72 * nuit); scene.background.copy(scene.fog.color);   // la nuit tombe aussi ici : sans cela, les réglages nocturnes de l'image voilaient tout de blanc
       sun.color.setHex(0xffa860);
-      hemi.color.setHex(0xffc890); hemi.groundColor.setHex(0x4a2418); hemi.intensity = 0.62; amb.color.setHex(0x7a4030); amb.intensity = 0.36;
+      hemi.color.setHex(0xffc890); hemi.groundColor.setHex(0x4a2418); hemi.intensity = 0.62 - 0.38 * nuit; amb.color.setHex(0x7a4030); amb.intensity = 0.36 - 0.16 * nuit;
     };
     L.towerRects = towerRects; L.PORT = PORT; L.OX = OX; L.OZ = OZ; L.HALF = HALF;
     LY.ly10 = L;

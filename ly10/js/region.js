@@ -394,6 +394,8 @@
     const sea = new THREE_.Mesh(new THREE_.PlaneGeometry(14000, 14000).rotateX(-Math.PI / 2), seaMat); sea.position.y = SEA_Y; sea.frustumCulled = false; sea.receiveShadow = false; group.add(sea);
     // forêts : trois essences en cartes de feuillage découpées (js/feuillage.js), vent compris
     const arbres = { geos: LY.Feuillage.foret(), mat: LY.Glb.windMat('feuille') };
+    // le tri hors champ (r128) lit la sphère de la géométrie, pas celle des instances : elle couvre ici tout un quartier de forêt
+    arbres.geos.forEach((g) => { g.boundingSphere = new THREE_.Sphere(new THREE_.Vector3(0, 0, 0), CH * 0.72 + 90); });
 
     /* ----- construction d'un morceau ----- */
     const chunks = new Map(), tmpC = new THREE_.Color();
@@ -531,9 +533,9 @@
         const nt = cols.trees.length / 4, M = new THREE_.Matrix4(), T = cols.trees, E = arbres.geos.map(() => []);
         // essence par bosquet (bruit large) et altitude : conifères en hauteur, feuillus en plaine, pins près de la mer
         for (let k = 0; k < nt; k++) { const x = T[k * 4], h = T[k * 4 + 1], z = T[k * 4 + 2], u = fbm(x / 160, z / 160, 2, 31) + (hash(k, cx, cz) - 0.5) * 0.3 + (h - 30) / 260; E[u > 0.58 ? 0 : h < 14 && u < 0.4 ? 2 : 1].push(k); }
-        E.forEach((L, e) => { if (!L.length) return; const n = L.length, im = new THREE_.InstancedMesh(arbres.geos[e], arbres.mat, n);
-        for (let i = 0; i < n; i++) { const k = L[i], s = T[k * 4 + 3], sy = s * (0.85 + hash(k, cz, cx) * 0.35), a = hash(k, 7, cx) * 6.28, c = Math.cos(a) * s, d = Math.sin(a) * s; M.set(c, 0, d, T[k * 4], 0, sy, 0, T[k * 4 + 1], -d, 0, c, T[k * 4 + 2], 0, 0, 0, 1); im.setMatrixAt(i, M); }
-        im.instanceMatrix.needsUpdate = true; im.frustumCulled = true; im.computeBoundingSphere && im.computeBoundingSphere(); grp.add(im); });
+        E.forEach((L, e) => { if (!L.length) return; const n = L.length, im = new THREE_.InstancedMesh(arbres.geos[e], arbres.mat, n), X = x0 + CH / 2, Y = T[L[0] * 4 + 1], Z = z0 + CH / 2; im.position.set(X, Y, Z);
+        for (let i = 0; i < n; i++) { const k = L[i], s = T[k * 4 + 3], sy = s * (0.85 + hash(k, cz, cx) * 0.35), a = hash(k, 7, cx) * 6.28, c = Math.cos(a) * s, d = Math.sin(a) * s; M.set(c, 0, d, T[k * 4] - X, 0, sy, 0, T[k * 4 + 1] - Y, -d, 0, c, T[k * 4 + 2] - Z, 0, 0, 0, 1); im.setMatrixAt(i, M); }
+        im.instanceMatrix.needsUpdate = true; im.frustumCulled = true; grp.add(im); });
       }
       grp.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.matrixAutoUpdate = false; o.updateMatrix(); } });
       group.add(grp);

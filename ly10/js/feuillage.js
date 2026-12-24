@@ -113,7 +113,7 @@
     for (const k in g.attributes) { const A = g.attributes[k], d = new Float32Array(garde.length * A.itemSize); garde.forEach((i, j) => { for (let e = 0; e < A.itemSize; e++) d[j * A.itemSize + e] = A.array[i * A.itemSize + e]; }); r.setAttribute(k, new THREE.BufferAttribute(d, A.itemSize)); }
     r.setIndex(idx); r.computeBoundingSphere(); return r;
   }
-  const V1 = [0x5c7031, 0x6b7d38, 0x51662c, 0x748440, 0x637a35], V2 = [0x7d8c3f, 0x8b9546, 0x6f8038, 0x86913c], VP = [0x5b7540, 0x677e44, 0x526c3b], VC = [0x4b6439, 0x566f40];
+  const V1 = [0x5c7031, 0x6b7d38, 0x51662c, 0x748440, 0x637a35], V2 = [0x68793b, 0x758440, 0x5c6d35, 0x70803c], VP = [0x5b7540, 0x677e44, 0x526c3b], VC = [0x4b6439, 0x566f40];
   /* Lobes : le platane reprend les bouts de branches du script Sculta (7 charpentières) + un cœur ; les autres en dérivent */
   const L_PLATANE = [[0, 5.0, 0, 1.25, 0.95, 1.25]], L_TILLEUL = [[0, 4.35, 0, 1.45, 1.2, 1.45], [0.2, 5.45, 0.1, 1.3, 1.0, 1.3], [-0.1, 6.45, 0, 0.85, 0.8, 0.85]], L_PIN = [[0, 5.75, 0, 1.6, 0.5, 1.6]];
   { const R = alea(23); for (let j = 0; j < 6; j++) { const a = j * PI / 3 + R() * 0.5, r = 1.75 + R() * 0.5, y = 4.0 + R() * 1.5; L_PLATANE.push([Math.cos(a) * r, y, Math.sin(a) * r, 0.85 + R() * 0.3, 0.55 + R() * 0.2, 0.85 + R() * 0.3]);
@@ -122,13 +122,29 @@
   const L_CYP = []; for (let i = 0; i < 7; i++) { const t = i / 6, r = 0.78 * Math.pow(Math.sin(PI * (0.16 + 0.8 * t)), 0.75) + 0.03; L_CYP.push([Math.sin(i * 2.1) * 0.05, 0.9 + t * 5.75, Math.cos(i * 2.1) * 0.05, r, 0.62, r]); }
   const L_BAC = [[-0.5, 0.74, 0, 0.27, 0.2, 0.22], [0.02, 0.8, 0, 0.29, 0.26, 0.23], [0.5, 0.73, 0, 0.27, 0.2, 0.22]];
   F.stats = {};
+  /* Tronc lointain : anneaux relevés sur le vrai tronc (courbure et épaisseur), puis quatre branches simples sous la couronne.
+     L'allègement par grille effaçait les troncs fins : les arbres semblaient flotter. */
+  function troncLoin(g) {
+    const P = g.attributes.position, C = g.attributes.color, b = [], A = [], N = 5, p = [], n = [], c = [], ix = [];
+    for (let i = 0; i < P.count; i++) { const k = Math.max(0, Math.floor(P.getY(i) / 0.5)); (b[k] = b[k] || []).push(i); }
+    let large = false, r0 = Infinity;
+    for (let k = 0; k < b.length && !large; k++) { const L = b[k]; if (!L || L.length < 8) continue; let x = 0, z = 0; for (const i of L) { x += P.getX(i) / L.length; z += P.getZ(i) / L.length; }
+      const d = L.map((i) => Math.hypot(P.getX(i) - x, P.getZ(i) - z)).sort((a, q) => a - q); if (d[d.length - 1] > 0.75) { large = true; break; }
+      r0 = Math.min(r0, d[d.length >> 1]); A.push([x, k ? k * 0.5 + 0.25 : 0, z, r0, L[0]]); }
+    if (A.length < 2) return null;
+    const tube = (R) => { const o = p.length / 3; for (const [x, y, z, r, i] of R) for (let e = 0; e <= N; e++) { const a = e * 2 * PI / N, u = Math.cos(a), w = Math.sin(a); p.push(x + u * r, y, z + w * r); n.push(u, 0.1, w); c.push(C ? C.getX(i) : 0.3, C ? C.getY(i) : 0.24, C ? C.getZ(i) : 0.18); }
+      for (let k = 0; k < R.length - 1; k++) for (let e = 0; e < N; e++) { const q = o + k * (N + 1) + e, h = q + N + 1; ix.push(q, h, q + 1, q + 1, h, h + 1); } };
+    tube(A); const T = A[A.length - 1];
+    if (large) for (let i = 0; i < 4; i++) { const a = i * PI / 2 + 0.6; tube([[T[0], T[1] - 0.1, T[2], Math.max(0.06, T[3] * 0.8), T[4]], [T[0] + Math.cos(a) * 1.15, T[1] + 1.5, T[2] + Math.sin(a) * 1.15, 0.035, T[4]]]); }
+    const o = new THREE.BufferGeometry(); for (const [k, v] of [['position', p], ['normal', n], ['color', c]]) o.setAttribute(k, new THREE.BufferAttribute(new Float32Array(v), 3)); o.setIndex(ix); o.computeBoundingSphere(); return o;
+  }
   /* À la fin du chargement des GLB : remplace les couronnes des modèles d'arbres (tronc Sculta gardé). */
   F.installe = function (G) {
     if (!THREE.InstancedMesh) return; const M = G.models, lite = LY.gfx && LY.gfx.lod < 2;
     const tri = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
     /* niveaux : [proche, téléphone, lointain] ; tronc : [proche, allégé, lointain] */
     const pose = (nom, src, f) => { const m = M['p:' + src], l = M['p:' + src + '_l'] || m; if (!m) return; const base = m.parts.find((p) => p.kind === 'base'), bl = l.parts.find((p) => p.kind === 'base'); if (!base || !bl) return;
-      const t = sansVert(base.geo), tl = sansVert(bl.geo), feu = [f(0), f(1), f(2)], loin = G.allege(tl, src === 'jardiniere' ? 0.22 : 0.34);
+      const t = sansVert(base.geo), tl = sansVert(bl.geo), feu = [f(0), f(1), f(2)], loin = src !== 'jardiniere' && troncLoin(t) || G.allege(tl, 0.22);
       M['p:' + nom] = { parts: [{ geo: t, kind: 'base' }, { geo: feu[0], kind: 'feuille' }], mid: [lite ? t : tl, feu[1]], lo: [loin, feu[2]] };
       delete M['p:' + nom + '_l']; F.stats[nom] = [tri(t) + tri(feu[0]), tri(lite ? t : tl) + tri(feu[1]), tri(loin) + tri(feu[2])]; };
     const nv = (a, b, c) => (i) => [a, b, c][i];
@@ -145,8 +161,10 @@
     const tronc = (B, h, r) => { const o = v(0, h / 2, 0), q = v(0, h / 2, 0); void o; for (let i = 0; i < 3; i++) { const a = i * 2 * PI / 3, b = a + 2 * PI / 3, k = B.p.length / 3; for (const [an, y] of [[a, 0], [b, 0], [b, h], [a, h]]) { B.p.push(Math.cos(an) * r, y, Math.sin(an) * r); B.n.push(Math.cos(an), 0.1, Math.sin(an)); B.c.push(0.2, 0.155, 0.11); B.u.push(2.5 / COLS, 1 - 1.5 / ROWS); } B.i.push(k, k + 2, k + 1, k, k + 3, k + 2); } return q; };
     const fin = (g, h, r) => { const B = new Cartes(); tronc(B, h, r); const t = B.geo(), L = [t, g], out = new THREE.BufferGeometry(), n = L.map((x) => x.attributes.position.count); for (const k of ['position', 'normal', 'color', 'uv']) { const s = t.attributes[k].itemSize, d = new Float32Array((n[0] + n[1]) * s); d.set(t.attributes[k].array); d.set(g.attributes[k].array, n[0] * s); out.setAttribute(k, new THREE.BufferAttribute(d, s)); }
       out.setIndex(Array.from(t.index.array).concat(Array.from(g.index.array, (i) => i + n[0]))); out.computeBoundingSphere(); return out; };
-    const sapin = new Cartes(), q = v(0, 3, 0); for (let i = 0; i < 3; i++) { const a = i * PI / 3; sapin.carte(v(0, 4.7, 0), v(Math.cos(a) * 2.5, 0, Math.sin(a) * 2.5), v(0, 4.1, 0), q, 'conifere', 0x4d6636, 0.9); }
-    for (const [y, r] of [[2.6, 1.9], [4.6, 1.3]]) sapin.carte(v(0, y, 0), v(r, 0, 0), v(0, 0, r), v(0, y - 3, 0), 'masse', 0x4d6636, 0.75);
+    // sapin : silhouette en trois plans croisés, puis étages de branches retombantes tout autour (plus de « carte en croix » de près)
+    const sapin = new Cartes(), R = alea(53), q = v(0, -1, 0); for (let i = 0; i < 3; i++) { const a = i * PI / 3; sapin.carte(v(0, 4.8, 0), v(Math.cos(a) * 1.95, 0, Math.sin(a) * 1.95), v(0, 4.1, 0), q, 'conifere', 0x4f683f, 0.85); }
+    for (let e = 0; e < 5; e++) { const y = 1.75 + e * 1.3, r = 2.5 - e * 0.42, n = e < 3 ? 6 : 5; for (let i = 0; i < n; i++) { const a = (i + e * 0.5) * 2 * PI / n + (R() - 0.5) * 0.4, rr = r * (0.88 + R() * 0.24), c = Math.cos(a), s = Math.sin(a);
+      sapin.carte(v(c * rr * 0.52, y + (R() - 0.5) * 0.3, s * rr * 0.52), v(-s * rr * 0.62, (R() - 0.5) * 0.3, c * rr * 0.62), v(c * rr * 0.52, -rr * 0.3, s * rr * 0.52), q, 'pin', [0x4f683f, 0x597346, 0x486039][i % 3], 0.86 + e * 0.05); } }
     return [fin(sapin.geo(), 1.4, 0.2),
       fin(couronne([[0, 5.2, 0, 2.1, 1.9, 2.1], [0.9, 4.2, 0.5, 1.6, 1.2, 1.6], [-0.9, 4.4, -0.4, 1.6, 1.3, 1.6]], { n: 11, t: 1.75, nom: 'masse', teintes: V1, creux: 0.4 }, 31), 3.6, 0.22),
       fin(couronne([[0, 6.6, 0, 2.6, 0.7, 2.6]], { n: 9, t: 1.8, nom: 'pin', teintes: VP, fou: 0.8, creux: 0.4 }, 37), 6.2, 0.2)];
