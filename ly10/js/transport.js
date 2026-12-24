@@ -141,9 +141,23 @@
     const states = new Map(); let curR = null;
     const SKIN = [0xe8c4a0, 0xc99a70, 0x9a6a46, 0x6a4430, 0xf0d2b0], CLOTH = [0xb4532a, 0xd29a3c, 0x7a8a4a, 0xe0c8a0, 0x8a5a3a, 0xa04030, 0xc8862e, 0x6a7a5a, 0xf0e2c8, 0x7a3a22];
     const PANTS = [0x2a1e18, 0x3a2a20, 0x4a3a2a, 0x6a5a48, 0x1e1612, 0x5a3424];
-    const CARC = [0xb4532a, 0xe0c8a0, 0xd29a3c, 0x7a3a22, 0xf0e2c8, 0x8a8a5a, 0xa04030];
+    const CARC = [0xe6e6e3, 0x1c1d20, 0x8d9196, 0x5a5e63, 0xc2c5c8, 0x2a3850, 0xe6e6e3, 0x66788a, 0x74201f, 0x3a3d41, 0x33443a, 0xcfcabd];   // parc automobile courant : blancs, gris, noirs, bleus, un peu de rouge et de vert
     const PALS = [{ body: 0xf2f2f0, stripe: 0xc8602a, roof: 0x8a8a8c, door: 0x2a2a2c }, { body: 0xe8e6e2, stripe: 0x8a1a1c, roof: 0x7a7a7c, door: 0x2a2a2c }, { body: 0x3a3a3c, stripe: 0xd8a050, roof: 0x2a2a2c, door: 0x16181a }];   // rames 2026 : livrées claires/graphite
     const LIVS = [{ band: 0xc8602a, tail: 0xc8602a }, { band: 0x7a8a4a, tail: 0x7a8a4a }, { band: 0xd29a3c, tail: 0x8a3a22 }];
+
+    /* voitures : vrais modèles Sculta, un jeu d'instances par modèle et par niveau, créé à la première utilisation */
+    const jeux = new Map(); let halos = null; const HQ = new THREE_.Quaternion(), HM = new THREE_.Matrix4(), HV = new THREE_.Vector3(), HS = new THREE_.Vector3(1, 1, 1), HU = new THREE_.Vector3(0, 1, 0);
+    function jeuVoiture(t, lv) {
+      const nm = LY.Glb.car(t, lv); let d = jeux.get(nm);
+      if (d === undefined) { d = LY.Glb.dynamic(nm, pool.nCar, { shadow: LY.gfx.lod >= 1 && lv < 2, shiny: true }); jeux.set(nm, d); if (d) { d.n = 0; G.add(d.group); } }
+      return d;
+    }
+    function halosVoiture() { // nuit : lueur des phares et des feux au sol
+      if (halos || !LY.carPools) return halos;
+      const mk = (w, l, dx, m) => { const g = new THREE_.PlaneGeometry(w, l); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 2); g.translate(dx, 0.08, 0);
+        const im = new THREE_.InstancedMesh(g, m, pool.nCar); im.count = 0; im.frustumCulled = false; im.renderOrder = 2; im.instanceMatrix.setUsage(THREE_.DynamicDrawUsage); G.add(im); return im; };
+      return (halos = [mk(6, 14, 9.2, LY.carPools.head), mk(3, 2.2, -3.1, LY.carPools.tail)]);
+    }
 
     function ensurePools() {
       if (pool.peds) return;
@@ -300,6 +314,7 @@
     }
     function avancer(S, w, drive, d) {
       w.u += d; let g = 0;
+      if (drive && w.l > 12 && w.u > w.l - 6 && (noeuds(S, drive).get(cle(w.r.p[w.k + (w.d > 0 ? 1 : 0)])) || []).length < 2) { w.d = -w.d; w.u = w.l - w.u; return; }   // rue sans suite : demi-tour avant les bornes
       while (w.u > w.l && g++ < 6) { w.u -= w.l; const b = w.r.p[w.k + (w.d > 0 ? 1 : 0)], a = w.r.p[w.k + (w.d > 0 ? 0 : 1)], fx = (b[0] - a[0]) / w.l, fz = (b[1] - a[1]) / w.l; let best = null, bs = -9;
         for (const o of noeuds(S, drive).get(cle(b)) || []) { if (o.r === w.r && o.k === w.k) continue; const q = o.r.p[o.k + (o.d > 0 ? 1 : 0)], v = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1, cs = ((q[0] - b[0]) * fx + (q[1] - b[1]) * fz) / v; if (cs < -0.75) continue; const sc = cs + Math.random() * 0.9; if (sc > bs) { bs = sc; best = o; } }
         if (best) { w.r = best.r; w.k = best.k; w.d = best.d; } else { w.d = -w.d; w.u = 0; }   // bout de rue : demi-tour
@@ -363,17 +378,27 @@
       }
       if (!pool.foule) pool.peds.count = pool.heads.count = n; pool.peds.instanceMatrix.needsUpdate = pool.heads.instanceMatrix.needsUpdate = true; pool.peds.instanceColor.needsUpdate = pool.heads.instanceColor.needsUpdate = true;
       n = 0; const VL = (LY.vehLive = []); // voitures de la région : montables (rue.js)
+      const GL = LY.Glb && LY.Glb.ready && LY.Glb.car && LY.Glb.dynamic ? LY.Glb : null, cl0 = LY.gfx.carLod || [16, 45], ck = LY.gfx.touch ? Math.sqrt(LY.gfx.budgetK || 1) : 1, hal = GL && halosVoiture(); let nh = 0;
+      for (const d of jeux.values()) if (d) d.n = 0;
       for (const w of drivers) {
         if (w.gone) { if (T < w.gone) continue; w.gone = 0; spawn(R, c, w, true, true); }   // voiture prise par le joueur : une autre arrive plus tard
         upd(w, true); if (S && w.vide) continue; const x = S ? w.x : w.ax === 'x' ? w.lane : w.s, z = S ? w.z : w.ax === 'x' ? w.s : w.lane, y = S ? w.y : c.base + 0.1, yaw = S ? w.yaw : w.ax === 'x' ? (w.dir > 0 ? 0 : Math.PI) : (w.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
-        D.position.set(x, y, z); D.rotation.set(0, yaw - Math.PI / 2, S ? Math.atan2(S.rh(x + w.fx * 1.8, z + w.fz * 1.8) - S.rh(x - w.fx * 1.8, z - w.fz * 1.8), 3.6) : 0);   // les voitures ont l'avant en +X
-        D.scale.setScalar(1); D.updateMatrix();
-        VL.push({ x, z, y, rot: yaw, id: 'berline', col: CARC[w.col % CARC.length], v: w.v, take: () => { w.gone = T + 25; } });
-        pool.cars.setMatrixAt(n, D.matrix); pool.cars.setColorAt(n, col.setHex(CARC[w.col % CARC.length])); n++;
+        const pente = S ? Math.atan2(S.rh(x + w.fx * 1.8, z + w.fz * 1.8) - S.rh(x - w.fx * 1.8, z - w.fz * 1.8), 3.6) : 0, teinte = CARC[w.col % CARC.length], mod = GL ? GL.pickCar((w.col % 9973) / 9973) : 0;   // les voitures ont l'avant en +X
+        VL.push({ x, z, y, rot: yaw, id: GL ? GL.CARS[mod] : 'berline', col: teinte, v: w.v, take: () => { w.gone = T + 25; } });
+        const dj = Math.hypot(x - P.pos.x, z - P.pos.z), jv = GL && jeuVoiture(mod, dj < cl0[0] * ck ? 0 : dj < cl0[1] * ck ? 1 : 2);
+        if (jv) {
+          if (jv.n < pool.nCar) jv.set(jv.n++, x, y, z, yaw - Math.PI / 2, 1, teinte, pente);
+          if (hal && dj < 90 && nh < pool.nCar) { HQ.setFromAxisAngle(HU, yaw - Math.PI / 2); HM.compose(HV.set(x, y, z), HQ, HS); for (const h of hal) h.setMatrixAt(nh, HM); nh++; }
+          continue;
+        }
+        D.position.set(x, y, z); D.rotation.set(0, yaw - Math.PI / 2, pente); D.scale.setScalar(1); D.updateMatrix();
+        pool.cars.setMatrixAt(n, D.matrix); pool.cars.setColorAt(n, col.setHex(teinte)); n++;
       }
+      for (const d of jeux.values()) if (d) { d.count(d.n); d.flush(); }
+      if (hal) for (const h of hal) { h.count = nh; h.visible = nh > 0 && h.material.opacity > 0.01; h.instanceMatrix.needsUpdate = true; }
       pool.cars.count = n; pool.cars.instanceMatrix.needsUpdate = true; pool.cars.instanceColor.needsUpdate = true;
     }
-    function popOff() { LY.vehLive = []; if (pool.peds) pool.peds.count = pool.heads.count = pool.cars.count = 0; if (pool.foule) { pool.foule.begin(); pool.foule.end(); } popR = null; }
+    function popOff() { LY.vehLive = []; if (pool.peds) pool.peds.count = pool.heads.count = pool.cars.count = 0; if (pool.foule) { pool.foule.begin(); pool.foule.end(); } for (const d of jeux.values()) if (d) d.count(0); if (halos) for (const h of halos) h.count = 0; popR = null; }
 
     /* ---- mise à jour par image ---- */
     function update(dt, T) {

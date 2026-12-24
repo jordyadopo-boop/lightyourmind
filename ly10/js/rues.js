@@ -223,6 +223,25 @@
       return { B, G, T, F, FX, cnt, tris: (B.p.length + G.p.length + T.p.length + F.p.length) / 9 };
     }
 
+    /* Quatre affiches dessinées (canvas 1024×672) : boissons, concert, voyage, exposition — marques et lieux inventés. */
+    function affiches() {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 688; const x = c.getContext('2d');
+      const T = [['#0f4a5c', '#f2b24a', 'SOLÉA', "L'eau qui pétille"], ['#3a1636', '#ff8a5a', 'NUIT JAZZ', 'Vendredi · Le Phare'], ['#1f5a86', '#f4e4c0', 'YLMARA', 'Partez au large'], ['#6a2418', '#f0d8a8', 'OCRES', 'Musée des Terres']];
+      T.forEach(([bg, fg, t, st], i) => {
+        const X = i * 256; x.save(); x.beginPath(); x.rect(X, 0, 256, 688); x.clip();
+        const g = x.createLinearGradient(0, 0, 0, 688); g.addColorStop(0, bg); g.addColorStop(1, '#120e12'); x.fillStyle = g; x.fillRect(X, 0, 256, 688);
+        x.fillStyle = fg; x.strokeStyle = fg;
+        if (i === 0) { x.globalAlpha = 0.9; x.beginPath(); x.moveTo(X + 104, 190); x.lineTo(X + 152, 190); x.lineTo(X + 154, 250); x.quadraticCurveTo(X + 184, 280, X + 180, 330); x.lineTo(X + 174, 520); x.lineTo(X + 82, 520); x.lineTo(X + 76, 330); x.quadraticCurveTo(X + 72, 280, X + 102, 250); x.fill(); x.fillStyle = bg; x.fillRect(X + 80, 350, 96, 70); x.fillStyle = '#fff'; for (let k = 0; k < 26; k++) { x.globalAlpha = 0.5; x.beginPath(); x.arc(X + 30 + (k * 53) % 200, 180 + (k * 97) % 350, 3 + k % 5, 0, 7); x.fill(); } }
+        else if (i === 1) { x.lineWidth = 5; for (let k = 0; k < 5; k++) { x.globalAlpha = 0.35 + k * 0.13; x.beginPath(); for (let u = 0; u <= 256; u += 8) x.lineTo(X + u, 300 + k * 26 + Math.sin(u * 0.03 + k * 0.7) * 34); x.stroke(); } x.globalAlpha = 1; for (const [a, b] of [[60, 330], [130, 290], [200, 380]]) { x.beginPath(); x.ellipse(X + a, b, 17, 12, -0.4, 0, 7); x.fill(); x.fillRect(X + a + 12, b - 78, 5, 78); } }
+        else if (i === 2) { x.beginPath(); x.arc(X + 172, 260, 44, 0, 7); x.fill(); for (let k = 0; k < 6; k++) { x.fillStyle = ['#2d7fae', '#276f9c', '#216089', '#1b5176', '#154263', '#0f3350'][k]; x.beginPath(); x.moveTo(X, 688); for (let u = 0; u <= 256; u += 8) x.lineTo(X + u, 360 + k * 34 + Math.sin(u * 0.045 + k * 1.7) * 9); x.lineTo(X + 256, 688); x.fill(); } x.fillStyle = '#fff'; x.beginPath(); x.moveTo(X + 92, 400); x.lineTo(X + 92, 268); x.lineTo(X + 150, 392); x.fill(); x.beginPath(); x.moveTo(X + 84, 400); x.lineTo(X + 84, 296); x.lineTo(X + 48, 394); x.fill(); x.fillStyle = '#5a2a1a'; x.beginPath(); x.moveTo(X + 40, 408); x.lineTo(X + 160, 408); x.lineTo(X + 138, 432); x.lineTo(X + 60, 432); x.fill(); }
+        else { for (let k = 0; k < 9; k++) { x.globalAlpha = 0.92; x.fillStyle = ['#e0a050', '#b85a30', '#f0d8a8', '#8a3a22'][k % 4]; x.beginPath(); x.ellipse(X + 128 + Math.sin(k * 2.1) * 62, 370 + Math.cos(k * 1.7) * 130, 46 - k * 3, 74 - k * 5, k * 0.7, 0, 7); x.fill(); } }
+        x.globalAlpha = 1; x.fillStyle = fg; x.textAlign = 'center'; x.shadowColor = 'rgba(0,0,0,0.6)'; x.shadowBlur = 6;
+        let fs = 58; do { fs -= 2; x.font = 'bold ' + fs + 'px Georgia, serif'; } while (x.measureText(t).width > 226); x.fillText(t, X + 128, 116);
+        x.font = '24px Arial, sans-serif'; x.fillStyle = '#fff'; x.fillText(st, X + 128, 612); x.restore();
+      });
+      const tx = new THREE.CanvasTexture(c); tx.anisotropy = 4; return tx;
+    }
+
     /* ---------- Assemblage ---------- */
     const lod = Math.max(0, Math.min(3, (LY.gfx && LY.gfx.lod) | 0));
     const P = plan(lod), R = build(P);
@@ -249,6 +268,17 @@
       const Gb = LY.Glb; if (!Gb.ready || Object.values(PK).some(([n]) => !Gb.prop(n))) return;
       const g = new THREE.Group(); g.name = 'ruesMobilierGlb';
       for (const k in PK) { const l = P.items.filter(it => it.k === k); if (l.length) g.add(Gb.place(Gb.prop(PK[k][0]), l.map(it => ({ x: it.x, y: Y, z: it.z, rot: it.rot + PK[k][1] })), { lo: Gb.prop(PK[k][0] + '_l'), cell: 32 })); }
+      // affiches des abribus (réclames inventées) posées sur les deux faces du caisson lumineux
+      const bus = P.items.filter(it => it.k === 'abribus');
+      if (bus.length) {
+        const A = new LY.Builder(), blanc = new THREE.Color(1, 1, 1);
+        bus.forEach((it, i) => {
+          const r = it.rot + PI, cr = Math.cos(r), sr = Math.sin(r), pt = (x, y, z) => [it.x + x * cr + z * sr, Y + y, it.z - x * sr + z * cr];
+          for (const s of [-1, 1]) { const x = 1.54 + s * 0.072, k = (i * 2 + (s > 0 ? 1 : 0)) % 4, u0 = k / 4, u1 = u0 + 0.25, z = -0.03;
+            A.quad(pt(x, 0.52, z + s * 0.29), pt(x, 0.52, z - s * 0.29), pt(x, 2.08, z - s * 0.29), pt(x, 2.08, z + s * 0.29), blanc, [u0, 0, u1, 0, u1, 1, u0, 1]); }
+        });
+        const am = A.mesh(LY.matLueur(0.62, 0.72, { map: affiches() })); am.name = 'ruesAffiches'; am.frustumCulled = false; g.add(am);
+      }
       scene.add(g); fcells.visible = false; S.mobGlb = g;
     });
     const cols = [];

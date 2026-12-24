@@ -58,11 +58,12 @@
           vec2 uv = vUv - lens * drop * dd * 0.06;
           vec3 c = fx > 0.5 ? fxaa(uv) : texture2D(t, uv).rgb;
           vec3 bl = texture2D(b0, vUv).rgb * 0.6 + texture2D(b1, vUv).rgb * 0.9;
+          bl /= 1.0 + 0.7 * max(bl.r, max(bl.g, bl.b));   // les grandes surfaces claires ne s'éblouissent pas elles-mêmes, les petites lampes gardent leur halo
           c += bl * bloom * vec3(1.0, 0.95, 0.88);
           // bokeh nocturne : halos en disque autour des lumières vives (anneau de 8 prises sur le flou large, sans profondeur de champ)
           if (night > 0.05) { vec3 bk = vec3(0.0); vec2 rr = vec2(0.016 / aspect, 0.016);
             for (int i = 0; i < 8; i++) { float a = float(i) * 0.785398; bk += texture2D(b1, vUv + vec2(cos(a), sin(a)) * rr).rgb; }
-            c += bk * 0.125 * night * 0.55 * vec3(1.0, 0.9, 0.95); }
+            c += bk * 0.125 * night * 0.3 * vec3(1.0, 0.9, 0.95); }
           // courbe filmique (exposition plus forte la nuit)
           c = aces(c * mix(1.18, 1.45, night) * (1.0 + flash * 0.22));
           // étalonnage chaud : ombres brunes, hautes lumières dorées
@@ -98,6 +99,7 @@
         comp.uniforms.aspect.value = w / h; comp.uniforms.px.value.set(1 / main.width, 1 / main.height);
       },
       render(scene, camera, state) {
+        if (LY.Mat && LY.Mat.origine) LY.Mat.origine(camera.position.x, camera.position.z);
         renderer.setRenderTarget(main); renderer.render(scene, camera);
         LY.frameTris = renderer.info.render.triangles; LY.frameNo = (LY.frameNo || 0) + 1; LY.frameCalls = renderer.info.render.calls; // mesure scène seule (hors passes post)
         bright.uniforms.t.value = main.texture; bright.uniforms.thr.value = state.night > 0.5 ? 0.55 : 0.8;
@@ -111,7 +113,7 @@
         const u = comp.uniforms;
         u.b0.value = lv[0][0].texture; u.b1.value = lv[1][0].texture;
         u.night.value = state.night; u.wet.value = state.wet; u.flash.value = state.flash || 0; u.gold.value = state.gold || 0; u.lens.value = state.lens || 0; u.time.value = (u.time.value + 0.61) % 100;
-        u.bloom.value = (0.36 + 0.75 * state.night) * (1 - 0.55 * (LY.altHi || 0));
+        u.bloom.value = (0.36 + 0.3 * state.night) * (1 - 0.55 * (LY.altHi || 0));
         pass(comp, null);
       },
       dispose() {

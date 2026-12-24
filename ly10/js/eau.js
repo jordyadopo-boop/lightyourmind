@@ -314,19 +314,23 @@
             vec3 uc = mix(vec3(0.05, 0.30, 0.38), vec3(0.50, 0.86, 0.90), smoothstep(0.35, 0.95, up)) + vec3(0.05, 0.09, 0.09) * rid + vec3(0.20, 0.26, 0.24) * fil * up; `;
     function swell(m, rect) {
       m.onBeforeCompile = (sh) => {
-        sh.uniforms.uT = swellT; sh.uniforms.uNightW = WU.uNight; sh.uniforms.uSkA = WU.uSkyA; sh.uniforms.uSkB = WU.uSkyB; sh.uniforms.uSunW = WU.uSun; sh.uniforms.uSunK = WU.uSunK; sh.uniforms.uRect = { value: rect || new THREE.Vector4(1, 1, -1, -1) };
+        sh.uniforms.uT = swellT; sh.uniforms.uNightW = WU.uNight; sh.uniforms.uSkA = WU.uSkyA; sh.uniforms.uSkB = WU.uSkyB; sh.uniforms.uSunW = WU.uSun; sh.uniforms.uSunK = WU.uSunK; sh.uniforms.uRect = { value: rect || new THREE.Vector4(1, 1, -1, -1) }; sh.uniforms.tFo = fonds.u; sh.uniforms.uFoO = fonds.o;
         sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = 'uniform float uT, uNightW, uSunK; uniform vec3 uSkA, uSkB, uSunW; uniform vec4 uRect; varying vec3 vWp;\n' + sh.fragmentShader.replace('#include <fog_fragment>', `{
+        sh.fragmentShader = 'uniform float uT, uNightW, uSunK; uniform vec3 uSkA, uSkB, uSunW; uniform vec4 uRect; uniform sampler2D tFo; uniform vec3 uFoO; varying vec3 vWp;\n' + LY.RIDES + sh.fragmentShader.replace('#include <fog_fragment>', `{
           vec3 wV = normalize(cameraPosition - vWp); float nk = 1.0 - uNightW * 0.85, dW = length(cameraPosition - vWp), al = 0.97;
           vec3 cW;
           if (cameraPosition.y < vWp.y) {${DESSOUS} cW = uc * (1.0 - uNightW * 0.78); }
           } else {
-            vec3 wN = normalize(vec3(-gr.x * fadeS, 1.0, -gr.y * fadeS)), wR = reflect(-wV, wN); float vert = clamp(wV.y, 0.0, 1.0), fr = pow(1.0 - max(dot(wV, wN), 0.0), 4.0), so = max(dot(wR, uSunW), 0.0);
+            vec3 wN = normalize(vec3(-gr.x * fadeS * 0.35 - rd.x, 1.0, -gr.y * fadeS * 0.35 - rd.y)), wR = reflect(-wV, wN); float vert = clamp(wV.y, 0.0, 1.0), fr = pow(1.0 - max(dot(wV, wN), 0.0), 4.0), so = max(dot(wR, uSunW), 0.0);
             cW = mix(vec3(0.03, 0.21, 0.40), vec3(0.10, 0.52, 0.72), vert) * (0.3 + 0.7 * nk);
-            cW = mix(cW, mix(uSkA, uSkB, clamp(wR.y * 3.0, 0.0, 1.0)), fr * 0.45) + vec3(0.05, 0.07, 0.07) * (sin(p3) + sin(p4)) * nk * exp(-dW * 0.02);
-            cW += vec3(1.0, 0.9, 0.7) * (pow(so, 220.0) * 2.0 + pow(so, 24.0) * 0.16) * uSunK;
-            float cr = smoothstep(1.35, 1.9, sin(p1) * 0.5 + sin(p2) * 0.6 + sin(p3) * 0.45 + sin(p4) * 0.45); cW = mix(cW, vec3(0.95, 0.97, 0.95) * (0.3 + 0.7 * nk), cr * 0.45 * exp(-dW * 0.006));
-            al = mix(0.80, 0.98, clamp(fr * 1.6 + dW * 0.012, 0.0, 1.0)); }
+            cW = mix(cW, mix(uSkA, uSkB, clamp(wR.y * 3.0, 0.0, 1.0)), fr * 0.45) + (vec3(0.012, 0.022, 0.024) * (sin(p3) + sin(p4)) * exp(-dW * 0.02) + vec3(0.09, 0.18, 0.20) * rd.z) * nk;
+            cW += vec3(1.0, 0.9, 0.7) * (pow(so, 420.0) * 2.4 + pow(so, 60.0) * 0.08) * uSunK;
+            float cr = smoothstep(1.55, 2.1, sin(p1) * 0.5 + sin(p2) * 0.6 + sin(p3) * 0.45 + sin(p4) * 0.45 + rd.z * 0.9) * smoothstep(0.05, 0.35, rd.z); cW = mix(cW, vec3(0.95, 0.97, 0.95) * (0.3 + 0.7 * nk), cr * 0.45 * exp(-dW * 0.006));
+            al = mix(0.80, 0.98, clamp(fr * 1.6 + dW * 0.012, 0.0, 1.0));
+            // eau mince au bord : profondeur réelle (carte des fonds autour de la caméra, ou talus de Néo-Ardent), turquoise puis transparente
+            float pr = 9.0; if (uRect.z > uRect.x) pr = 0.12 * length(max(max(uRect.xy - vWp.xz, vWp.xz - uRect.zw), 0.0)) - 0.47;
+            else if (uFoO.z > 0.0) { vec2 fu = (vWp.xz - uFoO.xy) / uFoO.z; vec2 fb = min(fu, 1.0 - fu); if (min(fb.x, fb.y) > 0.0) pr = mix(9.0, texture2D(tFo, fu).r * 4.0 - 0.5, smoothstep(0.0, 0.08, min(fb.x, fb.y))); }
+            pr += rd.z * 0.12; cW = mix(cW, vec3(0.20, 0.60, 0.70) * (0.25 + 0.75 * nk), (1.0 - smoothstep(0.1, 2.2, pr)) * 0.45 * (1.0 - fr)); al = mix(al, 1.0, smoothstep(1.6, 3.2, pr)) * smoothstep(0.0, 0.75, pr); } // au large, opaque : le bord du terrain ne se devine plus dessous
           gl_FragColor = vec4(cW, al); }
           #include <fog_fragment>`).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
           if (vWp.x > uRect.x && vWp.x < uRect.z && vWp.z > uRect.y && vWp.z < uRect.w) discard;
@@ -335,20 +339,20 @@
           float p2 = dot(q, vec2(-0.012, 0.043)) + uT * 0.95; gr += vec2(-0.012, 0.043) * cos(p2) * 6.0;
           float p3 = dot(q, vec2(0.17, 0.11)) + uT * 2.1; gr += vec2(0.17, 0.11) * cos(p3) * 0.5;
           float p4 = dot(q, vec2(-0.13, 0.21)) + uT * 2.6; gr += vec2(-0.13, 0.21) * cos(p4) * 0.35;
-          float fadeS = 1.0 / (1.0 + length(vViewPosition) * 0.004);
-          vec3 swN = normalize((viewMatrix * vec4(-gr.x * fadeS, 1.0, -gr.y * fadeS, 0.0)).xyz);
+          float fadeS = 1.0 / (1.0 + length(vViewPosition) * 0.004); vec3 rd = rides(q, uT, length(vViewPosition));
+          vec3 swN = normalize((viewMatrix * vec4(-gr.x * fadeS * 0.35 - rd.x, 1.0, -gr.y * fadeS * 0.35 - rd.y, 0.0)).xyz);
           normal = normalize(mix(normal, swN, 0.85));`);
       };
       m.needsUpdate = true; return m;
     }
     /** Fond vu à travers l'eau : sous la surface, teinte bleu-vert, assombrissement avec la profondeur et caustiques ; sable mouillé juste au-dessus. */
-    function fondEau(m, y0) {
-      m.onBeforeCompile = (sh) => {
+    function fondEau(m, y0, ex) { // uY0, uExN en uniforms : les matériaux jumeaux partagent le même programme
+      m.onBeforeCompile = (sh) => { sh.uniforms.uY0 = { value: y0 }; sh.uniforms.uExN = { value: ex || 1 };
         sh.uniforms.uT = swellT; sh.uniforms.uNightW = WU.uNight;
         sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = 'uniform float uT, uNightW; varying vec3 vWp;\n' + sh.fragmentShader.replace('#include <fog_fragment>', `{
-          float pf = ${y0.toFixed(3)} - vWp.y, bord = sin(vWp.x * 0.35 + uT * 0.25) * 0.05 + sin(vWp.x * 0.13 - uT * 0.5) * 0.05, wet = smoothstep(-0.42, -0.12, pf + bord);
-          gl_FragColor.rgb *= mix(0.62, 1.0, uNightW) * mix(vec3(1.0), vec3(0.66, 0.60, 0.55), wet);
+        sh.fragmentShader = 'uniform float uT, uNightW, uY0, uExN; varying vec3 vWp;\n' + sh.fragmentShader.replace('#include <fog_fragment>', `{
+          float pf = uY0 - vWp.y, bord = sin(vWp.x * 0.35 + uT * 0.25) * 0.05 + sin(vWp.x * 0.13 - uT * 0.5) * 0.05, wet = smoothstep(-0.42, -0.12, pf + bord);
+          gl_FragColor.rgb *= mix(0.62, uExN, uNightW) * mix(vec3(1.0), vec3(0.66, 0.60, 0.55), wet);
           if (pf > 0.0) { vec2 cp = vWp.xz * 0.9; float ca = pow(max(0.0, sin(cp.x * 2.0 + uT * 1.2 + sin(cp.y * 1.7 + uT * 0.8) * 1.5) * sin(cp.y * 2.3 - uT + sin(cp.x * 1.9 - uT * 0.6) * 1.4)), 2.0);
             float k = smoothstep(0.0, 0.5, pf); vec3 te = mix(vec3(0.62, 0.95, 0.96), vec3(0.20, 0.56, 0.78), smoothstep(0.5, 9.0, pf));
             gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, vec3(0.9)) * te + vec3(0.30, 0.36, 0.30) * ca * exp(-pf * 0.12) * (1.0 - uNightW * 0.9), k); } }
@@ -356,7 +360,47 @@
       };
       return m;
     }
-    const merBleue = (R) => { if (!R || !R.sea || R.sea.userData.bleue) return; R.sea.userData.bleue = true; const m0 = R.sea.material; R.sea.material = swell(new THREE.MeshPhongMaterial({ color: 0x1f6f9a, transparent: true, side: THREE.DoubleSide })); m0.dispose(); };
+    /* Carte des fonds : profondeur sous la mer de la région autour de la caméra (3 m par case, remplie par bandes), pour une eau transparente au rivage */
+    const fonds = { N: 96, C: 3, u: { value: null }, o: { value: new V3(0, 0, 0) }, R: null, j: -1, x: 1e9, z: 1e9 };
+    { const n = fonds.N; fonds.d = new Uint8Array(n * n * 4).fill(255); fonds.t = new THREE.DataTexture(new Uint8Array(n * n * 4).fill(255), n, n, THREE.RGBAFormat); fonds.t.magFilter = fonds.t.minFilter = THREE.LinearFilter; fonds.t.needsUpdate = true; fonds.u.value = fonds.t; }
+    function fondsMaj() {
+      const R = LY.region, n = fonds.N, C = fonds.C, c = ctx.camera.position; if (!R || !R.h || !R.sea || !R.active || P.ly10 || P.ship) return;
+      if (fonds.R !== R) { fonds.R = R; fonds.x = 1e9; fonds.o.value.z = 0; fonds.j = -1; }
+      if (fonds.j < 0 && Math.hypot(c.x - fonds.x, c.z - fonds.z) > 36) { fonds.x = Math.round(c.x / C) * C; fonds.z = Math.round(c.z / C) * C; fonds.j = 0; }
+      if (fonds.j < 0) return;
+      for (let k = 0; k < 8 && fonds.j < n; k++, fonds.j++) for (let i = 0; i < n; i++) fonds.d[(fonds.j * n + i) * 4] = Math.max(0, Math.min(255, (R.SEA_Y - R.h(fonds.x + (i + 0.5 - n / 2) * C, fonds.z + (fonds.j + 0.5 - n / 2) * C) + 0.5) / 4 * 255));
+      if (fonds.j >= n) { fonds.t.image.data.set(fonds.d); fonds.t.needsUpdate = true; fonds.o.value.set(fonds.x - n * C / 2, fonds.z - n * C / 2, n * C); fonds.j = -1; }
+    }
+    /* Sable des côtes de la région (toutes les villes du monde, Ylmara) : grain et rides du sable de Solène, sable mouillé, frange d’écume qui avance et recule */
+    function sableCote(R) {
+      const m = R && R.terrMat; if (!m || m.userData.cote) return; m.userData.cote = true; sableMat().dispose(); const Y = R.SEA_Y;
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uT = swellT; sh.uniforms.uCam = { value: ctx.camera.position }; /* three ne transmet pas cameraPosition aux matériaux Lambert */ sh.uniforms.uNightW = WU.uNight; sh.uniforms.tSa = { value: sableT[0] };
+        sh.vertexShader = 'varying vec3 vWp, vNt;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vNt = mat3(modelMatrix) * normal;');
+        sh.fragmentShader = 'uniform float uT, uNightW; uniform vec3 uCam; uniform sampler2D tSa; varying vec3 vWp, vNt;\n' + LY.RIDES + sh.fragmentShader.replace('#include <fog_fragment>', `
+          float hy = vWp.y - (${Y.toFixed(3)});
+          if (hy < 6.0) {
+            float D = length(uCam - vWp), jour = 1.0 - uNightW * 0.84, sab = (1.0 - smoothstep(1.6, 5.0, hy)) * (1.0 - smoothstep(0.05, 0.16, distance(normalize(vColor), vec3(0.719, 0.584, 0.379))));
+            vec3 g1 = texture2D(tSa, vWp.xz * 0.25).rgb, g2 = texture2D(tSa, vWp.zx * 0.037 + 0.3).rgb; // deux échelles : pas de motif répété visible
+            float gr = mix(1.0, (g1.r / 0.84), exp(-D * 0.02)) * (g2.r / 0.84), ta = rn(vWp.xz * 0.045).x + rn(vWp.xz * 0.19).x * 0.5;
+            gl_FragColor.rgb *= mix(vec3(1.0), mix(vec3(0.60, 0.575, 0.545), vec3(1.0), uNightW) * (gr * gr) * (1.0 + ta * 0.16), sab);
+            // distance au bord de l’eau d’après la pente réelle
+            float pen = clamp(length(vNt.xz) / max(abs(vNt.y), 1e-3), 0.05, 0.6), d = -hy / pen; vec2 w = vWp.xz;
+            if ((d > -7.0 || hy < 0.8) && D < 260.0) {
+              float lobe = rn(w * 0.21 + uT * 0.03).x * 2.6 + rn(w * 0.8 + 7.0).x * 0.9, flux = 0.75 * sin(uT * 0.62 + 2.4 * rn(w * 0.05).x), e = d + 0.95 + lobe * 0.75 + flux;
+              vec2 q = w + vec2(flux * 0.4) + rn(w * 1.3 + 9.0).yz * 0.25;
+              float l = 0.5 + rn(q * 2.4 + vec2(uT * 0.10, -uT * 0.16)).x * 0.5 + rn(q * 6.0 - uT * 0.2).x * 0.32 + rn(q * 15.0).x * 0.18, trous = abs(l - 0.5) * 2.0, loin = exp(-D * 0.01);
+              float hum = max(smoothstep(-3.4, -1.7, d + lobe * 0.8), 1.0 - smoothstep(0.34, 0.62, hy + lobe * 0.05)); gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.57, 0.53), hum);
+              float nap = smoothstep(0.0, 0.5, e); gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(0.40, 0.37, 0.30), vec3(0.30, 0.54, 0.58), smoothstep(-0.8, 3.0, d)) * jour, nap * mix(0.35, 0.7, smoothstep(-0.7, 2.0, d)));
+              float front = smoothstep(-0.02, 0.07, e) * smoothstep(0.62, 0.06, e - (l - 0.5) * 0.9) * smoothstep(0.24, 0.5, l + 0.1), dent = smoothstep(0.0, 0.2, e) * smoothstep(3.6, 0.4, e + (l - 0.5) * 2.0) * smoothstep(0.24, 0.05, trous) * 0.8;
+              float e2 = d - 3.8 + lobe * 0.9 - flux * 0.8, rang2 = smoothstep(0.0, 0.25, e2) * smoothstep(1.7, 0.2, e2 + (l - 0.5) * 2.2) * smoothstep(0.42, 0.62, l) * 0.6;
+              gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(0.56, 0.62, 0.64), vec3(0.80, 0.82, 0.81), smoothstep(0.35, 0.65, l)) * jour, clamp(max(front, max(dent, rang2)), 0.0, 1.0) * 0.9 * mix(0.6, 1.0, loin) * mix(1.0, 0.72, uNightW)); }
+          }
+          #include <fog_fragment>`);
+      };
+      m.needsUpdate = true;
+    }
+    const merBleue = (R) => { if (!R || !R.sea || R.sea.userData.bleue) return; R.sea.userData.bleue = true; const m0 = R.sea.material; R.sea.material = swell(new THREE.MeshPhongMaterial({ color: 0x1f6f9a, transparent: true, side: THREE.DoubleSide })); m0.dispose(); sableCote(R); };
     merBleue(LY.region); // les régions des autres pays sont créées à l'arrivée : même eau posée à la mise à jour
     // mer de Néo-Ardent : fond qui plonge depuis les rivages, océan sans bord qui suit la caméra
     const lySea = new THREE.Group(); ly10.group.add(lySea);
@@ -366,7 +410,8 @@
       const p = g.attributes.position, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
       for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, z = p.getZ(i) + cz, d = lyOut(x, z); p.setX(i, x); p.setZ(i, z); p.setY(i, d > 0 ? -0.03 - Math.min(40, d * 0.12) : -0.3); }
       g.computeVertexNormals();
-      const bed = new THREE.Mesh(g, fondEau(mat(0xb9a07a, { roughness: 1 }), LYSEA.y)); bed.receiveShadow = true; lySea.add(bed);
+      { const u = g.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) / 4, p.getZ(i) / 4); }
+      const bed = new THREE.Mesh(g, fondEau(sableMat(), LYSEA.y, 0.3)); bed.receiveShadow = true; lySea.add(bed);
       const oc = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000).rotateX(-Math.PI / 2), swell(new THREE.MeshPhongMaterial({ color: 0x1f6f9a, transparent: true, side: THREE.DoubleSide, depthWrite: false }), new THREE.Vector4(b.x0, b.z0, b.x1, b.z1)));
       oc.position.y = LYSEA.y; oc.frustumCulled = false; oc.renderOrder = 1; lySea.add(oc); lySea.userData.oc = oc;
     }
@@ -377,19 +422,20 @@
       side: THREE.DoubleSide, uniforms: { uT: { value: 0 }, uK: { value: 1 }, uNight: WU.uNight },
       vertexShader: 'varying vec2 vP; varying vec3 vWp; void main(){ vP = position.xy; vWp = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: [
-        'uniform float uT, uK, uNight; varying vec2 vP; varying vec3 vWp;',
+        'uniform float uT, uK, uNight; varying vec2 vP; varying vec3 vWp;', LY.RIDES,
         'void main(){ float r = length(vP) / ' + LAKE.r.toFixed(1) + ';',
         ' float w = sin(vP.x * 0.9 + uT * 1.3) * sin(vP.y * 0.8 - uT * 1.1) * uK + sin(length(vP) * 1.6 - uT * 2.0) * 0.5 * uK;',
         ' vec3 wV = normalize(cameraPosition - vWp); if (cameraPosition.y < vWp.y) {' + DESSOUS + ' gl_FragColor = vec4(uc * (1.0 - uNight * 0.7), 0.97); return; } }',
         // source chaude claire au centre, bleu profond autour, eau peu profonde turquoise au bord
-        ' float fr = pow(1.0 - clamp(wV.y, 0.0, 1.0), 4.0); vec3 deep = vec3(0.03, 0.27, 0.46), hot = vec3(0.20, 0.66, 0.76);',
-        ' vec3 c = mix(mix(hot, deep, smoothstep(0.05, 0.6, r)), vec3(0.22, 0.68, 0.74), smoothstep(0.8, 1.0, r)) + vec3(0.6, 0.8, 0.85) * max(0.0, w) * 0.14; c = mix(c, vec3(0.42, 0.62, 0.80), fr * 0.4) * (1.0 - uNight * 0.62);',
-        ' gl_FragColor = vec4(c, 0.88 - smoothstep(0.9, 1.0, r) * 0.45); }'
+        ' vec3 rd = rides(vP * 1.6, uT, length(cameraPosition - vWp)); float fr = pow(1.0 - clamp(dot(wV, normalize(vec3(-rd.x, 1.0, rd.y))), 0.0, 1.0), 4.0); vec3 deep = vec3(0.03, 0.27, 0.46), hot = vec3(0.20, 0.66, 0.76);',
+        ' vec3 c = mix(mix(hot, deep, smoothstep(0.05, 0.6, r)), vec3(0.22, 0.68, 0.74), smoothstep(0.8, 1.0, r)) + vec3(0.6, 0.8, 0.85) * max(0.0, w) * 0.025 + vec3(0.10, 0.20, 0.22) * rd.z; c = mix(c, vec3(0.42, 0.62, 0.80), fr * 0.4) * (1.0 - uNight * 0.62);',
+        ' gl_FragColor = vec4(c, 0.90 * (1.0 - smoothstep(0.955, 0.998, r + rd.z * 0.012))); }'
       ].join('\n')
     });
     const disc = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r, 48), lakeM); disc.rotation.x = -Math.PI / 2; disc.position.set(LAKE.x, LAKE.y, LAKE.z); disc.renderOrder = 2; lake.add(disc);
     const bed = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r, 32), new THREE.MeshLambertMaterial({ color: 0x7f8f7a })); bed.rotation.x = -Math.PI / 2; bed.position.set(LAKE.x, -2.9, LAKE.z); lake.add(bed);
-    const shore = new THREE.Mesh(new THREE.RingGeometry(LAKE.r, LAKE.r + 2.4, 48), mat(0xb89a70, { roughness: 1 })); shore.rotation.x = -Math.PI / 2; shore.position.set(LAKE.x, 0.03, LAKE.z); shore.receiveShadow = true; lake.add(shore);
+    const sg = new THREE.RingGeometry(LAKE.r, LAKE.r + 6, 96, 3); { const p = sg.attributes.position, u = sg.attributes.uv; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i); const r = Math.hypot(x, y), a = Math.atan2(y, x), k = Math.max(0, (r - LAKE.r) / 6), q = 1 + k * (0.9 * Math.sin(a * 5 + 1) + 0.7 * Math.sin(a * 11) + 0.4 * Math.sin(a * 23 + 2)) / r; x *= q; y *= q; p.setXY(i, x, y); u.setXY(i, x / 4, y / 4); } } // rive de sable à bord irrégulier
+    const shore = new THREE.Mesh(sg, fondEau(sableMat(), LAKE.y - 2, 0.3)); shore.rotation.x = -Math.PI / 2; shore.position.set(LAKE.x, 0.03, LAKE.z); shore.receiveShadow = true; lake.add(shore);
     const lglow = new THREE.PointLight(0xa8e4f0, 0.8, 60, 2); lglow.position.set(LAKE.x, 3, LAKE.z); lake.add(lglow);
     const steamM = new THREE.MeshBasicMaterial({ color: 0xf2f6f8, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
     const steam = [];
@@ -538,6 +584,43 @@
         const hy = hero.root.rotation.y, fx = -Math.sin(hy), fz = -Math.cos(hy), sd = Math.random() < 0.5 ? -1 : 1;
         splash(P.pos.x + fx * 0.8 - fz * sd * 0.3, s, P.pos.z + fz * 0.8 + fx * sd * 0.3, 0.25);
       }
+    }
+
+    /* repos debout : appui sur une jambe, l'autre genou souple, bras le long du corps ou main sur la hanche ; différent d'une personne à l'autre.
+       Les os visent des cibles données dans le repère du corps (x = gauche, y = haut, z = devant), donc aucune dépendance au clip. */
+    const rp = { M: new THREE.Matrix4(), I: new THREE.Matrix4(), a: new THREE.Vector3(), b: new THREE.Vector3(), d: new THREE.Vector3(), t: new THREE.Vector3(), q: new THREE.Quaternion(), p: new THREE.Quaternion(), r: new THREE.Quaternion() };
+    function reposRig(h, i, T, dt) {
+      const G = h.gltf; if (!G || !G.body || !G.body.skeleton) return;
+      if (h.root.position.distanceToSquared(ctx.camera.position) > 2500) return;
+      const O = G.rp || (G.rp = { B: {}, o: new Map(), w: 0, T: 0 }), B = O.B, V = THREE.Vector3; if (T - O.T > 0.4) O.w = 0; O.T = T; O.w = Math.min(1, O.w + (dt || 0.016) * 2.5);
+      if (!B.pelvis) { for (const x of G.body.skeleton.bones) B[x.name] = x; if (!B.pelvis || !B.thigh_l || !B.foot_r) return; }
+      const root = h.root; root.updateMatrixWorld(true); rp.I.copy(root.matrixWorld).invert(); root.getWorldQuaternion(rp.r);
+      const garde = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r'];
+      for (const n of garde) if (B[n]) { let q = O.o.get(n); if (!q) O.o.set(n, q = new THREE.Quaternion()); q.copy(B[n].quaternion); }
+      const p0 = B.pelvis.position.clone(), loc = (b) => new V().setFromMatrixPosition(b.matrixWorld).applyMatrix4(rp.I);
+      const pose = (b, q) => { b.parent.getWorldQuaternion(rp.p); b.quaternion.premultiply(rp.p).premultiply(q).premultiply(rp.p.invert()); b.updateMatrixWorld(true); }; // q : rotation dans le monde
+      const vise = (b, c, dir) => { if (!b || !c) return; rp.a.setFromMatrixPosition(b.matrixWorld); rp.b.setFromMatrixPosition(c.matrixWorld).sub(rp.a).normalize(); rp.t.copy(dir).normalize().applyQuaternion(rp.r); pose(b, rp.q.setFromUnitVectors(rp.b, rp.t)); };
+      const tourne = (b, x, y, z, a) => { if (b) pose(b, rp.q.setFromAxisAngle(rp.t.set(x, y, z).applyQuaternion(rp.r), a)); };
+      // membre à deux os : épaule/hanche A, coude/genou, main/cheville au point F, pli tourné vers « pôle »
+      const membre = (bA, bB, bC, F, pole) => { const A = loc(bA), l1 = A.distanceTo(loc(bB)), l2 = loc(bB).distanceTo(loc(bC)), u = F.clone().sub(A), D = Math.min(u.length(), (l1 + l2) * 0.9985); u.normalize();
+        const k = (l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), s = Math.sqrt(Math.max(0, 1 - k * k)), n = pole.clone().addScaledVector(u, -pole.dot(u)).normalize(), g = A.clone().addScaledVector(u, l1 * k).addScaledVector(n, l1 * s);
+        vise(bA, bB, g.clone().sub(A)); vise(bB, bC, A.addScaledVector(u, D).sub(g)); };
+      const st = (i * 7 + 3) % 5, S = i % 2 ? 1 : -1, sg = { l: 1, r: -1 }, ap = S > 0 ? 'l' : 'r', li = S > 0 ? 'r' : 'l', w = Math.sin(T * 0.6 + i * 2.1), br = Math.sin(T * 1.5 + i);
+      // bassin : glisse vers la jambe d'appui et bascule ; le dos compense
+      const pl = loc(B.pelvis), larg = 0.095 + 0.012 * (i % 3), cible = new V(S * (0.028 + 0.004 * w), pl.y, 0.0), rel = loc(B['thigh_' + ap]).sub(pl);
+      const L = loc(B['thigh_' + ap]).distanceTo(loc(B['calf_' + ap])) + loc(B['calf_' + ap]).distanceTo(loc(B['foot_' + ap]));
+      const hx = cible.x + rel.x - S * larg, CH = 0.105; cible.y = CH + Math.sqrt(Math.max(0.1, L * L * 0.992 - hx * hx)) - rel.y;
+      rp.a.copy(cible).applyMatrix4(root.matrixWorld); B.pelvis.position.copy(B.pelvis.parent.worldToLocal(rp.a)); B.pelvis.updateMatrixWorld(true);
+      tourne(B.pelvis, 0, 0, 1, S * 0.055); tourne(B.spine_01, 0, 0, 1, -S * 0.06); tourne(B.spine_03 || B.spine_02, 0, 0, 1, -S * 0.02 + 0.006 * w); tourne(B.spine_02, 1, 0, 0, 0.008 * br);
+      for (const c of ['l', 'r']) { const s = sg[c], app = c === ap, F = new V(s * (larg + (app ? 0 : 0.035)), CH + (app ? 0 : 0.004), app ? -0.015 : 0.075 + 0.02 * (i % 3));
+        membre(B['thigh_' + c], B['calf_' + c], B['foot_' + c], F, new V(s * 0.22, 0, 1));
+        if (B['ball_' + c]) vise(B['foot_' + c], B['ball_' + c], new V(s * (app ? 0.16 : 0.34), -0.55, 1)); }
+      for (const c of ['l', 'r']) { const s = sg[c], ua = B['upperarm_' + c], la = B['lowerarm_' + c], ha = B['hand_' + c], md = B['middle_01_' + c]; if (!ua || !la || !ha) continue;
+        const hanche = (st === 1 && c === li) || (st === 3 && c === ap) || st === 4;
+        if (hanche) { const hj = loc(B['thigh_' + c]); membre(ua, la, ha, new V(hj.x + s * 0.115, hj.y + 0.13, hj.z + 0.045), new V(s, 0.05, -0.55)); vise(ha, md, new V(-s * 0.55, -0.45, 0.62)); }
+        else { const k = st === 2 && c === ap ? 0.16 : 0; vise(ua, la, new V(s * (0.17 + 0.012 * w), -1, -0.05 - k * 0.3)); vise(la, ha, new V(s * 0.05, -1, 0.2 + k + 0.015 * br)); vise(ha, md, new V(-s * 0.04, -1, 0.16)); } }
+      if (O.w < 1) { const k = O.w * O.w * (3 - 2 * O.w); for (const n of garde) if (B[n]) B[n].quaternion.copy(rp.q.copy(O.o.get(n)).slerp(B[n].quaternion, k)); B.pelvis.position.copy(p0.lerp(B.pelvis.position, k)); }
+      if (LY.retarget) LY.retarget(h);
     }
 
     /* nage des corps (héros et baigneurs) : bras, jambes, tête ; mv = 0 surplace … 1 en nage */
@@ -710,12 +793,13 @@
 
       LY.animate(c, dt, swim ? 'idle' : anim, sp, T);
       if (swim) swimRig(c, T, b.st === 'swim' ? 1 : 0, b.crawl && b.st === 'swim');
+      else if (anim === 'idle' && !sp) reposRig(c, b.i, T, dt);
     }
-    const plage = LY.plage = LY.makePlage({ scene, camera: ctx.camera, P, ly10, W, mat, splash, emit, lyOut, oldW, beachH, swimRig, build, SPECS, LAKE, LYSEA, WU });
+    const plage = LY.plage = LY.makePlage({ scene, camera: ctx.camera, P, ly10, W, mat, splash, emit, lyOut, oldW, beachH, swimRig, reposRig, build, SPECS, LAKE, LYSEA, WU });
     function baignUpdate(dt, T) {
       const cp = ctx.camera.position, vis = !ly10.active && !P.ship && Math.hypot(cp.x - RAFT.x, cp.z - RAFT.z) < 260;
-      RAFT.g.visible = !ly10.active;
-      for (const b of baign) { b.c.root.visible = vis; if (vis) bStep(b, Math.min(dt, 0.1), T); }
+      RAFT.g.visible = !ly10.active; const nuitB = WU.uNight.value > 0.55;
+      for (const b of baign) { const la = vis && !(nuitB && b.i % 5); b.c.root.visible = la; if (la) bStep(b, Math.min(dt, 0.1), T); }
     }
 
     /* ---------- Interactions (achat, vol, monter, débarquer, barre, transat, ancre) ---------- */
@@ -1011,7 +1095,7 @@
     }
 
     function update(dt, T) {
-      tNow = T; merBleue(LY.region); fondUpdate(dt, T); navUpdate(dt, T); swellT.value = T; baignUpdate(dt, T); plage.update(dt, T);
+      tNow = T; merBleue(LY.region); fondUpdate(dt, T); navUpdate(dt, T); swellT.value = T; fondsMaj(); baignUpdate(dt, T); plage.update(dt, T);
       if (ly10.active) { const c = ctx.camera.position, oc = lySea.userData.oc; oc.position.x = Math.round(c.x / 400) * 400; oc.position.z = Math.round(c.z / 400) * 400; }
       if (pend.length && LY.Glb && LY.Glb.ready) pend.splice(0).forEach(skin);
       const drv = getDrive(), cam = LY.debug && LY.debug.camera, ph = !(LY.gfx && LY.gfx.lod >= 2);

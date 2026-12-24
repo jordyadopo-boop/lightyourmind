@@ -5,7 +5,7 @@
 
   // Palette (règle : jamais de bleu)
   LY.C = {
-    asphalt: 0x241a14, road: 0x1f1712, walk: 0x8a6a52, curb: 0x6e5240,
+    asphalt: 0x2c2c2d, road: 0x282828, walk: 0x8a6a52, curb: 0x6e5240,
     sunset: 0xe8a25a, roof: 0xc94f2c, facade: 0xf4e2c8, amber: 0xffb347,
     copper: 0xc8782a, rose: 0xff4fd8, green: 0xc8ff6a, gold: 0xffc86b
   };
@@ -19,6 +19,15 @@
   LY.pick = (arr) => arr[Math.floor(LY.rand() * arr.length)];
 
   /* Accumulateur de géométrie : tout le décor statique finit en quelques draw calls. */
+  /* Matériau lumineux commun (fenêtres, bandeaux, affiches) : terne en plein jour, allumé sans éblouir la nuit. */
+  LY.uNuit = { value: 0 };
+  LY.matLueur = function (jour, nuit, o) {
+    const m = new THREE.MeshBasicMaterial(Object.assign({ vertexColors: true }, o)), a = jour.toFixed(3), b = nuit.toFixed(3);
+    m.onBeforeCompile = (sh) => { sh.uniforms.uNuit = LY.uNuit;
+      sh.fragmentShader = 'uniform float uNuit;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(' + a + ', ' + b + ', uNuit);'); };
+    m.customProgramCacheKey = () => 'lylueur' + a + '/' + b;
+    return m;
+  };
   class Builder {
     constructor() { this.p = []; this.n = []; this.c = []; this.uv = []; }
     _tri(a, b, c, nx, ny, nz, col, uvs) {

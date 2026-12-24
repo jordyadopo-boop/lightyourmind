@@ -11,13 +11,14 @@
   const SIGNS = ['Café Brasero', 'Chez Maëlle', 'Le Comptoir Roux', 'Bazar Soleil', 'Ramen Ardent', "Fleurs d'Ocre", 'Librairie Sable', 'Ciné Lumen',
     'Hôtel Cannelle', 'Pâtisserie Brune', 'Laverie 24h', 'Barbier Aldo', 'Épices Kéra', 'Bar Le Phare', 'Night Market', 'Taqueria Sol'];
   const BLADES = ['BAR', 'HÔTEL', 'RAMEN', 'CAFÉ', 'CINÉ', 'JAZZ', 'THÉ', 'TABAC', 'NUIT', 'GRILL', 'OPEN', 'DÉLICES', 'SOUPE', 'CLUB', 'MOKA', 'FOUR'];
-  const SIGN_BG = ['#2a120a', '#4a1a10', '#efe0c0', '#1a1410', '#6a2a14', '#3a2014', '#d8b070', '#5a1e1a'];
-  const SIGN_FG = ['#ffcf7a', '#ffe8c0', '#5a2412', '#ff9a4a', '#ffe0a0', '#ffb070', '#3a1a0c', '#ffd890'];
+  const SIGN_BG = ['#2a120a', '#4a1a10', '#1d4650', '#1a1410', '#6a2a14', '#3a2014', '#24402c', '#5a1e1a'];
+  const SIGN_FG = ['#ffcf7a', '#ffe8c0', '#f2f0e2', '#ffb070', '#ffe0a0', '#ffc890', '#f0e6c4', '#ffd890'];
   const NEON = ['#ff8a3c', '#ffcf6a', '#ff5a3a', '#ff7aa0', '#ffe0a0', '#ff6a2a', '#ffb347', '#ff9070'];
   let atlas = null;
   function makeAtlas() {
     if (atlas) return atlas;
-    const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d');
+    const S = LY.gfx && LY.gfx.lod >= 2 ? 2 : 1;   // enseignes nettes de près sur PC
+    const c = document.createElement('canvas'); c.width = c.height = 1024 * S; const x = c.getContext('2d'); x.scale(S, S);
     x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 1024);
     // enseignes horizontales 256×64 (4×4) : y 0..256
     SIGNS.forEach((t, i) => {
@@ -27,18 +28,19 @@
       x.font = (i % 3 === 0 ? 'italic bold ' : 'bold ') + '30px ' + (i % 2 ? 'Georgia, serif' : 'Arial, sans-serif');
       x.textAlign = 'center'; x.textBaseline = 'middle';
       let fs = 30; while (x.measureText(t).width > 228 && fs > 14) { fs -= 2; x.font = 'bold ' + fs + 'px ' + (i % 2 ? 'Georgia, serif' : 'Arial, sans-serif'); }
-      if (SIGN_BG[k] < '#8') { x.shadowColor = SIGN_FG[k]; x.shadowBlur = 10; }
+      x.shadowColor = 'rgba(0,0,0,0.75)'; x.shadowBlur = 4;   // lettres claires détourées : lisibles de jour comme de nuit
       x.fillStyle = SIGN_FG[k]; x.fillText(t, cx + 128, cy + 33); x.shadowBlur = 0;
     });
     // vitrines 256×128 (4×4) : y 256..768 — vitre réelle : intérieur sombre en profondeur (plafond, éclairage, rayonnages, comptoir,
     // silhouettes), reflet du ciel et de la rue d'en face sur le verre, menuiserie fine avec arêtes éclairées
     const ROOM = [['#2a2420', '#d8b080'], ['#1e2226', '#c8d0d8'], ['#2a201a', '#e0a060'], ['#24221e', '#f0e0c0'], ['#201a1a', '#d89080'], ['#22201a', '#e8c070']];
-    for (let i = 0; i < 16; i++) {
-      const cx = (i % 4) * 256, cy = 256 + ((i / 4) | 0) * 128, w = ROOM[i % ROOM.length], h = (k) => hash(i * 13 + 5, k);
+    const vitrine = (x, i, cy0, nuit) => {   // nuit : intérieur éclairé bien visible, presque plus de reflet de ciel
+      const cx = (i % 4) * 256, cy = cy0 + ((i / 4) | 0) * 128, w = ROOM[i % ROOM.length], h = (k) => hash(i * 13 + 5, k);
       x.save(); x.beginPath(); x.rect(cx, cy, 256, 128); x.clip();
       // pièce en perspective : mur du fond, plafond, sol
       let g = x.createLinearGradient(0, cy, 0, cy + 128); g.addColorStop(0, '#0c0a09'); g.addColorStop(0.35, w[0]); g.addColorStop(1, '#0e0c0b');
       x.fillStyle = g; x.fillRect(cx, cy, 256, 128);
+      if (nuit) { x.globalAlpha = 0.42; x.fillStyle = w[1]; x.fillRect(cx, cy, 256, 128); x.globalAlpha = 0.25; x.fillRect(cx + 40, cy + 20, 176, 72); x.globalAlpha = 1; }
       x.fillStyle = 'rgba(0,0,0,0.35)'; x.beginPath(); x.moveTo(cx, cy + 128); x.lineTo(cx + 40, cy + 92); x.lineTo(cx + 216, cy + 92); x.lineTo(cx + 256, cy + 128); x.fill();
       x.filter = 'blur(1.2px)';
       for (let k = 0; k < 4; k++) {   // spots du plafond + halo
@@ -47,7 +49,7 @@
       }
       for (let r = 0; r < 3; r++) {   // rayonnages du fond, articles serrés et peu saturés
         const sy = cy + 40 + r * 17; x.fillStyle = 'rgba(0,0,0,0.5)'; x.fillRect(cx + 44, sy, 168, 2);
-        for (let px = cx + 46; px < cx + 210;) { const ww = 3 + h(px + r * 7) * 7, hh = 6 + h(px * 3 + r) * 8; x.fillStyle = 'hsla(' + ((h(px) * 360) | 0) + ',15%,' + (14 + h(px + 1) * 22) + '%,0.85)'; x.fillRect(px, sy - hh, ww, hh); px += ww + 1 + h(px + 2) * 3; }
+        for (let px = cx + 46; px < cx + 210;) { const ww = 3 + h(px + r * 7) * 7, hh = 6 + h(px * 3 + r) * 8; x.fillStyle = 'hsla(' + ((h(px) * 360) | 0) + (nuit ? ',34%,' : ',15%,') + (nuit ? 22 + h(px + 1) * 44 : 14 + h(px + 1) * 22) + '%,0.85)'; x.fillRect(px, sy - hh, ww, hh); px += ww + 1 + h(px + 2) * 3; }
       }
       x.fillStyle = 'rgba(20,14,10,0.92)'; x.fillRect(cx + 20 + h(3) * 120, cy + 84, 90, 26);   // comptoir / présentoir
       x.fillStyle = 'rgba(255,240,220,0.12)'; x.fillRect(cx + 20 + h(3) * 120, cy + 84, 90, 2);
@@ -55,10 +57,10 @@
         x.beginPath(); x.ellipse(mx, cy + 54, 6, 7.5, 0, 0, TAU); x.fill(); x.beginPath(); x.moveTo(mx - 11, cy + 128); x.lineTo(mx - 10, cy + 70); x.quadraticCurveTo(mx, cy + 60, mx + 10, cy + 70); x.lineTo(mx + 11, cy + 128); x.fill(); }
       x.filter = 'none';
       // reflet : ciel en haut, rue d'en face (silhouettes d'immeubles) au milieu, bande diagonale de lumière
-      g = x.createLinearGradient(0, cy, 0, cy + 128); g.addColorStop(0, 'rgba(200,215,230,0.42)'); g.addColorStop(0.45, 'rgba(160,170,180,0.12)'); g.addColorStop(1, 'rgba(60,60,60,0.05)');
+      g = x.createLinearGradient(0, cy, 0, cy + 128); g.addColorStop(0, nuit ? 'rgba(20,26,40,0.3)' : 'rgba(200,215,230,0.42)'); g.addColorStop(0.45, nuit ? 'rgba(20,26,40,0.05)' : 'rgba(160,170,180,0.12)'); g.addColorStop(1, 'rgba(60,60,60,0.05)');
       x.fillStyle = g; x.fillRect(cx, cy, 256, 128);
-      x.fillStyle = 'rgba(30,30,34,0.22)'; for (let bx = cx; bx < cx + 256;) { const bw = 20 + h(bx) * 50, bh = 22 + h(bx + 9) * 36; x.fillRect(bx, cy + 64 - bh, bw - 3, bh); bx += bw; }
-      const d0 = cx + h(6) * 160; g = x.createLinearGradient(d0, cy, d0 + 70, cy + 40); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.2)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = nuit ? 'rgba(10,10,14,0.08)' : 'rgba(30,30,34,0.22)'; for (let bx = cx; bx < cx + 256;) { const bw = 20 + h(bx) * 50, bh = 22 + h(bx + 9) * 36; x.fillRect(bx, cy + 64 - bh, bw - 3, bh); bx += bw; }
+      const d0 = cx + h(6) * 160; g = x.createLinearGradient(d0, cy, d0 + 70, cy + 40); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, nuit ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.2)'); g.addColorStop(1, 'rgba(255,255,255,0)');
       x.fillStyle = g; x.beginPath(); x.moveTo(d0, cy); x.lineTo(d0 + 46, cy); x.lineTo(d0 + 46 - 70, cy + 128); x.lineTo(d0 - 70, cy + 128); x.fill();
       // menuiserie : cadre, meneau central, imposte, arête claire côté haut/gauche
       x.fillStyle = '#16100c'; x.fillRect(cx, cy, 256, 5); x.fillRect(cx, cy + 123, 256, 5); x.fillRect(cx, cy, 5, 128); x.fillRect(cx + 251, cy, 5, 128);
@@ -66,7 +68,10 @@
       x.fillStyle = 'rgba(255,245,225,0.35)'; x.fillRect(cx + 5, cy + 5, 246, 1); x.fillRect(cx + 5, cy + 27, 246, 1); x.fillRect(cx + 5, cy + 5, 1, 118); x.fillRect(cx + 130, cy + 5, 1, 118);
       if (i % 2) { x.fillStyle = 'rgba(255,250,240,0.85)'; x.font = 'italic 11px Georgia, serif'; x.textAlign = 'center'; x.fillText(['Ouvert', 'Entrée libre', 'Depuis 1962', 'Fait maison'][i % 4], cx + 64 + (i % 4 > 1 ? 128 : 0), cy + 46); }   // lettrage sur le verre
       x.restore();
-    }
+    };
+    for (let i = 0; i < 16; i++) vitrine(x, i, 256, false);
+    const cn = document.createElement('canvas'); cn.width = 1024 * S; cn.height = 512 * S; const xn = cn.getContext('2d'); xn.scale(S, S);
+    for (let i = 0; i < 16; i++) vitrine(xn, i, 0, true);
     // néons verticaux 64×256 (16) : y 768..1024
     BLADES.forEach((t, i) => {
       const cx = i * 64, cy = 768, col = NEON[i % NEON.length];
@@ -77,19 +82,21 @@
       ch.forEach((l, k) => x.fillText(l, cx + 32, cy + 128 + (k - (ch.length - 1) / 2) * step));
       x.shadowBlur = 0;
     });
-    const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
-    return atlas = { tex, sign: (i) => { i %= 16; const u = (i % 4) / 4, v = 1 - ((i / 4) | 0) * 64 / 1024; return [u, v - 64 / 1024, u + 0.25, v]; },
+    const tex = new THREE.CanvasTexture(c), texNuit = new THREE.CanvasTexture(cn); tex.anisotropy = texNuit.anisotropy = 4;
+    texNuit.repeat.set(1, 2); texNuit.offset.set(0, -0.5);   // mêmes uv que l'atlas de jour (bande des vitrines)
+    return atlas = { tex, texNuit, sign: (i) => { i %= 16; const u = (i % 4) / 4, v = 1 - ((i / 4) | 0) * 64 / 1024; return [u, v - 64 / 1024, u + 0.25, v]; },
       win: (i) => { i %= 16; const u = (i % 4) / 4, v = 1 - (256 + ((i / 4) | 0) * 128) / 1024; return [u, v - 128 / 1024, u + 0.25, v]; },
       blade: (i) => { i %= 16; const u = i / 16; return [u, 0, u + 1 / 16, 256 / 1024]; } };
   }
   let streakTex = null;
   function streak() {   // reflet mouillé : traînée douce allongée
     if (streakTex) return streakTex;
-    const c = document.createElement('canvas'); c.width = 32; c.height = 128; const x = c.getContext('2d');
-    const g = x.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.35, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = g; x.fillRect(0, 0, 32, 128);
-    const h = x.createLinearGradient(0, 0, 32, 0); h.addColorStop(0, 'rgba(0,0,0,1)'); h.addColorStop(0.3, 'rgba(0,0,0,0)'); h.addColorStop(0.7, 'rgba(0,0,0,0)'); h.addColorStop(1, 'rgba(0,0,0,1)');
-    x.globalCompositeOperation = 'destination-out'; x.fillStyle = h; x.fillRect(0, 0, 32, 128);
+    const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'), im = x.createImageData(64, 128);
+    for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++) {   // cloche en largeur, extinction douce aux deux bouts, stries horizontales (rides de l'eau)
+      const u = i / 31.5 - 1, v = j / 127, k = Math.pow(Math.max(0, 1 - u * u), 2) * Math.min(1, v * 9) * Math.pow(1 - v, 1.7) * (0.72 + 0.28 * Math.sin(j * 1.9 + Math.sin(i * 0.35) * 2.2)), o = (j * 64 + i) * 4;
+      im.data[o] = im.data[o + 1] = im.data[o + 2] = 255; im.data[o + 3] = 235 * k;
+    }
+    x.putImageData(im, 0, 0);
     return streakTex = new THREE.CanvasTexture(c);
   }
 
@@ -182,7 +189,8 @@
         quad(qLit, door, door + 1, 0, 2.4, 0.003, null, dark);
         quad(qWin, door + 0.15, door + 0.85, 1.9, 2.3, 0.006, A.win(s.id + 3), C3(WCOL[(s.id + 2) % 6], 0.8));   // imposte
         const si = (s.id * 5 + (L | 0)) % 16;
-        quad(qSign, a + 0.25, b - 0.25, 2.95, 3.65, 0.12, A.sign(si), white);
+        const sw = Math.min(b - a - 0.5, 3.6) / 2, sm = (a + b) / 2;   // panneau aux proportions des lettres, centré sur le bandeau
+        quad(qSign, sm - sw, sm + sw, 2.95, 3.65, 0.12, A.sign(si), white);
         quad(qLit, a + 0.15, b - 0.15, 2.9, 3.7, 0.08, null, dark);
         // reflet du sol mouillé devant la vitrine
         const rc = C3(WCOL[s.id % 6]);
@@ -558,9 +566,10 @@
         player.x = px; player.z = pz;
         const env = o.env ? o.env() : { night: 0, wet: 0, wind: 0 };
         // éclairage des vitrines/enseignes selon la nuit ; reflets selon la pluie
-        const n = env.night || 0; nightK = n; const kw = 0.62 + 0.6 * n, ks = 0.8 + 0.45 * n;
-        mWin.color.setScalar(kw); mSign.color.setScalar(ks); mBlade.color.setScalar(0.45 + 0.9 * n);
-        mRef.opacity = Math.min(1, (env.wet || 0) * (0.22 + 0.7 * n));
+        const n = env.night || 0; nightK = n; const kw = 0.62 + 0.28 * n, ks = 0.8 + 0.05 * n;
+        const tw = n > 0.5 ? A.texNuit : tex; if (mWin.map !== tw) mWin.map = tw;
+        mWin.color.setScalar(kw); mSign.color.setScalar(ks); mBlade.color.setScalar(0.45 + 0.5 * n);
+        mRef.opacity = Math.min(1, (env.wet || 0) * (0.16 + 0.3 * n));
         bMat.opacity = 0.25 + 0.75 * n; bMat.size = 0.4 + 0.25 * n; hMat.opacity = n * 0.85;
         if (LY.Glb && LY.Glb.wind) { LY.Glb.wind.uTime.value = T; LY.Glb.wind.uWind.value = 0.35 + (env.wind || 0) * 1.2; }
         updateLens(T);

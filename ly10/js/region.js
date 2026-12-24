@@ -387,20 +387,13 @@
     R.free = (x, z) => R.inBounds(x, z) && !R.excluded(x, z) && hAt(x, z) > -0.6;
 
     /* ----- matières ----- */
-    const terrMat = new THREE_.MeshLambertMaterial({ vertexColors: true });
-    const roadMat = new THREE_.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const terrMat = new THREE_.MeshLambertMaterial({ vertexColors: true }); if (LY.Mat) LY.Mat.tard.push([terrMat, 'terrain']);
+    const roadMat = new THREE_.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); if (LY.Mat) LY.Mat.apply(roadMat, 'sol');   // asphalte, pavés, béton
     const seaMat = new THREE_.MeshLambertMaterial({ color: 0x1f6f9a, transparent: true, opacity: 0.94 });
     const group = new THREE_.Group(); group.visible = false; scene.add(group);
     const sea = new THREE_.Mesh(new THREE_.PlaneGeometry(14000, 14000).rotateX(-Math.PI / 2), seaMat); sea.position.y = SEA_Y; sea.frustumCulled = false; sea.receiveShadow = false; group.add(sea);
-    const treeGeo = (() => {
-      const b = new LY.Builder(); const c1 = new THREE_.Color(0x5b3f2a), c2 = new THREE_.Color(0x4f6a32);
-      b.geom(new THREE_.CylinderGeometry(0.25, 0.35, 2.4, 5), new THREE_.Matrix4().makeTranslation(0, 1.2, 0), c1);
-      b.geom(new THREE_.ConeGeometry(2.0, 6.5, 6), new THREE_.Matrix4().makeTranslation(0, 5.2, 0), c2);
-      const g = new THREE_.BufferGeometry();
-      g.setAttribute('position', new THREE_.Float32BufferAttribute(b.p, 3)); g.setAttribute('normal', new THREE_.Float32BufferAttribute(b.n, 3)); g.setAttribute('color', new THREE_.Float32BufferAttribute(b.c, 3));
-      return g;
-    })();
-    const treeMat = new THREE_.MeshLambertMaterial({ vertexColors: true });
+    // forêts : trois essences en cartes de feuillage découpées (js/feuillage.js), vent compris
+    const arbres = { geos: LY.Feuillage.foret(), mat: LY.Glb.windMat('feuille') };
 
     /* ----- construction d'un morceau ----- */
     const chunks = new Map(), tmpC = new THREE_.Color();
@@ -452,7 +445,7 @@
       B.quad(a, b, c, d, col);
     }
     function flatQuad(B, x0, z0, x1, z1, y, col) { B.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], col); }
-    const ROADC = { mot: new THREE_.Color(0x2e2825), sec: new THREE_.Color(0x3a322c), st: new THREE_.Color(0x2b2622), av: new THREE_.Color(0x2f2926), side: new THREE_.Color(0x7a6650), park: new THREE_.Color(0x5f6b33) };
+    const ROADC = { mot: new THREE_.Color(0x2d2d2e), sec: new THREE_.Color(0x373736), st: new THREE_.Color(0x2b2b2b), av: new THREE_.Color(0x2e2e2f), side: new THREE_.Color(0x7a6650), park: new THREE_.Color(0x5f6b33) };
 
     function buildCity(c, cx0, cz0, lod, B, FB, cols) {
       const pad = c.r * 1.0, x0 = Math.max(cx0, c.x - pad), x1 = Math.min(cx0 + CH, c.x + pad), z0 = Math.max(cz0, c.z - pad), z1 = Math.min(cz0 + CH, c.z + pad);
@@ -535,9 +528,12 @@
       if (FB.p.length) { const m = FB.mesh(W.facadeMat); m.receiveShadow = true; m.castShadow = false; grp.add(m); }
       const ch = { key, cx, cz, lod, grp, cols: [] };
       if (cols.trees.length) {
-        const n = cols.trees.length / 4, im = new THREE_.InstancedMesh(treeGeo, treeMat, n), M = new THREE_.Matrix4();
-        for (let k = 0; k < n; k++) { const s = cols.trees[k * 4 + 3]; M.makeScale(s, s, s); M.setPosition(cols.trees[k * 4], cols.trees[k * 4 + 1], cols.trees[k * 4 + 2]); im.setMatrixAt(k, M); }
-        im.instanceMatrix.needsUpdate = true; im.frustumCulled = true; im.computeBoundingSphere && im.computeBoundingSphere(); grp.add(im);
+        const nt = cols.trees.length / 4, M = new THREE_.Matrix4(), T = cols.trees, E = arbres.geos.map(() => []);
+        // essence par bosquet (bruit large) et altitude : conifères en hauteur, feuillus en plaine, pins près de la mer
+        for (let k = 0; k < nt; k++) { const x = T[k * 4], h = T[k * 4 + 1], z = T[k * 4 + 2], u = fbm(x / 160, z / 160, 2, 31) + (hash(k, cx, cz) - 0.5) * 0.3 + (h - 30) / 260; E[u > 0.58 ? 0 : h < 14 && u < 0.4 ? 2 : 1].push(k); }
+        E.forEach((L, e) => { if (!L.length) return; const n = L.length, im = new THREE_.InstancedMesh(arbres.geos[e], arbres.mat, n);
+        for (let i = 0; i < n; i++) { const k = L[i], s = T[k * 4 + 3], sy = s * (0.85 + hash(k, cz, cx) * 0.35), a = hash(k, 7, cx) * 6.28, c = Math.cos(a) * s, d = Math.sin(a) * s; M.set(c, 0, d, T[k * 4], 0, sy, 0, T[k * 4 + 1], -d, 0, c, T[k * 4 + 2], 0, 0, 0, 1); im.setMatrixAt(i, M); }
+        im.instanceMatrix.needsUpdate = true; im.frustumCulled = true; im.computeBoundingSphere && im.computeBoundingSphere(); grp.add(im); });
       }
       grp.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.matrixAutoUpdate = false; o.updateMatrix(); } });
       group.add(grp);
@@ -546,7 +542,7 @@
     }
     function dropChunk(ch) {
       group.remove(ch.grp);
-      ch.grp.traverse((o) => { if (o.geometry && o.geometry !== treeGeo) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose && o.dispose(); });
+      ch.grp.traverse((o) => { if (o.geometry && !arbres.geos.includes(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose && o.dispose(); });
       for (const b of ch.cols) W.removeCollider(b);
       chunks.delete(ch.key);
     }
@@ -724,7 +720,7 @@
     R.setActive = (a) => { R.active = !!a; if (!a) { group.visible = false; R.on = false; } };
     R.init = () => { if (R.ready) return; R.ready = true; const t0 = performance.now(); buildRoads(); R.initMs = performance.now() - t0; };
     R.names = { cities: () => cities.map((c) => c.name), districts: (c) => c.sites.map((s) => s.name) };
-    R.sea = sea; R.PITCH = PITCH; R.RADIUS = RADIUS; R.CENTER = { x: CX0, z: CZ0 }; R.SEA_Y = SEA_Y; R.edges = edges; R.hubs = hubs; R.segIdx = segIdx; R.chunks = chunks;
+    R.sea = sea; R.terrMat = terrMat; R.PITCH = PITCH; R.RADIUS = RADIUS; R.CENTER = { x: CX0, z: CZ0 }; R.SEA_Y = SEA_Y; R.edges = edges; R.hubs = hubs; R.segIdx = segIdx; R.chunks = chunks;
     return R;
   };
 })();

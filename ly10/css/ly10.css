@@ -500,3 +500,28 @@ body.ar #bAR{background:linear-gradient(90deg,var(--gold),var(--gold2));color:#1
 #bPorte b{position:absolute;right:-6px;bottom:-6px;width:22px;height:22px;display:grid;place-items:center;border-radius:7px;background:var(--gold);color:#1a0e06;font:700 13px Jost,sans-serif}
 body.touch #bPorte b{display:none}
 body.touch #bPorte{left:auto;right:calc(var(--sr) + 170px);bottom:calc(var(--sb) + 40px);transform:none}
+
+/* Tactile, paysage : grappe d'actions serrée contre le bord droit, rien ne se recouvre (mesuré par tests/tactile.js, 844×390 et 740×360).
+   Colonne de droite : minicarte, crédits, bouton principal du moment (boost, descendre ou tir), saut. Les autres se rangent à sa gauche. */
+@media (orientation:landscape){
+  body.touch{--c0:calc(var(--sr) + 10px);--c1:calc(var(--sr) + 64px);--c2:calc(var(--sr) + 118px);--r1:calc(var(--sb) + 108px);--r2:calc(var(--sb) + 160px)}
+  body.touch #bRadio{right:var(--c0);bottom:var(--r1);width:46px;height:46px;font-size:21px}
+  body.touch #bDrone{right:var(--c1);bottom:var(--r1)}
+  body.touch #bAR{right:var(--c2);bottom:var(--r1)}
+  body.touch #bDown{right:calc(var(--sr) + 13px);bottom:var(--r1)}
+  body.touch.driving,body.touch.swim,body.touch.lois-fly,body.touch.ly10{--c1:calc(var(--sr) + 76px);--c2:calc(var(--sr) + 130px);--c3:calc(var(--sr) + 184px)}
+  body.touch.driving #bRadio,body.touch.swim #bRadio,body.touch.lois-fly #bRadio{right:var(--c1)}
+  body.touch.driving #bDrone,body.touch.swim #bDrone,body.touch.lois-fly #bDrone{right:var(--c2)}
+  body.touch.driving #bAR,body.touch.swim #bAR,body.touch.lois-fly #bAR,body.touch.ly10 #bAR{right:var(--c2);bottom:var(--r2)}
+  body.touch.driving #bChrono{right:var(--c3);bottom:var(--r2)}
+  body.touch.ly10:not(.driving):not(.swim):not(.lois-fly) #bRadio{right:var(--c2)}
+  body.touch.ly10:not(.driving):not(.swim):not(.lois-fly) #bDrone{right:var(--c3)}
+  body.touch #bGlove{right:var(--c1);bottom:var(--r1)}
+  body.touch.ly10.swim #hud.on ~ #bFire.tbtn,body.touch.ly10.swim #hud.on ~ #bGlove.tbtn,body.touch.ly10.lois-fly #hud.on ~ #bFire.tbtn,body.touch.ly10.lois-fly #hud.on ~ #bGlove.tbtn,
+  body.touch.voyage #hud.on ~ #bFire.tbtn,body.touch.voyage #hud.on ~ #bGlove.tbtn,body.touch.voyage #hud.on ~ #bAR.tbtn,body.touch.voyage #hud.on ~ #bDrone.tbtn,body.touch.voyage #hud.on ~ #bChrono.tbtn{display:none!important}
+  body.touch #wanted{position:fixed;right:calc(var(--sr) + 118px);top:calc(var(--st) + 58px);font-size:14px}
+  body.touch #radio{max-width:min(190px,24vw)}
+  body.touch #mis{top:calc(var(--st) + 120px)}
+  body.touch #toast{max-width:calc(100vw - 2 * var(--sr) - 480px);font-size:13px}
+  body.touch #prompt,body.touch.driving #prompt{max-width:calc(100vw - 2 * var(--sr) - 368px);white-space:normal;border-radius:22px;line-height:1.2;text-align:center}
+}

@@ -19,7 +19,7 @@
   };
 
   LY.makePlage = function (o) {
-    const { scene, camera, P, ly10, W, mat, splash, emit, lyOut, oldW, beachH, swimRig, build, SPECS, LAKE } = o, WY = W.waterY;
+    const { scene, camera, P, ly10, W, mat, splash, emit, lyOut, oldW, beachH, swimRig, reposRig, build, SPECS, LAKE } = o, WY = W.waterY;
     let sd = 4241; const rr = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; }, pk = (a) => a[Math.floor(rr() * a.length)];
     const lod = () => Math.max(0, Math.min(3, LY.gfx.lod | 0)), tel = () => lod() < 2;
     const root = new THREE.Group(); root.name = 'plage'; root.visible = false; scene.add(root);
@@ -68,7 +68,7 @@
         }
         if (!ok || libres < 14) continue;
         for (let p = 0; p < 2; p++) for (let i = 1; i < tab.length - 1; i++) tab[i] = (tab[i - 1] + 2 * tab[i] + tab[i + 1]) / 4;
-        return repere3(x, z, gx, gz, Y, h, tab);
+        return repere3(x, z, gx, gz, Y, h, tab, { region: true });
       }
       return null;
     }
@@ -97,33 +97,80 @@
         tube([new V3(sx, 0.6, -0.62), new V3(sx * 1.02, 0.45, -0.5), new V3(sx, 0.31, -0.32)], 0.012);
       }
       tube([new V3(-0.33, 0.33, 1.0), new V3(0, 0.325, 1.03), new V3(0.33, 0.33, 1.0)], 0.017); tube([new V3(-0.33, 0.78, -0.9), new V3(0, 0.79, -0.93), new V3(0.33, 0.78, -0.9)], 0.017);
-      inst('cadre', fusion(tubes), mat(0xe9ecee, { roughness: 0.35, metalness: 0.6 }), 12);
+      inst('cadre', fusion(tubes), mat(0xb4b8ba, { roughness: 0.35, metalness: 0.6 }), 12);
       { const nu = 8, nv = 26, g = new THREE.PlaneGeometry(1, 1, nu, nv), p = g.attributes.position; // toile tendue, creusée au milieu
         for (let i = 0; i < p.count; i++) { const u = p.getX(i), v = p.getY(i) + 0.5, c = cur.getPointAt(1 - v); p.setXYZ(i, u * 0.64, c.y - 0.035 * (1 - 4 * u * u) + 0.008, c.z); }
-        g.computeVertexNormals(); inst('toile', g, mat(0xffffff, { roughness: 0.92, side: THREE.DoubleSide }), 12); }
-      { const g = new THREE.SphereGeometry(1, 14, 8); g.scale(0.22, 0.05, 0.1); inst('coussin', g, mat(0xf6f1e6, { roughness: 0.95 }), 12); }
+        g.computeVertexNormals(); inst('toile', g, mat(0xc4c0b8, { roughness: 0.92, side: THREE.DoubleSide }), 12); }
+      { const g = new THREE.SphereGeometry(1, 14, 8); g.scale(0.22, 0.05, 0.1); inst('coussin', g, mat(0xb9b2a2, { roughness: 0.95 }), 12); }
       { const L = [new THREE.CylinderGeometry(0.021, 0.024, 2.35, 12).translate(0, 1.17, 0), new THREE.SphereGeometry(0.035, 10, 8).translate(0, 2.42, 0), new THREE.SphereGeometry(0.3, 14, 8).scale(1, 0.2, 1)];
-        inst('mat', fusion(L), mat(0xf2efe8, { roughness: 0.45 }), 9); }
+        inst('mat', fusion(L), mat(0xb6b2a8, { roughness: 0.45 }), 9); }
       for (const w of [0, 1]) { // coupole à huit pans bombés, festonnée : pans colorés et pans blancs
         const L = []; for (let q = w; q < 8; q += 2) { const nu = 6, nv = 10, g = new THREE.PlaneGeometry(1, 1, nu, nv), p = g.attributes.position;
           for (let i = 0; i < p.count; i++) { const f = p.getX(i) + 0.5, v = p.getY(i) + 0.5, a = (q + f) * PI / 4, r = v * 1.42 * (1 - 0.045 * Math.sin(f * PI) * v), y = 2.4 - 0.46 * Math.pow(v, 1.9) + 0.05 * Math.sin(f * PI) * v; p.setXYZ(i, Math.cos(a) * r, y - (v > 0.95 ? 0.07 : 0), Math.sin(a) * r); }
           g.computeVertexNormals(); L.push(g); }
-        inst('coupole' + w, fusion(L), mat(w ? 0xfbf7ee : 0xffffff, { roughness: 0.85, side: THREE.DoubleSide }), 9);
+        inst('coupole' + w, fusion(L), mat(w ? 0xb9b3a6 : 0xc4c0b8, { roughness: 0.85, side: THREE.DoubleSide }), 9);
       }
       { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 64, 128); x.fillStyle = 'rgba(40,40,40,0.28)'; for (const y of [8, 14, 108, 114]) x.fillRect(0, y, 64, 3); x.fillStyle = 'rgba(255,255,255,1)'; for (let i = 0; i < 1400; i++) { x.fillStyle = 'rgba(0,0,0,' + (0.03 + rr() * 0.05) + ')'; x.fillRect(rr() * 64, rr() * 128, 1.5, 1.5); }
         const g = new THREE.PlaneGeometry(0.95, 1.9, 8, 14), p = g.attributes.position; g.rotateX(-PI / 2); for (let i = 0; i < p.count; i++) p.setY(i, 0.018 + 0.008 * Math.sin(p.getX(i) * 9 + p.getZ(i) * 4) * Math.cos(p.getZ(i) * 6)); g.computeVertexNormals();
-        inst('serviette', g, mat(0xffffff, { roughness: 1, map: new THREE.CanvasTexture(c), side: THREE.DoubleSide }), 14); I.serviette.castShadow = false; }
-      inst('planche', planche(), mat(0xffffff, { roughness: 0.25 }), 8);
+        inst('serviette', g, mat(0xc0bcb2, { roughness: 1, map: new THREE.CanvasTexture(c), side: THREE.DoubleSide }), 14); I.serviette.castShadow = false; }
+      inst('planche', planche(), mat(0xc8c4ba, { roughness: 0.25 }), 8);
       { const g = new THREE.SphereGeometry(0.17, 20, 14), p = g.attributes.position, c = []; for (let i = 0; i < p.count; i++) { const k = Math.floor((Math.atan2(p.getZ(i), p.getX(i)) + PI) / (PI / 3) + 0.01) % 6; tcol.set([0xe8432f, 0xffffff, 0xf2b632, 0xffffff, 0x1f6fb0, 0xffffff][k]); c.push(tcol.r, tcol.g, tcol.b); }
-        g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); S0.ballon = new THREE.Mesh(g, mat(0xffffff, { vertexColors: true, roughness: 0.35 })); S0.ballon.castShadow = true; root.add(S0.ballon); }
+        g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); S0.ballon = new THREE.Mesh(g, mat(0xc8c4ba, { vertexColors: true, roughness: 0.35 })); S0.ballon.castShadow = true; root.add(S0.ballon); }
     }
     const S0 = {};
-    const poser = (nom, x, y, z, yaw, col, e) => { const q = I[nom], i = q.count; if (i >= q.instanceMatrix.count) return -1; D4.position.set(x, y, z); D4.rotation.set((e && e[0]) || 0, yaw, (e && e[1]) || 0, 'YXZ'); D4.scale.setScalar(1); D4.updateMatrix(); q.setMatrixAt(i, D4.matrix); if (col != null) q.setColorAt(i, tcol.set(col)); q.count++; return i; };
+    const poser = (nom, x, y, z, yaw, col, e) => { const q = I[nom], i = q.count; if (i >= q.instanceMatrix.count) return -1; D4.position.set(x, y, z); D4.rotation.set((e && e[0]) || 0, yaw, (e && e[1]) || 0, 'YXZ'); D4.scale.setScalar(1); if (fermes && /^coupole/.test(nom)) { D4.scale.set(0.13, 2.2, 0.13); D4.position.y -= 1.2 * 2.4; } D4.updateMatrix(); q.setMatrixAt(i, D4.matrix); if (col != null) q.setColorAt(i, tcol.set(col)); q.count++; return i; };
     const TOILES = [0x1f6f9a, 0xe8604c, 0xf2b632, 0x18806a, 0xf4ead5], SERV = [0x2aa0b8, 0xe8604c, 0xf2b632, 0xf06a8a, 0x3f8f5a, 0xf4ead5, 0x7a3f8c, 0xff9a52];
     const TR = [-17, -15.4, -5.2, -3.6, 6.6, 8.2, 17.6, 19.2], SE = [[-12, 5.2], [-10.4, 5.6], [0.8, 4.6], [2.4, 4.9], [12, 5.4], [13.6, 4.8], [-20.5, 5], [22.5, 5.6], [-8, 9.4], [10.4, 9.2]];
     const yawAt = (u) => (S.dir ? S.dir(u) : S.yaw);
+    /* ---------- Frange du rivage : bande posée sur le sol et sur l'eau, qui suit le bord réel de chaque côte.
+       Sable humide sombre, nappe mince qui monte et se retire, dentelle d'écume irrégulière, eau peu profonde qui se fond dans le sable. ---------- */
+    let frange = null;
+    function poserFrange() {
+      const nu = tel() ? 44 : 84, ns = 16, SH = 5, SB = -9, U1 = S.solene ? 27 : 40;
+      if (!frange) {
+        const g = new THREE.PlaneGeometry(1, 1, nu, ns); g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3));
+        const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, uniforms: { uT: { value: 0 }, uN: o.WU.uNight, uFo: o.WU.uFog, uDen: o.WU.uDen },
+          vertexShader: 'attribute vec3 aS; varying vec3 vS, vW; void main(){ vS = aS; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+          fragmentShader: `uniform float uT, uN, uDen; uniform vec3 uFo; varying vec3 vS, vW;
+            float h2(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+            float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+            void main() {
+              float u = vS.x + 60.0, d = vS.y, jour = 1.0 - uN * 0.84;                       // d : distance au bord, positive vers le large
+              float lobe = (n2(vec2(u * 0.21, uT * 0.05)) - 0.5) * 2.6 + (n2(vec2(u * 0.8, 7.0 + uT * 0.09)) - 0.5) * 0.9 + (n2(vec2(u * 3.0, 3.0)) - 0.5) * 0.25;
+              float flux = 0.75 * sin(uT * 0.62 + 2.4 * n2(vec2(u * 0.07, 1.0))), e = d + 0.95 + lobe * 0.75 + flux;   // e > 0 : derrière le front de la nappe
+              vec2 q = vec2(u, d + flux * 0.6);
+              q += (vec2(n2(q * 1.3 + 9.0), n2(q * 1.3 + 31.0)) - 0.5) * 0.9;
+              float l = n2(q * vec2(2.2, 2.9) + vec2(uT * 0.10, -uT * 0.16)) * 0.5 + n2(q * vec2(5.6, 6.4) - uT * 0.2) * 0.32 + n2(q * 15.0) * 0.18;
+              float trous = abs(l - 0.5) * 2.0;                                              // bulles : filets clairs autour de trous
+              float front = smoothstep(-0.02, 0.07, e) * smoothstep(0.62, 0.06, e - (l - 0.5) * 0.9);
+              float dent = smoothstep(0.0, 0.2, e) * smoothstep(3.6, 0.4, e + (l - 0.5) * 2.0) * smoothstep(0.24, 0.05, trous) * 0.8;
+              float e2 = d - 3.6 + lobe * 0.9 - flux * 0.8, rang2 = smoothstep(0.0, 0.25, e2) * smoothstep(1.7, 0.2, e2 + (l - 0.5) * 2.2) * smoothstep(0.42, 0.62, l) * 0.6;
+              float ec = clamp(max(front * smoothstep(0.24, 0.5, l + 0.1), max(dent, rang2)), 0.0, 1.0) * mix(1.0, 0.72, uN);
+              // sable humide : bord haut en festons, plus sombre près de l'eau
+              float hum = smoothstep(-2.9, -1.5, d + lobe * 0.8) * smoothstep(0.7, 0.0, d);
+              vec3 c = vec3(0.17, 0.125, 0.085) * jour; float a = hum * 0.46;
+              // nappe mince et eau peu profonde : le bleu commence en dégradé
+              float nap = smoothstep(0.0, 0.5, e) * (1.0 - smoothstep(0.2, 4.2, d + (l - 0.5) * 1.4)); vec3 V = normalize(cameraPosition - vW); float fr = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
+              vec3 pe = mix(mix(vec3(0.40, 0.36, 0.28), vec3(0.30, 0.52, 0.55), smoothstep(-0.6, 2.6, d)), vec3(0.42, 0.56, 0.68), fr * 0.4) * jour;
+              float an = nap * mix(0.42, 0.82, smoothstep(-0.7, 0.2, d)); c = mix(c, pe, an / max(an + a * (1.0 - an), 0.001)); a = an + a * (1.0 - an);
+              vec3 mo = mix(vec3(0.56, 0.62, 0.64), vec3(0.80, 0.82, 0.81), smoothstep(0.35, 0.65, l)) * jour; float ae = ec * 0.9;
+              c = mix(c, mo, ae / max(ae + a * (1.0 - ae), 0.001)); a = ae + a * (1.0 - ae);
+              float D = length(cameraPosition - vW); a *= vS.z * exp(-D * 0.006); c = mix(c, uFo, (1.0 - exp(-uDen * uDen * D * D)) * 0.6);
+              if (cameraPosition.y < vW.y) a = 0.0;
+              if (a < 0.004) discard; gl_FragColor = vec4(c, a); }` });
+        frange = new THREE.Mesh(g, m); frange.name = 'plage-frange'; frange.renderOrder = 3; root.add(frange);
+      }
+      const g = frange.geometry, p = g.attributes.position, a = g.attributes.aS;
+      for (let i = 0; i <= nu; i++) {
+        const u = -U1 + 2 * U1 * i / nu; let s0 = 0; for (let s = 6, y0 = 1; s > -8; s -= 0.25) { const y = S.h(u, s) - S.sea; if (y <= 0) { s0 = y0 > 0 && s < 6 ? s + 0.25 * -y / Math.max(1e-4, y0 - y) : s; break; } y0 = y; }
+        const bo = Math.min(1, (U1 - Math.abs(u)) / (S.solene ? 0.8 : 9)) * (S.region ? 0 : 1);
+        for (let j = 0; j <= ns; j++) { const f = j / ns, s = s0 + SH + (SB - SH) * f, q = S.pt(u, s), k = j * (nu + 1) + i; p.setXYZ(k, q[0], Math.max(S.g(q[0], q[1]), S.sea) + 0.035, q[1]); a.setXYZ(k, u, s0 - s, bo * Math.min(1, j / 2, (ns - j) / 3)); }
+      }
+      p.needsUpdate = a.needsUpdate = true; g.computeBoundingSphere();
+    }
     function installer() {
       if (!built) mobilier();
+      poserFrange();
       for (const k in I) I[k].count = 0;
       const n = [4, 6, 8, 8][lod()], ns = [5, 6, 10, 10][lod()];
       for (let i = 0; i < n; i++) { const u = TR[i], s = 7.6, p = S.pt(u, s), y = S.g(p[0], p[1]), w = yawAt(u), t = Math.atan2(S.h(u, s + 0.8) - S.h(u, s - 0.8), 1.6);
@@ -135,6 +182,9 @@
       for (const q of people) { q.st = null; q.lie = false; }
       vagues.forEach((v) => { v.t0 = null; });
     }
+    /** La nuit : parasols repliés autour du mât, plus d’ombre portée de plein soleil. */
+    let fermes = false;
+    function nuitMaj(nuit) { if (nuit === fermes) return; fermes = nuit; installer(); for (const k in I) { I[k].castShadow = !nuit; I[k].userData.sansOmbre = nuit; if (k === 'serviette' || k === 'planche') I[k].visible = !nuit; } }
     function parasol(u, s, col) { const p = S.pt(u, s), y = S.g(p[0], p[1]), a = [0.07 * Math.sin(u), 0.06 * Math.cos(u * 2)], w = yawAt(u); poser('mat', p[0], y, p[1], w, null, a); poser('coupole0', p[0], y, p[1], w, col, a); poser('coupole1', p[0], y, p[1], w, null, a); }
 
     /* ---------- Troupe : rôles par ordre de priorité (les premiers existent aussi sur téléphone) ---------- */
@@ -150,7 +200,7 @@
     }
     const vers = (q, x, z, sp, dt) => { const dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz); if (d < 0.05) return 0; const s = Math.min(d, sp * dt); q.x += dx / d * s; q.z += dz / d * s; tourne(q, Math.atan2(dx, dz), 7, dt); return d; };
     const tourne = (q, a, k, dt) => { a -= q.yaw; q.yaw += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-k * dt)); };
-    const debout = (q, dt, T, anim, sp) => { const r = q.c.root; r.rotation.set(0, q.yaw, 0, 'YXZ'); r.position.set(q.x, q.y, q.z); LY.animate(q.c, dt, anim, sp, T + q.ph, 0); };
+    const debout = (q, dt, T, anim, sp) => { const r = q.c.root; r.rotation.set(0, q.yaw, 0, 'YXZ'); r.position.set(q.x, q.y, q.z); LY.animate(q.c, dt, anim, sp, T + q.ph, 0); if (anim === 'idle' && reposRig) reposRig(q.c, q.i, T, dt); };
     const fige = (q, kind, a) => { // allongé ou assis : posé une fois, repris quand le modèle arrive et de temps en temps (niveau de détail)
       const viv = !!(q.c.gltf && q.c.gltf.viv);
       if (!q.lie || q.viv !== viv) { q.lie = true; q.viv = viv; LY.Postures.freeze(q.c, kind, a); q.tr = q.ph % 1; }
@@ -237,7 +287,7 @@
     const eul = new THREE.Euler(0, 0, 0, 'YXZ'), q4 = new THREE.Quaternion(), vq = new V3();
     function surfer(q, dt, T) {
       const v = vagues[q.k]; if (!v || S.lac) { q.c.root.visible = false; if (q.pl) q.pl.visible = false; return; }
-      if (!q.pl) { q.pl = new THREE.Mesh(planche(), mat([0xf7f4ec, 0xf2b632][q.k], { roughness: 0.22 })); q.pl.castShadow = true; q.pl.rotation.order = 'YXZ'; root.add(q.pl); }
+      if (!q.pl) { q.pl = new THREE.Mesh(planche(), mat([0xc6c2b8, 0xf2b632][q.k], { roughness: 0.22 })); q.pl.castShadow = true; q.pl.rotation.order = 'YXZ'; root.add(q.pl); }
       q.pl.visible = true; const k = v.k, monte = k > 0.17 && k < 0.93, pl = q.pl;
       if (monte) { // debout sur la face, juste devant le déferlement
         const w = v.b + 2.1 + 0.6 * Math.sin(T * 1.3), d = 0.72 + 0.22 * Math.sin(T * 1.7 + 1), h = prof(d) * bout(w), p = v.me.localToWorld(vq.set(w, h, d + 0.5 * h * h * h));
@@ -280,9 +330,9 @@
       root.visible = !!S; api.actif = !!S;
       if (!S) { for (const q of people) q.c.root.visible = false; return; }
       if (people.length < Math.min(effectif(), ROLES.length) && (cree -= dt) < 0) { cree = 0.03; creer(); }
-      const nuit = o.WU.uNight.value > 0.55, d = Math.min(dt, 0.1); vaguesMaj(d, T);
+      const nuit = o.WU.uNight.value > 0.55, d = Math.min(dt, 0.1); if (frange) frange.material.uniforms.uT.value = T; vaguesMaj(d, T); nuitMaj(nuit); let veille = 0;
       for (const q of people) {
-        const vu = q.i < effectif() && !(nuit && !NUIT[q.role]); q.c.root.visible = vu; if (q.pl) q.pl.visible = vu; if (q.js) q.js.root.visible = vu; if (!vu) continue;
+        const vu = q.i < effectif() && !(nuit && (!NUIT[q.role] || veille++ > 2)); if (!!q.nuit !== nuit) { q.nuit = nuit; q.c.root.traverse((m) => { if (m.isMesh) { if (m.userData.ombJ === undefined) m.userData.ombJ = m.castShadow; m.castShadow = !nuit && m.userData.ombJ; } }); } q.c.root.visible = vu; if (q.pl) q.pl.visible = vu; if (q.js) q.js.root.visible = vu; if (!vu) continue;
         const viv = q.c.gltf && q.c.gltf.viv; if (viv && q.suit !== viv) { q.suit = viv; LY.maillot(q.c, q.col, q.bain); } else if (!viv && q.c.gltf && !q.suit0) { q.suit0 = 1; LY.maillot(q.c, q.col, q.bain); }
         PAS[q.role](q, d, T);
       }

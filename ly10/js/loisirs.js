@@ -856,6 +856,7 @@
     /* ===================== Mise à jour visuelle ===================== */
     function update(dt, T) {
       TG.visible = !P.ly10 && !P.ship; LG.visible = !!P.ly10;
+      { const vol = !!S && S.kind !== 'game' && S.kind !== 'ride' && S.kind !== 'kart'; for (const r of WINGR) r.m.visible = vol; } // anneaux de vol : seulement pendant un saut
       fair.ang += dt * 0.12;
       if (TG.visible) {
         fair.wheel.rotation.z = fair.ang;

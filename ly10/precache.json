@@ -1,5 +1,5 @@
 {
- "version": "lot-mer-d",
+ "version": "lot-mer-g",
  "files": [
   "./",
   "css/ly10.css",
@@ -23,6 +23,7 @@
   "js/eau.js",
   "js/eveil.js",
   "js/failles.js",
+  "js/feuillage.js",
   "js/gfx.js",
   "js/mode.js",
   "js/glb.js",

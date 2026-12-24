@@ -27,8 +27,8 @@
     const lines = []; for (let k = -3; k <= 3; k++) lines.push(k * PITCH);
     hull.box(OX - 260, -0.2, OZ - 260, OX + 260, 0, OZ + 260, C(0x2a1810));
     for (const k of lines) {
-      hull.box(OX + k - ROAD / 2, 0, OZ - HALF - 20, OX + k + ROAD / 2, 0.03, OZ + HALF + 20, C(0x1a0f0b));
-      hull.box(OX - HALF - 20, 0, OZ + k - ROAD / 2, OX + HALF + 20, 0.04, OZ + k + ROAD / 2, C(0x1a0f0b));
+      hull.box(OX + k - ROAD / 2, 0, OZ - HALF - 20, OX + k + ROAD / 2, 0.03, OZ + HALF + 20, C(0x1d1d1e));
+      hull.box(OX - HALF - 20, 0, OZ + k - ROAD / 2, OX + HALF + 20, 0.04, OZ + k + ROAD / 2, C(0x1d1d1e));
       for (const s of [-1, 1]) {
         glow.box(OX + k + s * (ROAD / 2 - 0.4) - 0.2, 0.05, OZ - HALF - 20, OX + k + s * (ROAD / 2 - 0.4) + 0.2, 0.09, OZ + HALF + 20, C(0xffb347, 1.4));
         glow.box(OX - HALF - 20, 0.06, OZ + k + s * (ROAD / 2 - 0.4) - 0.2, OX + HALF + 20, 0.1, OZ + k + s * (ROAD / 2 - 0.4) + 0.2, C(0xff7a3c, 1.4));

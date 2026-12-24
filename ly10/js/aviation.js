@@ -689,10 +689,11 @@
         for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4, sx = cx + Math.cos(a) * 10, sz = cz + Math.sin(a) * 10;
           B.box(sx - 1.4, 0, sz - 0.8, sx + 1.4, 0.95, sz + 0.8, C(0x6b4a33)); B.box(sx - 1.7, 2.3, sz - 1.1, sx + 1.7, 2.45, sz + 1.1, C(aw[k]));
           for (const [px, pz] of [[-1.5, -0.9], [1.5, -0.9], [-1.5, 0.9], [1.5, 0.9]]) B.box(sx + px - 0.06, 0, sz + pz - 0.06, sx + px + 0.06, 2.3, sz + pz + 0.06, C(0x3a2a20)); }
-        const NP = [6, 10, 14, 18][LOD], trunk = new THREE.CylinderGeometry(0.18, 0.28, 6, 6), leaf = new THREE.ConeGeometry(2.4, 1.4, 7);
+        const NP = [6, 10, 14, 18][LOD], palms = [];
         for (let k = 0; k < NP; k++) { const a = rnd() * Math.PI * 2, r = 30 + rnd() * 34, px = cx + Math.cos(a) * r, pz = cz + Math.sin(a) * r;
           if (Math.abs(px - cx) < 6 || Math.abs(pz - cz) < 6 || W.near(px, pz, 1).size) continue;
-          geo(B, trunk, px, 3, pz, C(0x6b4a33)); geo(B, leaf, px, 6.4, pz, C(0x7a7a2a)); }
+          palms.push({ x: px, y: 0, z: pz, rot: a * 3, s: 0.95 + 0.25 * ((k * 0.37) % 1) }); }
+        if (LY.Glb && LY.Glb.promise) LY.Glb.promise.then(() => { const Gb = LY.Glb; if (Gb.ready && Gb.models['p:palmier']) scene.add(Gb.place('p:palmier', palms, { wind: true })); }).catch(() => {});
       } else { // beffroi et lanternes
         solid(B, fp, cx - 3, cz - 3, cx + 3, cz + 3, 22, 0xc89a6a); B.box(cx - 3.4, 22, cz - 3.4, cx + 3.4, 22.6, cz + 3.4, C(0x5a3a2a));
         B.gable(cx - 3, cz - 3, cx + 3, cz + 3, 22.6, 4, 0x8a3a22);

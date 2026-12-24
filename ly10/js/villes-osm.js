@@ -182,7 +182,7 @@
     const ORDER = [[2, 3], [1, 2], [0, 1], [4, 5], [3, 4]]; // bois, pelouse, parc, parking, place
     for (const [k, v] of ORDER) for (const q of parks) if (q.k === k) fill2(q.p, v);
     const cls8 = (x, z) => { const i = Math.floor((x - X0) / G2), j = Math.floor((z - Z0) / G2); return i < 0 || j < 0 || i >= N2 || j >= N2 ? 0 : CL[j * N2 + i]; };
-    const GC = { pave: col(0x5e5a54), pave2: col(0x524e48), parc: col(0x5d7a3a), herbe: col(0x6f8a44), bois: col(0x3f5a2a), place: col(0x7a7064), parking: col(0x4c4c4e), boue: col(0x5a5040), coteau: col(0x667a3c), roc: col(0x6e685e) };
+    const GC = { pave: col(0x6c655b), pave2: col(0x665f56), parc: col(0x5d7a3a), herbe: col(0x6f8a44), bois: col(0x3f5a2a), place: col(0x72695d), parking: col(0x4c4c4e), boue: col(0x5a5040), coteau: col(0x667a3c), roc: col(0x6e685e) };
     const g0 = R.groundCol, tc = new T3.Color();
     R.groundCol = function (x, z, h, slope, out) {
       if (g0) g0(x, z, h, slope, out);
@@ -197,7 +197,7 @@
     };
 
     /* ---- rues : décalages en onglet, carrefours ---- */
-    const CH = 400, bucket = new Map(), put = (x, z, it) => { const k = Math.floor(x / CH) + ',' + Math.floor(z / CH); let b = bucket.get(k); if (!b) bucket.set(k, (b = { rd: [], bd: [], j: [], q: [], rl: [] })); b[it.t].push(it); };
+    const CH = 400, bucket = new Map(), put = (x, z, it) => { const k = Math.floor(x / CH) + ',' + Math.floor(z / CH); let b = bucket.get(k); if (!b) bucket.set(k, (b = { rd: [], bd: [], j: [], q: [], rl: [], e: [] })); b[it.t].push(it); };
     for (const r of roads) {
       const p = r.p, n = p.length; r.m = [];
       for (let k = 0; k < n; k++) {
@@ -212,7 +212,15 @@
     }
     const nodes = new Map();
     for (const r of roads) { if (r.cls > 5) continue; r.p.forEach((q, k) => { const key = Math.round(q[0] * 2) + ',' + Math.round(q[1] * 2); let o = nodes.get(key); if (!o) nodes.set(key, (o = { x: q[0], z: q[1], arms: [], w: 0, cls: 9 })); if (k > 0) o.arms.push([r, k, -1]); if (k < r.p.length - 1) o.arms.push([r, k, 1]); o.w = Math.max(o.w, r.w); o.cls = Math.min(o.cls, r.cls); }); }
-    for (const o of nodes.values()) if (o.arms.length >= 3 && !inRail(o.x, o.z, 2)) put(o.x, o.z, Object.assign(o, { t: 'j' }));
+    /* bouts de chaussée : un seul bras carrossable. Suite piétonne → seuil pavé et bornes ; sinon impasse arrondie */
+    for (const o of nodes.values()) {
+      const V = o.arms.filter((a) => a[0].cls >= 1 && a[0].cls <= 4); if (V.length !== 1 || o.arms.some((a) => a[0].cls < 1)) continue;
+      if (Math.abs(o.x - cx) > E - 66 || Math.abs(o.z - cz) > E - 66 || inRail(o.x, o.z, 4) || brAt(o.x, o.z) > 0 || isW(o.x, o.z)) continue;
+      const [r, k, dir] = V[0], q = r.p[k + dir], l = Math.hypot(q[0] - o.x, q[1] - o.z) || 1, dx = (q[0] - o.x) / l, dz = (q[1] - o.z) / l;
+      if (k === 0) r.f0 = 1; else r.f1 = 1;
+      o.t = 'e'; o.fin = { hw: r.w / 2, dx, dz, pieton: o.arms.length > 1 || cls8(o.x - dx * 4, o.z - dz * 4) === 4 }; put(o.x, o.z, o);
+    }
+    for (const o of nodes.values()) if (!o.fin && o.arms.length >= 3 && !inRail(o.x, o.z, 2)) put(o.x, o.z, Object.assign(o, { t: 'j' }));
     for (const l of rails) for (let k = 0; k + 1 < l.length; k++) { const mx = (l[k][0] + l[k + 1][0]) / 2, mz = (l[k][1] + l[k + 1][1]) / 2; if (!inRail(mx, mz, 4)) put(mx, mz, { t: 'rl', a: l[k], b: l[k + 1] }); }
 
     /* ---- bâtiments ---- */
@@ -265,11 +273,13 @@
       routes: roads.map((r) => ({ cls: r.cls, w: r.w, p: r.p })), parcs: parks.map((q) => ({ type: PKT[q.k] || 'herbe', p: q.p })),
       eau: water, rails, bati: keep.map((b) => ({ p: b.p, h: b.h, col: hx(b.wc), toit: hx(b.rc) })), centre: [cx, cz], rayon: E,
     };
+    if (LY.Mat) LY.Mat.villes.push({ x: cx, z: cz, r: rr * 0.95 });
     c.osm = { bucket, rh, brAt, hAt, base, Pc, yPlat, tel, rail, keep, parks, roads, water, WM, DW, RM, N, G, X0, Z0, E, cls8, cell, isW, dW, inRail, inTel, fadeAt, rr };
   }
 
   /* ---------------- dessin d'un morceau de région ---------------- */
-  const SIDE = col(0x6a655e), CURB = col(0x56524c), ASPH = col(0x2c2c2e), ASPH2 = col(0x28282a), PAVE = col(0x7a6e62), PATH = col(0x7e7262), LINE = col(0xd8d6cc), BALL = col(0x6a5e52), RAILC = col(0x3a3430), PARA = col(0x8a8478), QUAI = col(0x6e6a62);
+  const ASPH0 = col(0x2c2c2e), SIDE = col(0x6a655e), CURB = col(0x56524c), ASPH = ASPH0, ASPH2 = ASPH0, PAVE = col(0x72695d), PATH = col(0x7e7262), LINE = col(0xd8d6cc), BALL = col(0x6a5e52), RAILC = col(0x3a3430), PARA = col(0x8a8478), QUAI = col(0x6e6a62), SEUIL = col(0x6c655c), GRANIT = col(0x98938a), BORNE = col(0x2a2d30);
+  let borneG = null;
   const chunk0 = V.chunk;
   V.chunk = function (R, cx0, cz0, CH, lod, B, FB, cols) {
     chunk0.call(this, R, cx0, cz0, CH, lod, B, FB, cols);
@@ -299,6 +309,60 @@
     }
   }
 
+  /* chaussées en polygones convexes, rangées par cases de 40 m : trottoirs et bordures sont découpés exactement par les chaussées
+     voisines (sinon deux rubans de hauteurs presque égales se mélangent en dents de scie). */
+  const ccw = (q) => { let A = 0; for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length]; A += a[0] * b[1] - b[0] * a[1]; } return A < 0 ? q.slice().reverse() : q; };
+  const rond = (x, z, r, n) => { const q = []; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; q.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); } return q; };
+  function chaussees(S) {
+    if (S.ch) return S.ch;
+    const G = S.ch = new Map(), add = (o) => {
+      const q = o.q = ccw(o.q); o.x0 = Math.min(...q.map((v) => v[0])); o.x1 = Math.max(...q.map((v) => v[0])); o.z0 = Math.min(...q.map((v) => v[1])); o.z1 = Math.max(...q.map((v) => v[1]));
+      for (let i = Math.floor(o.x0 / 40); i <= Math.floor(o.x1 / 40); i++) for (let j = Math.floor(o.z0 / 40); j <= Math.floor(o.z1 / 40); j++) { const k = i + ',' + j, L = G.get(k); if (L) L.push(o); else G.set(k, [o]); }
+    };
+    for (const bk of S.bucket.values()) {
+      for (const it of bk.rd) { const r = it.r, k = it.k; if (r.cls > 4) continue; const a = r.p[k], b = r.p[k + 1], ma = r.m[k], mb = r.m[k + 1], h = r.w / 2, P = (p, m, g) => [p[0] + m[0] * g, p[1] + m[1] * g]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.05) continue; add({ r, q: [P(a, ma, h), P(b, mb, h), P(b, mb, -h), P(a, ma, -h)] }); }
+      for (const j of bk.j) if (j.cls <= 4) add({ j, r: null, q: rond(j.x, j.z, j.w / 2 + 0.6, 12) });
+    }
+    return G;
+  }
+  function pres(S, x0, x1, z0, z1, r) { // chaussées (autres que la rue r) dont la boîte touche celle donnée
+    const G = chaussees(S), out = new Set();
+    for (let i = Math.floor(x0 / 40); i <= Math.floor(x1 / 40); i++) for (let j = Math.floor(z0 / 40); j <= Math.floor(z1 / 40); j++) for (const o of G.get(i + ',' + j) || []) if (o.r !== r && o.x1 > x0 && o.x0 < x1 && o.z1 > z0 && o.z0 < z1) out.add(o);
+    return out;
+  }
+  const dans = (q, x, z) => { for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length]; if ((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]) < 0) return false; } return true; };
+  const surCh = (S, x, z, r) => { for (const o of pres(S, x - 0.1, x + 0.1, z - 0.1, z + 0.1, r)) if (dans(o.q, x, z)) return true; return false; };
+  function moins(P, C) { // P convexe moins C convexe → morceaux convexes
+    const out = [];
+    for (let i = 0; i < C.length && P.length > 2; i++) {
+      const a = C[i], b = C[(i + 1) % C.length], ex = b[0] - a[0], ez = b[1] - a[1], D = P.map((v) => ex * (v[1] - a[1]) - ez * (v[0] - a[0])), I = [], O = [];
+      for (let k = 0; k < P.length; k++) {
+        const n = (k + 1) % P.length, d = D[k], e = D[n]; (d >= 0 ? I : O).push(P[k]);
+        if ((d >= 0) !== (e >= 0)) { const t = d / (d - e), v = [P[k][0] + (P[n][0] - P[k][0]) * t, P[k][1] + (P[n][1] - P[k][1]) * t]; I.push(v); O.push(v); }
+      }
+      if (O.length > 2) out.push(O); P = I;
+    }
+    return P.length > 2 ? out : null;   // null : C ne touche pas P
+  }
+  function decoupe(B, S, Q0, lift, cl, r) {
+    let L = [ccw(Q0)]; const X = Q0.map((v) => v[0]), Z = Q0.map((v) => v[1]);
+    for (const o of pres(S, Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z), r)) { const N = []; for (const q of L) { const m = moins(q, o.q); if (m) N.push(...m); else N.push(q); } L = N; if (!L.length || L.length > 40) break; }
+    for (const q of L) {
+      let A = 0; for (let k = 1; k + 1 < q.length; k++) A += Math.abs((q[k][0] - q[0][0]) * (q[k + 1][1] - q[0][1]) - (q[k][1] - q[0][1]) * (q[k + 1][0] - q[0][0])) / 2;
+      if (A < 0.04) continue;
+      const V = q.map((v) => [v[0], S.rh(v[0], v[1]) + lift, v[1]]);
+      for (let k = 1; k + 1 < V.length; k++) triO(B, V[0], V[k], V[k + 1], cl, 0, 1, 0);
+    }
+  }
+  // tiret interdit : sur une autre chaussée, dans un carrefour ou sur son passage piéton
+  const croise = (S, x, z, r) => { for (const o of pres(S, x - 7.5, x + 7.5, z - 7.5, z + 7.5, r)) if (o.j ? Math.hypot(o.j.x - x, o.j.z - z) < o.j.w / 2 + 7 : dans(o.q, x, z)) return true; return false; };
+  function trottoir(B, S, a, b, ma, mb, hw, lift, cl, k, r) {
+    for (let s = 0; s < k; s++) {
+      const P = (t, g) => [a[0] + (b[0] - a[0]) * t + (ma[0] + (mb[0] - ma[0]) * t) * g, a[1] + (b[1] - a[1]) * t + (ma[1] + (mb[1] - ma[1]) * t) * g];
+      decoupe(B, S, [P(s / k, hw), P((s + 1) / k, hw), P((s + 1) / k, -hw), P(s / k, -hw)], lift, cl, r);
+    }
+  }
+
   function drawOsm(c, S, key, lod, B, FB, cols) {
     const bk = S.bucket.get(key); if (!bk) return;
     const L0 = lod === 0, lw = low();
@@ -306,16 +370,18 @@
     for (const it of bk.rd) {
       const r = it.r, k = it.k, a = r.p[k], b = r.p[k + 1], ma = r.m[k], mb = r.m[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), hw = r.w / 2;
       if (!L0 && r.cls > 3) continue;
+      if (r.cls === 6) { const xm = (a[0] + b[0]) / 2, zm = (a[1] + b[1]) / 2, g = S.cls8(xm, zm); if ((g === 0 && S.hAt(xm, zm) - S.base <= 3 || g > 3) && !(S.brAt(xm, zm) > 0)) continue; }   // sentier inutile sur un sol déjà pavé
       if (r.cls === 6 && (lw || l < 0.5)) { if (!lw) ribbon(B, S, a, b, ma, mb, hw, 0.18, PATH, subdiv(S, a, b, l)); continue; }
       const n = subdiv(S, a, b, l);
-      if (r.cls === 5) { ribbon(B, S, a, b, ma, mb, hw, 0.2, PAVE, n); continue; }
-      if (r.cls === 6) { ribbon(B, S, a, b, ma, mb, hw, 0.18, PATH, n); continue; }
+      if (r.cls === 5) { trottoir(B, S, a, b, ma, mb, hw, 0.2, PAVE, n, r); continue; }
+      if (r.cls === 6) { trottoir(B, S, a, b, ma, mb, hw, 0.18, PATH, n, r); continue; }
       const bridge = S.brAt(a[0], a[1]) > 0.5 || S.brAt(b[0], b[1]) > 0.5;
-      if (L0 && r.cls >= 1) { ribbon(B, S, a, b, ma, mb, hw + 2.4, 0.13, CURB, n); ribbon(B, S, a, b, ma, mb, hw + 2.2, 0.16, SIDE, n); }
+      if (L0 && r.cls >= 1) { trottoir(B, S, a, b, ma, mb, hw + 2.4, 0.16, SIDE, n, r); trottoir(B, S, a, b, ma, mb, hw + 0.24, 0.2, GRANIT, n, r); }
       ribbon(B, S, a, b, ma, mb, hw, 0.24, r.cls <= 1 ? ASPH2 : ASPH, n);
       if (L0 && r.cls <= 4 && r.w >= 5) { // ligne médiane en tirets (toutes qualités : 2 triangles tous les 9 m)
         const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, nx = -dz * 0.13, nz = dx * 0.13;
-        for (let s = 1; s + 3 < l; s += 9) { const x0 = a[0] + dx * s, z0 = a[1] + dz * s, x1 = x0 + dx * 3, z1 = z0 + dz * 3, y0 = S.rh(x0, z0) + 0.3, y1 = S.rh(x1, z1) + 0.3; upQ(B, [x0 - nx, y0, z0 - nz], [x1 - nx, y1, z1 - nz], [x1 + nx, y1, z1 + nz], [x0 + nx, y0, z0 + nz], LINE); }
+        const d0 = r.f0 && k === 0 ? 7 : 0, d1 = r.f1 && k === r.p.length - 2 ? 7 : 0;   // pas de tirets jusqu'aux bornes
+        for (let s = 1; s + 3 < l; s += 9) { if (s < d0 || s + 3 > l - d1) continue; const x0 = a[0] + dx * s, z0 = a[1] + dz * s, x1 = x0 + dx * 3, z1 = z0 + dz * 3; if (croise(S, x0 + dx * 1.5, z0 + dz * 1.5, r)) continue; const y0 = S.rh(x0, z0) + 0.3, y1 = S.rh(x1, z1) + 0.3; upQ(B, [x0 - nx, y0, z0 - nz], [x1 - nx, y1, z1 - nz], [x1 + nx, y1, z1 + nz], [x0 + nx, y0, z0 + nz], LINE); }
       }
       if (bridge && L0) { // tablier : parapets et collisions
         const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, ox = -dz, oz = dx, wd = hw + 2.4, m = Math.max(1, Math.ceil(l / 1.5));
@@ -333,12 +399,28 @@
         }
       }
     }
+    /* bouts de rue */
+    if (L0) for (const o of bk.e) {
+      const { hw, dx, dz, pieton } = o.fin, ox = -dz, oz = dx;
+      if (!pieton) { disc(B, S, o.x, o.z, hw + 2.4, 0.13, CURB, 16); disc(B, S, o.x, o.z, hw + 2.2, 0.16, SIDE, 16); disc(B, S, o.x, o.z, hw, 0.24, ASPH, 16); continue; }
+      const F = (t, u, y) => { const x = o.x + dx * t + ox * u, z = o.z + dz * t + oz * u; return [x, S.rh(x, z) + y, z]; };
+      const bande = (t0, t1, u, y, cl) => upQ(B, F(t0, -u, y), F(t1, -u, y), F(t1, u, y), F(t0, u, y), cl);
+      disc(B, S, o.x, o.z, hw + 0.4, 0.19, PAVE, 12);
+      bande(-0.2, 4.4, hw, 0.27, SEUIL); bande(4.4, 4.75, hw, 0.29, GRANIT); bande(-0.5, -0.2, hw, 0.29, GRANIT);   // plateau pavé entre deux bordures de granit
+      const n = Math.max(2, Math.round(hw * 2 / 1.6)), pas = hw * 2 / n;
+      for (let i = 0; i <= n; i++) {
+        const [x, y, z] = F(0.9, -hw + 0.12 + i * (pas - 0.24 / n), 0.2);
+        borneG = borneG || new T3.LatheGeometry([[0.12, 0], [0.12, 0.1], [0.085, 0.16], [0.08, 0.72], [0.1, 0.74], [0.1, 0.8], [0.08, 0.82], [0.075, 0.9], [0.045, 0.96], [0, 0.98]].map((q) => new T3.Vector2(q[0], q[1])), 10);
+        B.geom(borneG, new T3.Matrix4().makeTranslation(x, y, z), BORNE);
+        cols.list.push({ x0: x - 0.11, x1: x + 0.11, y0: y - 0.4, y1: y + 0.98, z0: z - 0.11, z1: z + 0.11, on: true, tag: 'region' });
+      }
+    }
     /* carrefours arrondis et passages piétons */
     if (L0) {
       let zb = 0;
       for (const j of bk.j) {
         if (j.cls > 4) continue;
-        const r0 = j.w / 2 + 0.6; disc(B, S, j.x, j.z, r0 + 2.2, 0.16, SIDE, 12); disc(B, S, j.x, j.z, r0, 0.24, ASPH, 12);
+        const r0 = j.w / 2 + 0.6; decoupe(B, S, rond(j.x, j.z, r0 + 2.2, 12), 0.16, SIDE); decoupe(B, S, rond(j.x, j.z, r0 + 0.24, 12), 0.2, GRANIT); disc(B, S, j.x, j.z, r0, 0.24, ASPH, 12);
         if (lw || zb > 40) continue;
         for (const [r, k, dir] of j.arms) {
           if (r.cls > 4 || r.cls < 1) continue;
@@ -346,6 +428,7 @@
           const dx = dx0 / l, dz = dz0 / l, ox = -dz, oz = dx, hw = r.w / 2 - 0.3; zb++;
           for (let o = -hw; o + 0.5 <= hw; o += 1) {
             const P = (t, u) => { const x = j.x + dx * t + ox * u, z = j.z + dz * t + oz * u; return [x, S.rh(x, z) + 0.3, z]; };
+            { const m = P(s0 + 1.5, o + 0.25); if (surCh(S, m[0], m[2], r)) continue; }
             upQ(B, P(s0, o), P(s0 + 3, o), P(s0 + 3, o + 0.5), P(s0, o + 0.5), LINE);
           }
         }

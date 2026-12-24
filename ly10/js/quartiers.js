@@ -35,13 +35,62 @@
         solidBox(b.x0 + 3, G, b.z0 + 3, b.x0 + 9, 0.7, b.z0 + 9, 0xe8d2b0, {}); for (const [px, pz] of [[3.3, 3.3], [8.5, 3.3], [3.3, 8.5], [8.5, 8.5]]) plain.box(b.x0 + px, 0.7, b.z0 + pz, b.x0 + px + 0.25, 3.4, b.z0 + pz + 0.25, 0xb8473a, {});
         plain.box(b.x0 + 2.6, 3.4, b.z0 + 2.6, b.x0 + 9.4, 3.8, b.z0 + 9.4, 0x7a2a4a, {});
       } else if (k === 'cathedrale') {
-        const w = b.x1 - b.x0, d = b.z1 - b.z0, x0 = cx - 11, x1 = cx + 11, z0 = b.z0 + 3, z1 = b.z1 - 3;
+        const x0 = cx - 11, x1 = cx + 11, z0 = b.z0 + 3, z1 = b.z1 - 3;
         plain.box(b.x0, G, b.z0, b.x1, G + 0.03, b.z1, 0xb89c7c, {});
-        solidBox(x0, G, z0 + 8, x1, 17, z1, 0xe2c8a0, {}); fp(x0, z0 + 8, x1, z1, 17);
-        plain.box(x0 - 0.3, 17, z0 + 8, x1 + 0.3, 21, z1, 0x8a3a26, {}); // toit
-        for (const s of [x0 - 1, x1 - 4]) { solidBox(s, G, z0, s + 5, 30, z0 + 8, 0xd8b890, {}); plain.box(s - 0.3, 30, z0 - 0.3, s + 5.3, 36, z0 + 8.3, 0x8a3a26, {}); win(s + 1.5, 24, z0 - 0.05, s + 3.5, 28, z0 + 0.02); }
-        glow.box(cx - 2, 11, z0 + 7.9, cx + 2, 15, z0 + 8.05, C(0xff9a3c), {}); // rosace
-        for (let i = 0; i < 6; i++) { const z = z0 + 12 + i * 6; win(x0 - 0.05, 6, z, x0 + 0.03, 12, z + 1.4); win(x1 - 0.03, 6, z, x1 + 0.05, 12, z + 1.4); }
+        const zn = z0 + 8, PI_ = 0xb9a588, CL = 0xcdbb9d, SO = 0x8f7f68, JO = 0xa39076, TU = 0x6e4034, NO = 0x23272e;   // pierre, pierre claire, socle, joint, tuile, vitrail
+        solidBox(x0, G, zn, x1, 17, z1, PI_, {}); fp(x0, zn, x1, z1, 17);
+        // face : origine, sens u, normale ; bx en repère (u, y, saillie)
+        const face = (ox, oz, ux, uz, nx, nz) => (u0, u1, y0, y1, d0, d1, col, g) => { const xa = ox + ux * u0 + nx * d0, xb = ox + ux * u1 + nx * d1, za = oz + uz * u0 + nz * d0, zb = oz + uz * u1 + nz * d1;
+          (g || plain).box(Math.min(xa, xb), y0, Math.min(za, zb), Math.max(xa, xb), y1, Math.max(za, zb), col.isColor ? col : C(col), {}); };
+        // baie en lancette : ébrasement clair, vitrail coloré à meneau et traverses, appui, arc en gradins
+        const VIT = [0x6f8fc0, 0xc07a4a, 0x7fa07a, 0xc0a050];
+        const baie = (bx, u, y0, y1, w, k) => {
+          bx(u - w - 0.28, u + w + 0.28, y0 - 0.1, y1, 0, 0.12, CL); bx(u - w - 0.4, u + w + 0.4, y0 - 0.32, y0 - 0.1, 0, 0.3, CL);
+          bx(u - w, u + w, y0, y1, 0, 0.14, NO);
+          for (let i = 0; i < 4; i++) { const s0 = w * [1, 0.86, 0.62, 0.32][i], h0 = y1 + i * w * 0.42; bx(u - s0 - 0.28, u + s0 + 0.28, h0, h0 + w * 0.42 + 0.2, 0, 0.12, CL); bx(u - s0, u + s0, h0 - 0.02, h0 + w * 0.42, 0, 0.14, NO); }
+          const n = Math.max(3, Math.round((y1 - y0) / 1.1)), hh = (y1 - y0) / n;
+          for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const c = C(VIT[(i * 2 + (s > 0 ? 1 : 0) + k) % 4]).multiplyScalar(0.62); bx(s < 0 ? u - w + 0.06 : u + 0.05, s < 0 ? u - 0.05 : u + w - 0.06, y0 + i * hh + 0.06, y0 + (i + 1) * hh - 0.06, 0, 0.16, c, glow); }
+        };
+        const L = z1 - zn, nb = Math.max(2, Math.round(L / 4.4)), st = L / nb;
+        for (const bx of [face(x0, zn, 0, 1, -1, 0), face(x1, zn, 0, 1, 1, 0)]) {
+          bx(0, L, G, 1.3, 0, 0.3, SO); bx(0, L, 1.3, 1.5, 0, 0.36, CL); bx(0, L, 16.2, 16.6, 0, 0.35, CL); bx(0, L, 16.6, 17, 0, 0.55, CL);
+          for (let y = 2.4; y < 16; y += 0.9) bx(0, L, y, y + 0.05, 0, 0.012, JO);   // assises
+          for (let i = 0; i <= nb; i++) { const u = Math.min(L - 0.5, Math.max(0.5, i * st)); bx(u - 0.5, u + 0.5, G, 9, 0, 0.95, PI_); bx(u - 0.55, u + 0.55, 9, 9.3, 0, 1.05, CL); bx(u - 0.42, u + 0.42, 9.3, 14.4, 0, 0.6, PI_); bx(u - 0.47, u + 0.47, 14.4, 14.7, 0, 0.7, CL); }   // contreforts à ressauts
+          for (let i = 0; i < nb; i++) baie(bx, (i + 0.5) * st, 4.2, 12.2, Math.min(0.95, st * 0.24), i);
+        }
+        { const bx = face(x0, z1, 1, 0, 0, 1), W2 = x1 - x0;   // chevet
+          bx(0, W2, G, 1.3, 0, 0.3, SO); bx(0, W2, 1.3, 1.5, 0, 0.36, CL); bx(0, W2, 16.4, 17, 0, 0.4, CL);
+          for (let y = 2.4; y < 16; y += 0.9) bx(0, W2, y, y + 0.05, 0, 0.012, JO);
+          for (const u of [0.5, W2 * 0.27, W2 * 0.73, W2 - 0.5]) { bx(u - 0.5, u + 0.5, G, 9, 0, 0.95, PI_); bx(u - 0.55, u + 0.55, 9, 9.3, 0, 1.05, CL); bx(u - 0.42, u + 0.42, 9.3, 14.4, 0, 0.6, PI_); }
+          baie(bx, W2 / 2 - 2.3, 4.2, 12.6, 0.85, 0); baie(bx, W2 / 2, 4.2, 13.4, 0.85, 1); baie(bx, W2 / 2 + 2.3, 4.2, 12.6, 0.85, 2); baie(bx, W2 * 0.135, 5, 11, 0.7, 3); baie(bx, W2 * 0.865, 5, 11, 0.7, 1); }
+        // toit à deux pans, pignons, faîtage
+        { const e0 = x0 - 0.7, e1 = x1 + 0.7, yT = 25.5, tu = C(TU), pi = C(PI_), T = plain;
+          T.quad([e1, 16.9, z1 + 0.3], [e1, 16.9, zn], [cx, yT, zn], [cx, yT, z1 + 0.3], tu, null); T.quad([e0, 16.9, zn], [e0, 16.9, z1 + 0.3], [cx, yT, z1 + 0.3], [cx, yT, zn], C(TU).multiplyScalar(0.88), null);
+          T._tri([x0, 17, z1], [x1, 17, z1], [cx, yT - 0.4, z1], 0, 0, 1, pi); T._tri([x1, 17, zn], [x0, 17, zn], [cx, yT - 0.4, zn], 0, 0, -1, pi);
+          T.box(cx - 0.18, yT - 0.12, zn, cx + 0.18, yT + 0.12, z1 + 0.3, 0x5a5a5e, {});
+          for (let i = 1; i < 9; i++) { const k = i / 9, y = 16.9 + (yT - 16.9) * k + 0.03, dx = (e1 - cx) * (1 - k); T.box(cx + dx - 0.06, y - 0.05, zn, cx + dx + 0.02, y + 0.03, z1 + 0.3, 0x5c342a, {}); T.box(cx - dx - 0.02, y - 0.05, zn, cx - dx + 0.06, y + 0.03, z1 + 0.3, 0x54302a, {}); } }
+        // tours : socle, cordons, chaînes d'angle, baies, flèche à quatre pans
+        for (const s of [x0 - 1, x1 - 4]) {
+          solidBox(s, G, z0, s + 5, 30, zn, PI_, {});
+          plain.box(s - 0.25, G, z0 - 0.25, s + 5.25, 1.4, zn + 0.1, SO, {});
+          for (const y of [9.4, 17, 23, 29.4]) plain.box(s - 0.22, y, z0 - 0.22, s + 5.22, y + 0.45, zn + 0.22, CL, {});
+          for (const px of [s, s + 5]) for (const pz of [z0, zn]) plain.box(px - 0.32, G, pz - 0.32, px + 0.32, 29.6, pz + 0.32, CL, {});
+          for (const bx of [face(s, z0, 1, 0, 0, -1), face(s, zn, 1, 0, 0, 1)]) { baie(bx, 2.5, 24.4, 27.2, 0.8, 2); baie(bx, 2.5, 18.6, 21, 0.55, 1); }
+          for (const bx of [face(s, z0, 0, 1, -1, 0), face(s + 5, z0, 0, 1, 1, 0)]) { baie(bx, 4, 24.4, 27.2, 0.8, 0); baie(bx, 4, 18.6, 21, 0.55, 3); }
+          const a0 = s - 0.35, a1 = s + 5.35, c0 = z0 - 0.35, c1 = zn + 0.35, mx = s + 2.5, mz = (z0 + zn) / 2, q = [mx, 41, mz], t0 = C(TU), t1 = C(TU).multiplyScalar(0.85);
+          const tri = (a, b, col) => { const ax = q[0] - a[0], ay = q[1] - a[1], az = q[2] - a[2], ex = b[0] - a[0], ez = b[2] - a[2]; let nx = -ez * ay, ny = ez * ax - ex * az, nz = ex * ay; const l = Math.hypot(nx, ny, nz) || 1; plain._tri(a, b, q, nx / l, ny / l, nz / l, col); };
+          tri([a0, 29.85, c1], [a1, 29.85, c1], t0); tri([a1, 29.85, c1], [a1, 29.85, c0], t1); tri([a1, 29.85, c0], [a0, 29.85, c0], t0); tri([a0, 29.85, c0], [a0, 29.85, c1], t1);
+          plain.box(mx - 0.06, 40.6, mz - 0.06, mx + 0.06, 42.6, mz + 0.06, 0x4a4a4e, {});
+        }
+        // façade d'entrée : portail à ébrasements, rosace à douze lobes
+        { const bx = face(x0 + 4, zn, 1, 0, 0, -1), W3 = x1 - x0 - 8, m = W3 / 2;
+          for (let i = 0; i < 4; i++) { const w = 2.6 - i * 0.4; bx(m - w, m + w, G, 5.4 - i * 0.35, 0, 0.8 - i * 0.18, i % 2 ? PI_ : CL); }
+          bx(m - 1.35, m + 1.35, G, 4.2, 0, 0.4, 0x3a2618); bx(m - 0.04, m + 0.04, G, 4.2, 0, 0.43, 0x1c120c); bx(0, W3, 7.6, 8, 0, 0.3, CL);
+          const ry = 12, pt = (r, a) => [cx + Math.cos(a) * r, ry + Math.sin(a) * r]; const zz = zn - 0.1;
+          for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, b1 = (i + 1) / 24 * Math.PI * 2, o0 = pt(3.1, a), o1 = pt(3.1, b1), i0 = pt(2.6, a), i1 = pt(2.6, b1), k0 = pt(0.6, a + 0.03), k1 = pt(0.6, b1 - 0.03), j0 = pt(2.5, a + 0.03), j1 = pt(2.5, b1 - 0.03);
+            plain.quad([o1[0], o1[1], zz], [o0[0], o0[1], zz], [i0[0], i0[1], zz], [i1[0], i1[1], zz], C(CL), null);
+            plain.quad([i1[0], i1[1], zz + 0.04], [i0[0], i0[1], zz + 0.04], [cx, ry, zz + 0.04], [cx, ry, zz + 0.04], C(NO), null);
+            glow.quad([j1[0], j1[1], zz], [j0[0], j0[1], zz], [k0[0], k0[1], zz], [k1[0], k1[1], zz], C(VIT[(i >> 1) % 4]).multiplyScalar(0.7), null); } }
         plain.box(cx - 3, G, z0 - 4, cx + 3, 0.5, z0, 0xe8d2b0, {}); // parvis
       } else if (k === 'tour') {
         const x0 = cx - 14, x1 = cx + 14, z0 = cz - 14, z1 = cz + 14;

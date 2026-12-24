@@ -17,7 +17,7 @@
   function mat(kind, shiny) {
     const k = kind + (shiny ? 's' : '');
     if (mats[k]) return mats[k];
-    const m = kind === 'glow' ? new THREE.MeshBasicMaterial({ vertexColors: true })
+    const m = kind === 'glow' ? LY.matLueur(0.7, 0.8)
       : kind === 'feu' ? feuMat()
       : new THREE.MeshPhongMaterial({ vertexColors: true, shininess: shiny ? 38 : 0, specular: shiny ? 0x5a4a3a : 0 });
     if ((kind === 'base' || (kind === 'tint' && shiny)) && LY.Mat) LY.Mat.apply(m, 'objet'); // bois, écorce, métal, verre, laque (id matière dans l'alpha des couleurs)
@@ -38,10 +38,10 @@
   G.car = function (t, lv) { const c = typeof t === 'number' ? CARS[t % CARS.length] : t; return 'voiture_' + c + CAR_LV[Math.max(lv | 0, LY.gfx && LY.gfx.lod < 1 ? 1 : 0)]; };
   /* Vent : balancement des feuillages par sommet (hauteur locale au carré), phase par instance. G.wind.uWind piloté par le jeu. */
   G.wind = { uTime: { value: 0 }, uWind: { value: 0.4 } };
-  G.hLum = { uNuit: { value: 0 }, uDore: { value: 0 } };   // passants : liseré néon la nuit, contre-jour doré au soleil rasant (piloté par le jeu)
+  G.hLum = { uNuit: LY.uNuit, uDore: { value: 0 } };   // passants : liseré néon la nuit, contre-jour doré au soleil rasant (piloté par le jeu)
   function windMat(kind) {
     const k = 'w' + kind; if (mats[k]) return mats[k];
-    const m = kind === 'glow' ? new THREE.MeshBasicMaterial({ vertexColors: true }) : new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 0, specular: 0 });
+    const m = kind === 'glow' ? new THREE.MeshBasicMaterial({ vertexColors: true }) : kind === 'feuille' ? LY.Feuillage.materiau() : new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 0, specular: 0 });
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = G.wind.uTime; sh.uniforms.uWind = G.wind.uWind;
       sh.vertexShader = 'uniform float uTime; uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -52,11 +52,13 @@
           float f = step(2.5, transformed.y) * uWind * 0.05 * sin(uTime * 7.0 + transformed.x * 3.1 + transformed.z * 2.3 + ph);
           transformed.x += a + f; transformed.z += 0.6 * a + f * 0.7; transformed.y += f * 0.5; }
         #endif`);
+      if (kind === 'feuille') LY.Feuillage.patch(sh);
     };
     m.customProgramCacheKey = () => 'lywind' + kind;
     if (kind === 'base' && LY.Mat) LY.Mat.apply(m, 'objet');
     return mats[k] = m;
   }
+  G.windMat = windMat; G.allege = (g, c) => allege(g, c);
   function part(mesh) {
     mesh.updateWorldMatrix(true, false);
     const geo = mesh.geometry.clone(); geo.applyMatrix4(mesh.matrixWorld);
@@ -388,7 +390,7 @@
   G.humains = [];
   G.promise = (!THREE.GLTFLoader ? Promise.reject(new Error('GLTFLoader indisponible')) : Promise.all(NAMES.map((n) => loadOne(n)).concat([loadProps(), loadFac()])))
     .then(() => { const tp = loadTetes(); return Promise.all([loadAnim(), loadAtlas(), tp].concat(Array.from({ length: HUM }, (_, i) => loadHum(i, tp)))).catch((e) => { G.humains = []; console.warn('LY10 : humains indisponibles, anciens passants.', e && e.message); }); })
-    .then(() => { G.ready = true; })
+    .then(() => { if (LY.Feuillage) try { LY.Feuillage.installe(G); } catch (e) { console.warn('LY10 : feuillage simple conservé.', e && e.message); } G.ready = true; })
     .catch((e) => { G.failed = true; console.warn('LY10 : modèles GLB indisponibles, formes simples conservées.', e && e.message); });
   // tests : forcer l'échec (LY.Glb.dir = 'absent/' avant chargement n'est pas possible : le chargement démarre au script) — voir G.simulateFail
   G.simulateFail = function () { G.ready = false; G.failed = true; G.models = {}; };
@@ -439,16 +441,17 @@
         const wrap = (src) => { if (one) return src; const geo = new THREE.BufferGeometry(); for (const k in src.attributes) geo.setAttribute(k, src.attributes[k]); geo.setIndex(src.index); geo.groups = src.groups;
           geo.boundingSphere = new THREE.Sphere(ctr, rad); geo.boundingBox = new THREE.Box3(); return geo; };
         const geo = wrap(src);
-        const im = new THREE.InstancedMesh(geo, o.wind ? windMat(p.kind) : mat(p.kind, o.shiny && p.kind === 'tint'), cl.length);
+        const im = new THREE.InstancedMesh(geo, o.wind || p.kind === 'feuille' ? windMat(p.kind) : mat(p.kind, o.shiny && p.kind === 'tint'), cl.length);
         cl.forEach((it, i) => {
           qq.setFromAxisAngle(up, it.rot || 0); const k = it.s || 1;
           m4.compose(vv.set(it.x, it.y || 0, it.z), qq, ss.set(k, k, k)); im.setMatrixAt(i, m4);
           if (p.kind === 'tint') im.setColorAt(i, cc.set(it.col === undefined ? 0xffffff : it.col));
         });
         im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+        if (p.kind === 'feuille') im.customDepthMaterial = LY.Feuillage.profondeur();
         im.castShadow = p.kind !== 'glow' && p.kind !== 'feu' && o.shadow !== false && L === cg; im.receiveShadow = p.kind !== 'glow'; im.frustumCulled = !one;
         if (L === cg && M.mid) { im.userData.lv = [geo, wrap(M.mid[pi])]; MIDS.push(im); if (G.lite) im.geometry = im.userData.lv[1]; }
-        if (im.castShadow && (/^p:/.test(name) && !/^p:(feuillu|cypres)/.test(name) || /^navire_/.test(name))) { PSH.push(im); if (G.lite) im.castShadow = false; }  // mobilier Sculta et bateaux (sur l'eau) : sans ombre portée sur téléphone bas/moyen (budget)
+        if (im.castShadow && (/^p:/.test(name) && !/^p:(feuillu|cypres|tilleul|pin)$/.test(name) || /^navire_/.test(name))) { PSH.push(im); if (G.lite) im.castShadow = false; }  // mobilier Sculta et bateaux (sur l'eau) : sans ombre portée sur téléphone bas/moyen (budget)
         L.add(im); if (L === cg && lv[1]) (cg.userData.cell.hi = cg.userData.cell.hi || []).push(im); G.stats.draws++;
         if (o.wind || o.camFade) cl.forEach((it, i) => camFadeAdd(M, it, im, i));  // couronnes : effacées si la caméra y entre ou si elles masquent le joueur
       }
@@ -515,7 +518,7 @@
     if (tour % (PL.length ? 120 : 12) === 1 || !pg) { const N = []; for (const g of LY.decorLoin) g.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.geometry.attributes.position) { N.push(o); if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); } }); LM = N;
       PL = []; pg = SC && SC.getObjectByName('plage'); if (pg) pg.traverse((o) => { if (o.isInstancedMesh && (o.castShadow || o.userData.omb0)) { o.userData.omb0 = true; PL.push(o); } }); }
     // mobilier de plage : ombre seulement s'il est à moins de 45 m (bas/moyen)
-    for (const o of PL) { let v = !G.lite; for (let i = 0; i < o.count && !v; i++) { o.getMatrixAt(i, pm); v = lp.setFromMatrixPosition(pm).applyMatrix4(o.matrixWorld).distanceToSquared(cw0) < 2025; } o.castShadow = v; }
+    for (const o of PL) { let v = !G.lite; for (let i = 0; i < o.count && !v; i++) { o.getMatrixAt(i, pm); v = lp.setFromMatrixPosition(pm).applyMatrix4(o.matrixWorld).distanceToSquared(cw0) < 2025; } o.castShadow = v && !o.userData.sansOmbre; }
     const D = G.lite && globalThis.__lod == null ? LY.gfx.distP(420, 420) : Infinity;
     for (const o of LM) { const s = o.geometry.boundingSphere, d = lp.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(cw0), r = s.radius; o.layers.mask = D === Infinity || (d - r < D && r > d * 0.006) ? 1 : 0; }
   }
@@ -529,13 +532,14 @@
     for (const g of CELLS) { const c = g.userData.cell; g.updateWorldMatrix(true, false); cw1.copy(c.c).applyMatrix4(g.matrixWorld); const d = cw1.distanceTo(cw0) - c.r; g.visible = d < Math.min(D, c.far * kL);
       if (c.lo) { const near = d < (c.car ? Lc : Lo); c.lo.visible = !near; for (const im of c.hi) im.visible = near; } }
     if (LY.Vehicle && LY.Vehicle.ALL) for (const v of LY.Vehicle.ALL) v.m.root.visible = !!v.driver || D === Infinity || v.pos.distanceTo(cw0) < D + 8;
+    if (LY.lueurs) { const jour = G.hLum.uNuit.value < 0.35; for (const m of LY.lueurs) { const s = m.geometry.boundingSphere; m.visible = !jour || D === Infinity || s.center.distanceTo(cw0) - s.radius < D; } } // couronnes des tours : cachées avec leur tour le jour, gardées la nuit
     if (LY.cellMeshes) for (const m of LY.cellMeshes) { const s = m.geometry.boundingSphere; m.visible = D === Infinity || s.center.distanceTo(cw0) - s.radius < D; if (m.userData.cs0 == null) m.userData.cs0 = m.castShadow; m.castShadow = m.userData.cs0 && !(lite && m.name === 'ville'); }  // téléphone bas/moyen : détails de toits/corniches sans ombre portée (budget)
   };
   /* Arbres variés : essence choisie par cellule de ~40 m (rues homogènes, quartiers différents).
      list : [{x, y, z, rot, s}] avec s relatif au modèle « arbre » ; mix : poids [feuillu, pin parasol, cyprès]. */
   function hgt(name) { const M = G.models[name]; if (!M) return 1; let h = 0; for (const p of M.parts) { p.geo.computeBoundingBox(); h = Math.max(h, p.geo.boundingBox.max.y); } return h || 1; }
   G.placeTrees = function (list, o, mix) {
-    mix = mix || [0.55, 0.25, 0.2]; const names = ['arbre', 'arbre_b', 'arbre_c'], fac = [1, 0.95, 1.12], buck = [[], [], []], h0 = hgt('arbre');
+    mix = mix || [0.55, 0.25, 0.2]; const names = ['arbre', 'arbre_b', 'arbre_c'], fac = [1, 0.95, 1.12], buck = [[], [], []], vrai = G.prop('tilleul') && G.prop('pin'), h0 = hgt('arbre');
     for (const it of list) {
       const cx = Math.floor(it.x / 40), cz = Math.floor(it.z / 40); let h = Math.sin(cx * 127.1 + cz * 311.7) * 43758.5453; h -= Math.floor(h);
       const j = Math.sin(it.x * 12.9898 + it.z * 78.233) * 43758.5453; let k = h < mix[0] ? 0 : h < mix[0] + mix[1] ? 1 : 2;
@@ -549,6 +553,9 @@
     const cy = G.prop && G.prop('cypres'), fe = G.prop && G.prop('feuillu');
     names.forEach((n, i) => { if (!buck[i].length) return;
       if (i === 2 && cy) grp.add(G.place(cy, buck[i], Object.assign({}, o, { lo: G.prop('cypres_l') })));
+      else if (i < 2 && vrai) { // vrai feuillage (js/feuillage.js) : platanes et tilleuls par quartier, pins parasols
+        const L = [[], []]; for (const it of buck[i]) { const q = Math.sin(Math.floor(it.x / 40) * 91.7 + Math.floor(it.z / 40) * 47.3) * 9631.7; L[!i && q - Math.floor(q) > 0.55 ? 1 : 0].push(it); }
+        [i ? 'p:pin' : 'p:feuillu', 'p:tilleul'].forEach((m, j) => { if (!L[j].length) return; const k = h0 / hgt(m) * (i ? 0.95 : 1); grp.add(G.place(m, L[j].map((it) => Object.assign({}, it, { s: it.s * hgt(n) / h0 * k })), o)); }); }
       else if (i < 2 && fe) { const k = h0 / hgt(fe) * (i ? 0.92 : 1); grp.add(G.place(fe, buck[i].map((it) => Object.assign({}, it, { s: it.s * hgt(n) / h0 * k })), Object.assign({}, o, { lo: G.prop('feuillu_l') }))); }
       else grp.add(G.place(n, buck[i], o)); });
     return grp;
@@ -845,12 +852,12 @@
       v = depth ? v.replace('#include <begin_vertex>', HUM_PD) : v.replace('#include <beginnormal_vertex>', HUM_N).replace('#include <begin_vertex>', HUM_P).replace('#include <color_vertex>', '#include <color_vertex>\n  vSc = color; vA = vec4(hHex(aSh.z), floor(aSh.w / 64.0) / 100.0); vB = vec2(mod(floor(aSh.x / 8.0), 64.0), mod(aSh.w, 64.0));\n  if (aReg.x > 9.5 && aReg.x < 49.5) vColor.xyz = hHex(aSh.y); else vColor.xyz *= hTint();\n  if (aReg.x > 49.4) vA = vec4(aC4.xyz, 0.0);');
       sh.vertexShader = v;
       if (!depth) sh.fragmentShader = HUM_FS + sh.fragmentShader.replace('#include <lights_phong_pars_fragment>', HUM_SSS()).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  { float hR0 = floor(vHR + 0.5); if (hR0 > 0.5 && hR0 < 2.5 || hR0 > 7.5 && hR0 < 8.5) normal = hBosse(normal, -vViewPosition, hPli() * 0.006);\n    else if (hR0 > 49.5) { if (vBn > 4.5 && (vHR - hR0 > 0.01 || dot(diffuseColor.rgb, vec3(0.333)) > 0.1)) normal = normalize(vNormal);  // cou recalé : quelques petits triangles sont retournés, leur normale reste vers le dehors\n      normal = hTN(normal, -vViewPosition); }\n    else if (hR0 > 2.5 && hR0 < 3.5 && length(vViewPosition) < 3.0) { vec2 hq = vec2(vHP.z + vHP.x * 0.7, vHP.y);  // pores et rides légères, près de la caméra seulement\n      normal = hBosse(normal, -vViewPosition, (hN(hq * 380.0) * 0.00013 + hN(hq * 900.0) * 0.00005 + hN(hq * vec2(60.0, 340.0)) * 0.00006) * (1.0 - smoothstep(1.5, 3.0, length(vViewPosition)))); } }')
-        .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = hTissu(diffuseColor.rgb); diffuseColor.a = gA; { float hR1 = floor(vHR + 0.5); hSkF = hR1 > 2.5 && hR1 < 3.5 || hR1 > 49.5 ? 1.0 : 0.0; }')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = hTissu(diffuseColor.rgb); diffuseColor.a = gA; { float hR1 = floor(vHR + 0.5); hSkF = hR1 > 2.5 && hR1 < 3.5 || hR1 > 49.5 ? 1.0 : 0.0; }\n  { float hMx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), hKn = 0.46 + max(hMx - 0.46, 0.0) * 0.42; if (hMx > 0.46) diffuseColor.rgb *= mix(hKn / hMx, 1.0, clamp(uNuit, 0.0, 1.0)); }')
         .replace('#include <lights_phong_fragment>', '#include <lights_phong_fragment>\n  float hRg = floor(vHR + 0.5);\n  if (hRg > 49.5) { float hRo = mix(texture2D(uTeteN, vAt).b, 0.75, smoothstep(0.0, 0.6, (vHR - hRg) / 0.4)), hGl = 1.0 - hRo; material.specularColor = mix(vec3(0.05, 0.047, 0.045) + vec3(0.2) * hGl * hGl, vec3(0.7), gEy); material.specularShininess = mix(8.0 + 70.0 * hGl * hGl, 900.0, gEy); }  // rugosité du scan ; cornée humide\n  else if (hRg > 2.5 && hRg < 3.5) { float hFz = (vHR - hRg) / 0.24; float hTz = max(max(-hFz, 0.0), vFx.w), hDk = 1.0 - smoothstep(0.08, 0.3, hLu(diffuseColor.rgb)); material.specularColor = vec3(0.1, 0.095, 0.09) * (1.0 + 1.1 * hTz + 0.9 * hDk) * (1.0 - 0.7 * vFx.x); material.specularShininess = 12.0 + 22.0 * hTz; if (vBn > 4.5) material.specularColor *= 0.6; float hNk = smoothstep(0.35, 0.95, (hRg - vHR) / 0.4); material.specularColor *= 1.0 - hNk; }  // front plus brillant\n  else if (hRg > 3.5 && hRg < 4.5) { material.specularColor = (diffuseColor.rgb * 0.5 + 0.07) * (0.3 + 0.6 * gHL); material.specularShininess = 38.0; }\n  else if (hRg > 4.5 && hRg < 5.5) { material.specularColor = vec3(0.35) * (1.0 - vFx.x); material.specularShininess = 400.0; }\n  else if (hRg > 5.5 && hRg < 6.5) { material.specularColor = vec3(0.02); }\n  else if (hRg > 9.5) { float hT = floor((hRg - 10.0) / 4.0), hP = hRg - 10.0 - hT * 4.0;\n    if (hP > 0.5 && hP < 1.5) { material.specularColor = vec3(0.1); material.specularShininess = 20.0; }\n    else if (hT > 3.5 && hT < 4.5) { material.specularColor = vec3(0.9); material.specularShininess = 140.0; }\n    else if (hT > 4.5 || (hT > 1.5 && hT < 2.5)) { material.specularColor = vec3(0.03); material.specularShininess = 8.0; }\n    else { material.specularColor = vec3(0.25); material.specularShininess = 40.0; } }')
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  float hLd = dot(reflectedLight.directDiffuse, vec3(0.333)), hFw = fwidth(hLd) / (hLd + 0.004);\n  float hNk = 0.0; if (hRg > 49.5) { float hBn = smoothstep(0.0, 0.5, (vHR - hRg) / 0.4); reflectedLight.directSpecular *= 1.0 - hBn; if (vBn > 4.5) { reflectedLight.directDiffuse *= 1.0 - hBn * smoothstep(0.25, 0.6, hFw); hBn = 0.0; }  /* épaules nues : même lumière que le corps, sans les points de fuite de la carte des ombres */\n    hNk = hBn; reflectedLight.indirectDiffuse *= 1.0 + 0.5 * hBn; }  // cou sous le menton : ombre douce (le scan y laisse passer la lumière)\n  if (hRg > 2.5 && hRg < 3.5 || hRg > 49.5) { float hV = 1.0 - max(dot(normal, normalize(vViewPosition)), 0.0);\n    reflectedLight.directDiffuse += reflectedLight.directDiffuse * vec3(0.05, 0.015, 0.0) + diffuseColor.rgb * vec3(0.8, 0.45, 0.3) * pow(hV, 3.0) * 0.26;\n    reflectedLight.indirectDiffuse *= vec3(1.02, 0.99, 0.98); reflectedLight.directDiffuse *= 1.0 - hNk; }\n  if (hRg > 3.5 && hRg < 4.5) { vec3 hVh = normalize(vViewPosition), hTg = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float hm2 = hMeche();\n    vec3 hH = normalize(normalize(vec3(-0.3, 0.75, 0.55)) + hVh); float hS1 = dot(normalize(hTg + normal * (0.12 + 0.3 * (hm2 - 0.5))), hH), hS2 = dot(normalize(hTg - normal * 0.15), hH);\n    float hK = pow(sqrt(max(1.0 - hS1 * hS1, 0.0)), 90.0) * 0.22 + pow(sqrt(max(1.0 - hS2 * hS2, 0.0)), 24.0) * 0.12;  // reflets anisotropes le long des mèches\n    reflectedLight.directSpecular += mix(vec3(1.0, 0.95, 0.85), diffuseColor.rgb * 1.6 + 0.04, 0.4) * hK * smoothstep(0.25, 0.75, hm2) * (1.0 - 0.75 * uNuit) * max(dot(normal, hVh), 0.0); }\n  if (hRg > 4.5 && hRg < 5.5) { vec3 hVv = normalize(vViewPosition); float hC = pow(max(dot(reflect(-hVv, normal), normalize(vec3(-0.35, 0.55, 0.75))), 0.0), 700.0);\n    reflectedLight.directSpecular += vec3(1.0, 0.95, 0.88) * (hC * 0.9 * (1.0 - vFx.x) + pow(1.0 - max(dot(normal, hVv), 0.0), 4.0) * 0.06 * (0.5 + uNuit)); }\n  { float hF = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.5), hSk = (hRg > 2.5 && hRg < 3.5) ? 1.0 : 0.45;\n    vec3 hNeo = mix(vec3(1.0, 0.5, 0.18), vec3(1.0, 0.7, 0.42), vNeo);\n    vec3 hL = hNeo * uNuit * 0.3 + vec3(1.0, 0.62, 0.3) * uDore * 0.75;\n    reflectedLight.directDiffuse += diffuseColor.rgb * hL * hF * hSk * (1.0 - hNk); reflectedLight.directSpecular += hL * hF * hF * 0.12 * hSk * (1.0 - hNk); }');
     };
     const a2c = !depth && !!(LY.gfx && LY.gfx.msaa); if (a2c) { m.alphaToCoverage = true; m.defines = { HUM_A2C: '' }; }
-    m.customProgramCacheKey = () => 'lyhum28' + (depth ? 'd' : a2c ? 'a' : 'c');
+    m.customProgramCacheKey = () => 'lyhum29' + (depth ? 'd' : a2c ? 'a' : 'c');
     return m;
   }
   // peaux réelles (très claire → très foncée) et cheveux (noir, bruns, châtain, blond, roux) ; gris avec l'âge
