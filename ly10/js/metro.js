@@ -66,6 +66,7 @@
         }
       }
       if (!best) best = { r, side: side0, pz: s[3], xi: r + side0 * 2.9, xb: r + side0 * 5.1 };
+      best = { r, pz: best.pz, side: -best.side, xi: best.xb, xb: best.xi }; // l’escalier s’ouvre sur le trottoir : personne n’attend plus sur la chaussée
       const f = -best.side, cx = (best.xi + best.xb) / 2, cz = best.pz;
       const bx = (a, y0, c0, e, y1, c1, c, B) => (B || EB).box(Math.min(a, e), y0, Math.min(c0, c1), Math.max(a, e), y1, Math.max(c0, c1), col(c), {});
       const sw = (a, y0, c0, e, y1, c1, c) => { bx(a, y0, c0, e, y1, c1, c); W.addCollider({ x0: Math.min(a, e), y0, z0: Math.min(c0, c1), x1: Math.max(a, e), y1, z1: Math.max(c0, c1), on: true, tag: 'metro' }); };

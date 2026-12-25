@@ -142,7 +142,7 @@
       plain.box(bx0 - 0.19, 0, bz0 - 0.15, bx0 - 0.15, 0.12, bz1 + 0.15, C.curb, {});
       plain.box(bx1 + 0.15, 0, bz0 - 0.15, bx1 + 0.19, 0.12, bz1 + 0.15, C.curb, {});
       // lampadaires sur le pourtour
-      for (let x = bx0 + 4; x < bx1 - 2; x += 14) { lampPos.push([x, bz0 + 0.6, 0]); lampPos.push([x + 7, bz1 - 0.6, Math.PI]); }
+      for (let x = bx0 + 4; x < bx1 - 2; x += 14) { lampPos.push([x, bz0 + 0.6, 0]); if (x + 7 < bx1 - 1) lampPos.push([x + 7, bz1 - 0.6, Math.PI]); }   // le dernier tombait au milieu du passage piéton
       for (let z = bz0 + 9; z < bz1 - 4; z += 14) { lampPos.push([bx0 + 0.6, z, Math.PI / 2]); lampPos.push([bx1 - 0.6, z + 5, -Math.PI / 2]); }
       const ix0 = bx0 + WALK, ix1 = bx1 - WALK, iz0 = bz0 + WALK, iz1 = bz1 - WALK;
       curBlk = { ix0, iz0, ix1, iz1 };
