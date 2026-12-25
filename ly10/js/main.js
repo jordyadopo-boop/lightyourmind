@@ -31,7 +31,7 @@
   let SM = G.sm || 1024;
   sun.shadow.mapSize.set(SM, SM);
   Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 260 });
-  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04; sun.shadow.radius = G.shr || 1; // ombres plus ou moins douces selon LY.gfx.shr
+  sun.shadow.bias = -0.00015; sun.shadow.normalBias = 0.04; sun.shadow.radius = G.shr || 1; // ombres plus ou moins douces selon LY.gfx.shr
   scene.add(sun, sun.target);
 
   const W = LY.buildWorld(scene);

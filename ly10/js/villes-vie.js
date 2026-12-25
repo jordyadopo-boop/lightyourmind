@@ -176,7 +176,7 @@
 
     const lampes = [], arbres = [], bancs = [], bacs = [], kios = [], colon = [], autos = new Map(), bouts = [], pris = new Set();
     const place = (x, z, r) => { const k = Math.round(x / 2) + ',' + Math.round(z / 2); if (pris.has(k)) return false; for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r]]) if (vie.bat(x + a, z + b) || vie.rue(x + a, z + b) === 1) return false; return true; };
-    const prend = (x, z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) pris.add((Math.round(x / 2) + a) + ',' + (Math.round(z / 2) + b)); };
+    const pots = [], prend = (x, z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) pris.add((Math.round(x / 2) + a) + ',' + (Math.round(z / 2) + b)); };
     const lampe = (x, z, nx, nz) => { const y = y0(x, z); lampes.push({ x, y, z, rot: Math.atan2(nz, -nx), hx: x - nx * 1.2, hz: z - nz * 1.2 }); colle(x, z, 0.16, 0.16, y, 4.6); prend(x, z); };   // la crosse avance au-dessus de la chaussée
     const T = G.CARS, pasL = lw ? 10 : 7;
     for (const r of S.roads) {
@@ -228,7 +228,8 @@
       const x = S.X0 + i * 8 + 6.4 + hs(i, j, 50) * 0.8, z = S.Z0 + j * 8 + 4 + hs(j, i, 51) * 0.8; if (vie.bat(x, z) || vie.rue(x, z) || S.cls8(x, z) !== 0 || !ok(x, z) || S.brAt(x, z) > 0.1 || S.hAt(x, z) - S.base > 3) continue;
       let m = 20; for (const e of D8) { m = Math.min(m, vie.libre(x, z, e[0], e[1], 20)); if (m < 4) break; } if (m < 4 || !place(x, z, 1.2)) continue; const y = y0(x, z), k = i + j * 2;
       if (k % 10 === 0) { const a = Math.floor(hs(i, j, 52) * 4) * Math.PI / 2; lampe(x, z, Math.cos(a), Math.sin(a)); }
-      else if (k % 5 === 2 && m < 14) { bancs.push({ x, y, z, rot: 0 }); colle(x, z, 1.1, 0.4, y, 0.6); prend(x, z); }
+      else if (k % 5 === 2) { bancs.push({ x, y, z, rot: 0 }); colle(x, z, 1.1, 0.4, y, 0.6);
+        if (m >= 14) for (const e of [-1.9, 1.9]) if (place(x + e, z, 0.6)) { pots.push({ x: x + e, y: y0(x + e, z), z, rot: 0, s: 1 }); colle(x + e, z, 0.55, 0.55, y0(x + e, z), 0.9); } prend(x, z); }   // milieu d'une grande place : banc entre deux jardinières
       else if (m < 11 && !(lw && k % 5 === 4) && k % 5) { arbres.push({ x, y, z, rot: hs(x, z, 6) * 6.28, s: 0.85 + hs(x, z, 4) * 0.2 }); colle(x, z, 0.2, 0.2, y, 3); prend(x, z); }
     }
 
@@ -241,7 +242,7 @@
 
     /* devantures : façade libre à moins de 12 m d'une rue, pas sur les maisons ni les entrepôts */
     const cel = new Map(), caseDe = (x, z) => { const k = Math.floor(x / 64) + ',' + Math.floor(z / 64); let q = cel.get(k); if (!q) cel.set(k, (q = { b: new Tas(), v: new Tas(), e: new Tas(), s: new Tas(), x: (Math.floor(x / 64) + 0.5) * 64, z: (Math.floor(z / 64) + 0.5) * 64 })); return q; };
-    const tables = [], paras = [[], [], []], pots = [], BL = col(0xffffff); let nb = 0;
+    const tables = [], paras = [[], [], []], BL = col(0xffffff); let nb = 0;
     for (const b of S.keep) {
       if (b.h < 5.5 || !(b.ty === 0 || b.ty === 2 || b.ty === 4) || b.A < 30) continue; const p = b.p, n = p.length;
       for (let k = 0; k < n; k++) {

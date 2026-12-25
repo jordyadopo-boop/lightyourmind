@@ -83,7 +83,7 @@
           c = mix(c, vec3(l) * vec3(1.06, 0.95, 0.9), 0.0);
           // vignette
           vec2 q = (vUv - 0.5) * vec2(aspect, 1.0);
-          c *= 1.0 - 0.42 * smoothstep(0.35, 1.05, length(q));
+          c *= 1.0 - mix(0.12, 0.3, night) * smoothstep(0.55, 1.15, length(q));   // discret de jour : les bords du ciel restent bleus
           c += (h(vUv * 813.0 + time) - 0.5) * grain;
           gl_FragColor = vec4(max(c, 0.0), 1.0);
         }`

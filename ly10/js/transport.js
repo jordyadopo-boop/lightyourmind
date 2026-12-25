@@ -306,7 +306,8 @@
       const L = [], R0 = drive ? 140 : 75, CH = 400, gx = Math.floor(P.pos.x / CH), gz = Math.floor(P.pos.z / CH);
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const B = S.bucket.get((gx + a) + ',' + (gz + b)); if (B) for (const it of B.rd) { const p = it.r.p[it.k], q = it.r.p[it.k + 1]; if (Math.hypot((p[0] + q[0]) / 2 - P.pos.x, (p[1] + q[1]) / 2 - P.pos.z) < R0 && okRue(S, it.r, it.k, drive)) L.push({ r: it.r, k: it.k, l: Math.hypot(q[0] - p[0], q[1] - p[1]) }); } }
       if (!drive && S.flane) { const fx = Math.floor(P.pos.x / 64), fz = Math.floor(P.pos.z / 64); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const r of S.flane.get((fx + a) + ',' + (fz + b)) || []) if (Math.hypot(r.p[0][0] - P.pos.x, r.p[0][1] - P.pos.z) < 60) L.push({ r, k: 0, l: 8 }); }
-      let t = 0; for (const q of L) q.c = (t += q.l * (drive || !S.vie ? 1 : q.r.fl ? 0.22 : q.r.cls === 5 ? 2.5 : q.r.cls === 4 ? 0.4 : q.r.cls === 6 || !q.r.cls ? 0.9 : 1.6));   // les passants préfèrent les vraies rues aux ruelles de service
+      let np = 0; if (!drive && S.vie) for (const q of L) if (q.r.fl && Math.hypot(q.r.p[0][0] - P.pos.x, q.r.p[0][1] - P.pos.z) < 26) np++;   // joueur sur une place : les passants la traversent
+      let t = 0; for (const q of L) q.c = (t += q.l * (drive || !S.vie ? 1 : q.r.fl ? (np > 12 ? 0.9 : 0.22) : q.r.cls === 5 ? 2.5 : q.r.cls === 4 ? 0.4 : q.r.cls === 6 || !q.r.cls ? 0.9 : 1.6));   // les passants préfèrent les vraies rues aux ruelles de service
       prox[i] = { S, x: P.pos.x, z: P.pos.z, L }; return L; }
     function suivre(S, w, drive, net, dt) {   // place l'usager sur son tronçon : net = pose directe, sinon virage adouci
       const p = w.r.p, a = p[w.k + (w.d > 0 ? 0 : 1)], b = p[w.k + (w.d > 0 ? 1 : 0)], l = (w.l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 0.01), fx = (b[0] - a[0]) / l, fz = (b[1] - a[1]) / l;
@@ -326,7 +327,7 @@
     function naitre(S, w, drive, loin) {
       const L = proches(S, drive); w.vide = !L.length; if (w.vide) return w; const tot = L[L.length - 1].c;
       for (let e = 0; e < 8; e++) { const t = Math.random() * tot, s = L.find((q) => q.c >= t) || L[0]; w.r = s.r; w.k = s.k; w.d = Math.random() < 0.5 ? 1 : -1; w.cote = Math.random() < 0.5 ? 1 : -1; w.u = Math.random() * s.l; suivre(S, w, drive, true, 0);
-        const dj = Math.hypot(w.x - P.pos.x, w.z - P.pos.z); if (dj < (loin ? (drive ? 60 : 30) : 6) || !drive && e < 6 && dj > (loin ? 65 : 50)) continue; if (drive && drivers.some((q) => q !== w && !q.gone && q.r && Math.hypot(q.x - w.x, q.z - w.z) < 9)) continue; return w; }
+        const dj = Math.hypot(w.x - P.pos.x, w.z - P.pos.z), pr = LY.gfx.touch || LY.gfx.lod < 2 ? 0.7 : 1; if (dj < (loin ? (drive ? 60 : 30 * pr) : 6) || !drive && e < 6 && dj > (loin ? 65 : 50) * pr) continue; if (drive && drivers.some((q) => q !== w && !q.gone && q.r && Math.hypot(q.x - w.x, q.z - w.z) < 9)) continue; return w; }
       w.vide = true; return w;
     }
     function spawn(R, c, w, drive, loin) {
@@ -357,7 +358,7 @@
         if (Math.abs(P.pos.y - w.y) < 3) voir(P.pos.x, P.pos.z, 1.9, arret); for (const q of drivers) if (q !== w && !q.gone && !q.vide && q.fx * w.fx + q.fz * w.fz > 0.3) voir(q.x, q.z, 1.5, 6.5); return freiner(w, lib); };
       const S = c.osm;
       const upd = (w, drive) => {
-        if (S) { if (w.vide) { naitre(S, w, drive, true); if (w.vide) return; } avancer(S, w, drive, (drive ? allureRue(w) : w.sp) * dt); suivre(S, w, drive, false, dt); if (Math.hypot(w.x - P.pos.x, w.z - P.pos.z) > (drive ? 170 : 80)) spawn(R, c, w, drive, true); return; }
+        if (S) { if (w.vide) { naitre(S, w, drive, true); if (w.vide) return; } avancer(S, w, drive, (drive ? allureRue(w) : w.sp) * dt); suivre(S, w, drive, false, dt); if (Math.hypot(w.x - P.pos.x, w.z - P.pos.z) > (drive ? 170 : tl ? 54 : 80)) spawn(R, c, w, drive, true); return; }
         w.s += w.dir * (drive ? allure(w) : w.sp) * dt; const x = w.ax === 'x' ? w.lane : w.s, z = w.ax === 'x' ? w.s : w.lane;
         const dd = Math.hypot(x - P.pos.x, z - P.pos.z);
         if (dd > (drive ? 170 : 95) || !R.cityAt(x, z, 0.9)) spawn(R, c, w, drive, true);
