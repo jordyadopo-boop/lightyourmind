@@ -44,7 +44,7 @@
         lac[i] = g >= 20 ? (st >= 0 ? f - st * 100 : f) : Math.atan2(X1[i] - X0[i], Z1[i] - Z0[i]);
         if (g === 19 && retard[i] > 0) { const m = Math.min(retard[i], Math.max(0, nx[i] - Te - 0.5)); retard[i] -= m; } }
       gen[i] = g; stat[i] = st; cum[i] = (cum[i] + L0) % 512; Y0[i] = hauteur(g, X0[i], Z0[i]); Y1[i] = hauteur(g, X1[i], Z1[i]);
-      if (g === 1 && pg !== 1) Y0[i] = 0.16; if (g === 3) { const bas = -2.1; if (Math.hypot(X1[i] - X0[i], Z1[i] - Z0[i]) > 0) { const M = H.V.M[infoM(s, Te)]; if (M && Math.hypot(X1[i] - M[1], Z1[i] - M[2]) < 0.1) Y1[i] = bas; else Y0[i] = bas; } }
+      if (g === 1 && pg !== 1) Y0[i] = 0.16; if (g === 3) { const bas = -2.3; if (Math.hypot(X1[i] - X0[i], Z1[i] - Z0[i]) > 0) { const M = H.V.M[infoM(s, Te)]; if (M && Math.hypot(X1[i] - M[1], Z1[i] - M[2]) < 0.1) Y1[i] = bas; else Y0[i] = bas; } }
       if (g === H.ACT.nage) Y0[i] = Y1[i] = NIV - 1.25;
       voit[i] = g !== 9 && g !== 19 && (X0[i] < 500 || (st >= 0 && st === montreM)) ? 1 : 0;
       montrer(i, T); if (dehorsAvant && !voit[i]) { ox[i] = oz[i] = 0; }

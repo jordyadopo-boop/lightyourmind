@@ -102,7 +102,7 @@
       render(scene, camera, state) {
         if (LY.Mat && LY.Mat.origine) LY.Mat.origine(camera.position.x, camera.position.z);
         renderer.setRenderTarget(main); renderer.render(scene, camera);
-        LY.frameTris = renderer.info.render.triangles; LY.frameNo = (LY.frameNo || 0) + 1; LY.frameCalls = renderer.info.render.calls; // mesure scène seule (hors passes post)
+        LY.frameTris = renderer.info.render.triangles + (LY.trisMiroir || 0); LY.frameNo = (LY.frameNo || 0) + 1; LY.frameCalls = renderer.info.render.calls; // mesure scène seule (hors passes post)
         bright.uniforms.t.value = main.texture; bright.uniforms.thr.value = state.night > 0.5 ? 0.55 : 0.8;
         pass(bright, lv[0][0]);
         for (let i = 0; i < 2; i++) {

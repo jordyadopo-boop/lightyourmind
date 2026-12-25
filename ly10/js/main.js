@@ -140,6 +140,7 @@
   const piscine = LY.makePiscine ? LY.makePiscine({ scene, W, P, camera, renderer, sun, life, getCam: () => cam, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t) }) : null; // terrasse-piscine de l'hôtel
   const rooftop = LY.makeRooftop ? LY.makeRooftop({ scene, W, P, camera, renderer, sun, life, getCam: () => cam, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t) }) : null; // terrasse-rooftop de l'hôtel
   const rueNuit = LY.makeRueNuit ? LY.makeRueNuit({ scene, W, P, camera, renderer, sun, life, getCam: () => cam, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t) }) : null;
+  const loge = rueNuit && LY.makeLoge ? LY.makeLoge({ scene, W, P, camera, renderer, life, rueNuit, hero: hero.root, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t) }) : null;
   const quart = LY.makeQuartiers({ scene, W, P, getAudio: () => ({ AC, master }) });
   const metro = LY.makeMetro({ scene, W, P, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t), getHour: () => (minutes / 60) % 24 }); LY.metro = metro;
   const marche = LY.makeMarche({ scene, W, P, getHour: () => (minutes / 60) % 24 });
@@ -1328,6 +1329,7 @@
     if (LY.Glb && LY.Glb.cull) LY.Glb.cull(camera);
     if (piscine) { piscine.update(dt, T); piscine.avant(); } if (rooftop) { rooftop.update(dt, T); rooftop.avant(); }
     if (rueNuit) rueNuit.update(dt, T);
+    if (loge) loge.update(dt, T);
     post.render(scene, camera, { night: life.night || 0, wet: life.wet || 0, gold: life.gold || 0, flash: (life.mt && life.mt.flash) || 0, lens: lensK(), t: T });
     if (piscine) piscine.apres(); if (rooftop) rooftop.apres();
     if (LY.capture) LY.capture.afterRender();
@@ -1340,6 +1342,6 @@
   let dbgView = null;
   LY.outfit.init({ renderer, scene, W, hero, P, mis, camera, cam });
   LY.wanted.init({ scene, W, P, mis, game: LY.game, getDrive: () => drive });
-  LY.debug = { piscine, rooftop, rueNuit, quart, metro, marche, REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, aero, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, ann, eveil: ev, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
+  LY.debug = { piscine, rooftop, rueNuit, loge, quart, metro, marche, REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, aero, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, ann, eveil: ev, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
     audio: { get musicVol() { return aud.music; }, get sfxVol() { return aud.sfx; }, setMusicVol: (v) => setVol('music', v), setSfxVol: (v) => setVol('sfx', v), get musicGain() { return musicBus ? musicBus.gain.value : null; }, get sfxGain() { return master ? master.gain.value : null; }, emitters: emitDbg, get score() { return score; }, wheel, wheelOpen, wheelPick, wheelClose, initAudio, occluded, creditsOpen, creditsClose, data: LY.radioData }, trailer };
 })();

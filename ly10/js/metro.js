@@ -50,7 +50,7 @@
 
     /* ---------- entrées en kiosque ---------- */
     const roundel = roundelTex();
-    const EB = new LY.Builder(), GB = new LY.Builder();
+    const EB = new LY.Builder();
     const placed = [];
     STN.forEach((s, i) => {
       let k = 0; for (let j = 1; j < XS.length; j++) if (Math.abs(XS[j] - s[2]) < Math.abs(XS[k] - s[2])) k = j;
@@ -68,30 +68,78 @@
       if (!best) best = { r, side: side0, pz: s[3], xi: r + side0 * 2.9, xb: r + side0 * 5.1 };
       best = { r, pz: best.pz, side: -best.side, xi: best.xb, xb: best.xi }; // l’escalier s’ouvre sur le trottoir : personne n’attend plus sur la chaussée
       const f = -best.side, cx = (best.xi + best.xb) / 2, cz = best.pz;
-      const bx = (a, y0, c0, e, y1, c1, c, B) => (B || EB).box(Math.min(a, e), y0, Math.min(c0, c1), Math.max(a, e), y1, Math.max(c0, c1), col(c), {});
-      const sw = (a, y0, c0, e, y1, c1, c) => { bx(a, y0, c0, e, y1, c1, c); W.addCollider({ x0: Math.min(a, e), y0, z0: Math.min(c0, c1), x1: Math.max(a, e), y1, z1: Math.max(c0, c1), on: true, tag: 'metro' }); };
-      sw(best.xb - best.side * 0.18, G, cz - 1.5, best.xb, G + 2.7, cz + 1.5, 0xa8502c); // fond
-      sw(best.xi, G, cz - 1.5, best.xb, G + 2.7, cz - 1.35, 0xb8602c); sw(best.xi, G, cz + 1.35, best.xb, G + 2.7, cz + 1.5, 0xb8602c); // côtés
-      bx(best.xi - f * -0.0 - best.side * 0.25, G + 2.7, cz - 1.75, best.xb + best.side * 0.1, G + 2.9, cz + 1.75, 0xe8a040); // toit ambre
-      bx(best.xi, G, cz - 1.35, best.xb - best.side * 0.18, G + 0.05, cz + 1.35, 0x3a2a22); // sol
-      for (let q = 0; q < 5; q++) { const a = best.xi + best.side * (0.25 + q * 0.4); bx(a, G + 0.05, cz - 1.2, a + best.side * 0.18, G + 0.08, cz + 1.2, q % 2 ? 0xe8c070 : 0x5a3a28); } // marches
-      for (const zz of [cz - 1.5, cz + 1.4]) bx(best.xi - best.side * 0.05, G, zz, best.xi + best.side * 0.05, G + 1.1, zz + 0.1, 0xf2c14e); // potelets
-      bx(best.xi - best.side * 0.05, G + 1.05, cz - 1.5, best.xi + best.side * 0.05, G + 1.12, cz + 1.5, 0xf2c14e); // lisse
-      bx(best.xi + best.side * 0.4, G + 2.62, cz - 1.0, best.xi + best.side * 0.9, G + 2.7, cz + 1.0, 0xffd890, GB); // lampe
+      const loc = (x0, z0, x1, z1, y1) => { const a = cx + f * x0, e = cx + f * x1; W.addCollider({ x0: Math.min(a, e), y0: 0, z0: cz + z0, x1: Math.max(a, e), y1, z1: cz + z1, on: true, tag: 'metro' }); };
+      loc(-1.22, -1.52, -1.04, 1.52, 2.8); loc(-1.22, -1.52, 1.04, -1.35, 2.8); loc(-1.22, 1.35, 1.04, 1.52, 2.8); // muret et garde-corps : fond et côtés
+      { const zm = -f * 1.78; loc(1.1, zm - 0.08, 1.26, zm + 0.08, 3.3); } // mât de l’enseigne
+      // formes simples, le temps que le modèle arrive (ou s’il manque)
+      const bx = (x0, y0, z0, x1, y1, z1, c) => { const a = cx + f * x0, e = cx + f * x1; EB.box(Math.min(a, e), y0, cz + z0, Math.max(a, e), y1, cz + z1, col(c), {}); };
+      bx(-1.22, 0, -1.52, -1.04, 0.36, 1.52, 0x8c7054); bx(-1.22, 0, -1.52, 1.04, 0.36, -1.35, 0x8c7054); bx(-1.22, 0, 1.35, 1.04, 0.36, 1.52, 0x8c7054); bx(-1.04, 0.02, -1.35, 1, 0.03, 1.35, 0x1a1410);
       // panneau de nom au-dessus de l’ouverture
-      const nt = nameTex(i);
-      const nmesh = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.52), new THREE.MeshBasicMaterial({ map: nt, side: THREE.DoubleSide }));
-      nmesh.position.set(best.xi - best.side * 0.02, G + 2.4, cz); nmesh.rotation.y = f > 0 ? Math.PI / 2 : -Math.PI / 2; scene.add(nmesh);
-      const e = { i, x: cx, z: cz, side: best.side, f, road: best.r, px: best.xi + f * 1.7, pz: cz, sx: best.xi - best.side * 0.05, sz: cz - 1.6 };
+      const nmesh = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.46), new THREE.MeshBasicMaterial({ map: nameTex(i) }));
+      nmesh.position.set(cx + f * 1.025, 2.56, cz); nmesh.rotation.y = f > 0 ? Math.PI / 2 : -Math.PI / 2; scene.add(nmesh);
+      const e = { i, x: cx, z: cz, side: best.side, f, road: best.r, px: best.xi + f * 1.7, pz: cz, sx: cx + f * 1.18, sz: cz - f * 1.78 };
       placed.push(e); out.entrances.push(e);
     });
     const em = EB.mesh(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 0, specular: 0 })); em.castShadow = false; em.receiveShadow = true; scene.add(em);
-    const gm = GB.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); scene.add(gm);
-    // enseignes « M » : une seule géométrie instanciée (une par entrée)
-    const rm = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: roundel, transparent: true, side: THREE.DoubleSide, alphaTest: 0.3 }), placed.length);
-    const pole = new LY.Builder(); const d = new THREE.Object3D();
-    placed.forEach((e, n) => { d.position.set(e.sx, G + 3.55, e.sz); d.rotation.set(0, 0, 0); d.updateMatrix(); rm.setMatrixAt(n, d.matrix); pole.box(e.sx - 0.04, G, e.sz - 0.04, e.sx + 0.04, G + 3.1, e.sz + 0.04, col(0x3a2a22), {}); });
-    scene.add(rm); const pm = pole.mesh(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 0, specular: 0 })); scene.add(pm);
+    // enseignes « M » : une seule géométrie instanciée, une face de chaque côté du disque
+    const rm = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: roundel, transparent: true, alphaTest: 0.3 }), placed.length * 2);
+    const d = new THREE.Object3D();
+    placed.forEach((e, n) => { for (let k = 0; k < 2; k++) { d.position.set(e.sx, 3.71, e.sz + (k ? -0.045 : 0.045)); d.rotation.set(0, k ? Math.PI : 0, 0); d.updateMatrix(); rm.setMatrixAt(n * 2 + k, d.matrix); } });
+    scene.add(rm);
+    /* Bouches modélisées avec Sculta (tools/sculta/metro_bouche.sculta) : vrai escalier sous la chaussée. Le sol est percé une fois pour toutes
+       au chargement (les triangles de chaussée et de trottoir au-dessus de l’escalier sont découpés), sans aucun coût ensuite. */
+    const FOSSES = placed.map((e) => ({ x0: Math.min(e.x - e.f * 1.1, e.x + e.f), x1: Math.max(e.x - e.f * 1.1, e.x + e.f), z0: e.z - 1.35, z1: e.z + 1.35 }));
+    function perce(m) {
+      const g = m.geometry, p = g.attributes.position; if (!p || !p.array || p.isInterleavedBufferAttribute) return 0;
+      m.updateWorldMatrix(true, false); const n = p.count, w = new Float32Array(n * 3), v = new THREE.Vector3(); let bas = false;
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); w[i * 3] = v.x; w[i * 3 + 1] = v.y; w[i * 3 + 2] = v.z; }
+      const noms = Object.keys(g.attributes); if (noms.some((k) => g.attributes[k].isInterleavedBufferAttribute)) return 0;
+      const ix = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i), neuf = [], ajout = []; let coupes = 0;
+      const sol = (y) => y > -2 && y < 0.24;
+      for (let t = 0; t < ix.length; t += 3) {
+        const a = ix[t], b = ix[t + 1], c = ix[t + 2]; if (!sol(w[a * 3 + 1]) || !sol(w[b * 3 + 1]) || !sol(w[c * 3 + 1])) continue;
+        const X0 = Math.min(w[a * 3], w[b * 3], w[c * 3]), X1 = Math.max(w[a * 3], w[b * 3], w[c * 3]), Z0 = Math.min(w[a * 3 + 2], w[b * 3 + 2], w[c * 3 + 2]), Z1 = Math.max(w[a * 3 + 2], w[b * 3 + 2], w[c * 3 + 2]);
+        if (X1 - X0 < 1e-3 || Z1 - Z0 < 1e-3) continue; // les faces debout (bordures) restent
+        let faces = null; // chaque face : liste de sommets [x, z, poids a, b, c]
+        for (const F of FOSSES) {
+          if (X1 <= F.x0 || X0 >= F.x1 || Z1 <= F.z0 || Z0 >= F.z1) continue;
+          faces = faces || [[a, b, c].map((q, k) => [w[q * 3], w[q * 3 + 2], +(k === 0), +(k === 1), +(k === 2)])];
+          const sortie = [];
+          for (let P of faces) for (const [ax, lim, s] of [[0, F.x0, 1], [0, F.x1, -1], [1, F.z0, 1], [1, F.z1, -1]]) { // dehors de chaque bord, puis on continue dedans
+            const de = [], hors = []; if (!P.length) break;
+            for (let k = 0; k < P.length; k++) { const A = P[k], B = P[(k + 1) % P.length], da = (A[ax] - lim) * s, db = (B[ax] - lim) * s; if (da >= 0) de.push(A); if (da <= 0) hors.push(A);
+              if (da * db < 0) { const u = da / (da - db), I = A.map((q, j) => q + (B[j] - q) * u); de.push(I); hors.push(I); } }
+            if (hors.length > 2) sortie.push(hors); P = de.length > 2 ? de : [];
+          }
+          faces = sortie;
+        }
+        if (!faces) continue; coupes++; ix[t + 1] = ix[t + 2] = a;
+        const gr = g.groups.find((q) => t >= q.start && t < q.start + q.count), mi = gr ? gr.materialIndex : 0;
+        for (const P of faces) for (let k = 1; k + 1 < P.length; k++) { ajout.push(mi, n + neuf.length, n + neuf.length + 1, n + neuf.length + 2); for (const q of [P[0], P[k], P[k + 1]]) neuf.push([a, b, c, q[2], q[3], q[4]]); }
+      }
+      if (!coupes) return 0;
+      const h = new THREE.BufferGeometry(); h.name = g.name; h.userData = g.userData;
+      for (const k of noms) { const A = g.attributes[k], s = A.itemSize, T = new A.array.constructor((n + neuf.length) * s); T.set(A.array); neuf.forEach((q, i) => { for (let j = 0; j < s; j++) { const x = A.array[q[0] * s + j] * q[3] + A.array[q[1] * s + j] * q[4] + A.array[q[2] * s + j] * q[5]; T[(n + i) * s + j] = T instanceof Float32Array ? x : Math.round(x); } }); h.setAttribute(k, new THREE.BufferAttribute(T, s, A.normalized)); }
+      const base = ix.length, G2 = g.groups.map((q) => ({ ...q })); const mats = [...new Set(ajout.filter((_, i) => i % 4 === 0))];
+      for (const mi of mats) { const d0 = ix.length; for (let i = 0; i < ajout.length; i += 4) if (ajout[i] === mi) ix.push(ajout[i + 1], ajout[i + 2], ajout[i + 3]); if (g.groups.length) G2.push({ start: d0, count: ix.length - d0, materialIndex: mi }); }
+      h.setIndex(ix); for (const q of G2) h.addGroup(q.start, q.count, q.materialIndex);
+      if (g.drawRange.count !== Infinity) h.setDrawRange(g.drawRange.start, g.drawRange.count >= base ? ix.length : g.drawRange.count);
+      h.boundingSphere = g.boundingSphere ? g.boundingSphere.clone() : null; h.boundingBox = g.boundingBox ? g.boundingBox.clone() : null; if (!h.boundingSphere) h.computeBoundingSphere(); // glb.js lit la sphère de chaque case
+      m.geometry = h; g.dispose(); return coupes;
+    }
+    out.perces = 0;
+    function percer() {
+      const L = []; scene.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && !m.isSkinnedMesh && !m.userData.perce && m.geometry && m.geometry.attributes.position && m.geometry.attributes.position.count < 4e6) L.push(m); });
+      for (const m of L) { m.userData.perce = 1; const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox.clone().applyMatrix4(m.matrixWorld); if (b.min.y > 0.24 || b.max.y < -2 || !FOSSES.some((F) => b.max.x > F.x0 && b.min.x < F.x1 && b.max.z > F.z0 && b.min.z < F.z1) || m === em) continue; out.perces += perce(m); }
+    }
+    let bouches = null, relance = 0, descend = 0;
+    if (LY.Glb && LY.Glb.loadOne) {
+      const suf = LY.gfx && LY.gfx.lod < 2 ? '_m' : '';
+      Promise.all([LY.Glb.loadOne('p:metro_bouche', LY.Glb.propsDir + 'metro_bouche' + suf + '.glb'), LY.Glb.loadOne('p:metro_bouche_l', LY.Glb.propsDir + 'metro_bouche_l.glb')]).then(() => {
+        bouches = LY.Glb.place('p:metro_bouche', placed.map((e) => ({ x: e.x, y: 0, z: e.z, rot: e.f > 0 ? 0 : Math.PI })), { lo: 'p:metro_bouche_l', cell: 32 });
+        if (!bouches.children.length) { bouches = null; return; } scene.add(bouches); em.visible = false; percer(); relance = 6;
+      }).catch(() => {});
+    }
 
     /* ---------- station souterraine (poche) ---------- */
     const X0 = 800, Z0 = -900, WD = 48, DP = 16, H = 4.4, T = 0.3, Y0 = 0.16, X1 = X0 + WD, Z1 = Z0 + DP, TRK = Z0 + 5.2;
@@ -176,7 +224,7 @@
     }
     function setStation(i) { out.cur = i; tstripe.material.color.set((linesOf(i)[0] || LINES[0]).col); redraw(); }
     function enter(i) {
-      fade(() => { setStation(i); out.inside = true; P.pos.set(X0 + 6.5, Y0 + 0.03, Z1 - 2.2); P.vy = 0; P.vel.set(0, 0); P.room = R; for (const l of lights) l.intensity = 1.6; const c = ctx.getCam && ctx.getCam(); if (c) c.yaw = Math.PI; }, EN() ? 'Going down…' : 'On descend…');
+      fade(() => { setStation(i); descend = 0; out.inside = true; P.pos.set(X0 + 6.5, Y0 + 0.03, Z1 - 2.2); P.vy = 0; P.vel.set(0, 0); P.room = R; for (const l of lights) l.intensity = 1.6; const c = ctx.getCam && ctx.getCam(); if (c) c.yaw = Math.PI; }, EN() ? 'Going down…' : 'On descend…');
     }
     function leave() {
       const e = out.entrances[out.cur]; if (!e) return;
@@ -219,7 +267,10 @@
 
     /* ---------- boucle ---------- */
     out.update = (dt, T) => {
-      if (!out.inside) return;
+      if (relance && (out.att = (out.att || 0) + dt) > 3) { out.att = 0; relance--; percer(); } // sols arrivés après coup (modèles chargés plus tard)
+      if (!out.inside) { // descendre les marches à pied suffit pour entrer
+        if (!P.ly10 && !P.ship && !P.room && P.pos.y < 1) for (const e of placed) if (Math.abs(P.pos.z - e.z) < 1.3 && Math.abs(P.pos.x - e.x) < 1.2 && (P.pos.x - e.x) * e.f < 0.7) { if (!descend && !document.body.classList.contains('driving')) { descend = 1; enter(e.i); } break; }
+        return; }
       const ph = (LY.minutesJeu != null ? LY.minutesJeu : T) % CYCLE; train.visible = ph < 32; let x;
       const base = X0 + 24 - 16.8;
       const ease = (u) => 1 - (1 - u) * (1 - u);

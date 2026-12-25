@@ -126,9 +126,9 @@
       else if (p === 'chaussures' && h.verni != null) m = new THREE.MeshPhysicalMaterial({ color: h.verni, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1, side: THREE.DoubleSide });   // escarpins vernis
       else if (/^(haut|bas|chaussures)$/.test(p)) { // vêtement cousu : couleur et plis en texture
         const ch = p === 'chaussures', f = 'assets/heros/' + n + '_' + p, rel = h.relief && h.relief.indexOf(p) >= 0;
-        m = new THREE.MeshPhysicalMaterial({ map: img(f + '.jpg'), normalMap: rel ? img(f + '_n.jpg') : null, roughness: ch ? 0.38 : 0.8, side: THREE.DoubleSide, envMapIntensity: ch ? 0.8 : 0.5 }); m.map.flipY = false; if (rel) m.normalMap.flipY = false; m.color.set(h[p] || 0xffffff); }
+        m = new THREE.MeshPhysicalMaterial({ map: img(f + '.jpg'), normalMap: rel ? img(f + '_n.jpg') : null, roughness: ch ? 0.38 : (p === 'haut' && h.brillant) || 0.8, side: THREE.DoubleSide, envMapIntensity: ch || h.brillant ? 0.8 : 0.5 }); m.map.flipY = false; if (rel) m.normalMap.flipY = false; m.color.set(h[p] || 0xffffff); }
       else if (/^(maillot|jupe)/.test(p)) m = new THREE.MeshPhysicalMaterial({ color: (p === 'jupe' && h.jupe) || h.maillot || 0xffffff, map: h.fleurs ? fleurs() : null, roughness: h.sec ? 0.72 : 0.5, clearcoat: h.sec ? 0 : 0.25, clearcoatRoughness: 0.4, side: THREE.DoubleSide, envMapIntensity: 0.6 });
-      else m = new THREE.MeshPhysicalMaterial({ color: h.casquette || 0x2a5fa8, roughness: 0.82, side: THREE.DoubleSide, envMapIntensity: 0.5 });
+      else m = new THREE.MeshPhysicalMaterial({ color: h[p] || h.casquette || 0x2a5fa8, map: h.wax && p === 'bandeau' ? fleurs() : null, roughness: 0.82, side: THREE.DoubleSide, envMapIntensity: 0.5 });
       m.userData.u = u; return lie(m, p === 'yeux' ? 'yeux' : 'tissu', (s) => { CORPS_V(s, p); AO_F(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLy;'); });
     }
     /* Cheveux, sourcils, cils : une passe nette, puis les bords fondus. Cheveux et mèches : deux reflets étirés le long du cheveu, racine sombre, pointe claire et effilée. */

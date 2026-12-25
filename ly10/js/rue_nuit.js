@@ -227,7 +227,7 @@
     /* ---------- Vie ---------- */
     let ferme = false;
     const peuple = (S, n) => { const gx = LY.gfx, h0 = gx.hLod; if (tel()) { gx.hLod = gx.lod < 1 ? [1.8, 4] : [2, 4.5]; gx.hLoin = 5.5; } S.anime(n); if (tel()) { gx.hLod = h0; gx.hLoin = 0; } };
-    return { root, rue, salle, sons, entre, sort, R, get etat() { return [eR, eS]; }, get dedans() { return dedans; }, get foule() { return SR; }, get clients() { return SS; }, MR, MS,
+    return { outils: { monde, ch, copie, mains, de, alea, col, va, sansHalo, COMMUN, tel, img, peuple }, root, rue, salle, sons, entre, sort, R, get etat() { return [eR, eS]; }, get dedans() { return dedans; }, get foule() { return SR; }, get clients() { return SS; }, MR, MS,
       update(dt, T) {
         const c = camera.position, d = Math.hypot(c.x + 18, c.z - 36), inR = P.room === R, vue = !P.room && !P.ly10 && !P.ship && c.y > -5 && d < (tel() ? 90 : 150), h = heure(), n = life.night || 0, l = LY.gfx.lod | 0;
         if (tier !== tel()) { tier = tel(); if (!inR) { if (eR === 2) videRue(); if (eS === 2) videSalle(true); } }
@@ -240,7 +240,7 @@
           SR.group.visible = pres && SR.n > 0; if (pres) peuple(SR, t * (l < 1 ? 16 : l < 2 ? 22 : LISTE.length)); colP.forEach((b, i) => { b.on = pres && SR.etat === 2 && SR.present(i); });
         } else { LY.Glb.lampes.rend(MR.U); if (SR) colP.forEach((b) => { b.on = false; }); }
         /* La salle se prépare quand on s'approche d'une porte et se libère quand on s'éloigne. */
-        sansHalo(inR);
+        sansHalo(inR || !!(P.room && P.room.nuit));
         if (!inR && !P.room) { let pb = null, pd = 14; for (const id in BARS) { const e = Math.hypot(P.pos.x - PX(BARS[id]), P.pos.z - ZF); if (e < pd) { pd = e; pb = id; } } if (pb && ouvert() && !dedans && !choisi && eS !== 1 && eS >= 0 && (eS !== 2 || (pb !== bar && pd < 4))) chargeSalle(pb); if (!pb && eS === 2 && d > 30) videSalle(true); if (dedans && !ferme) dedans = null; }
         if (salle.visible) {
           const U = MS.U; U.uT.value = T; U.uNuit.value = U.uEns.value = 1; U.uIbl.value = 0.6; U.uL.value.set(0, 1, 0); MS.nuit(1); LY.Glb.lampes.donne(U);
