@@ -17,7 +17,8 @@
     const shared = { uNight: { value: 0 }, uT: { value: 0 }, uFog: { value: LY.FOG }, uDen: { value: scene.fog ? scene.fog.density : 0.0036 } };
 
     /* ---------- Tours : un seul InstancedMesh, fenêtres calculées dans le shader ---------- */
-    const COLS = [0xe9c9a0, 0xd9a878, 0xc98a5a, 0xf0d9b5, 0xb8705a, 0xa5604a, 0xe0b890, 0x8a4a3a];
+    // matériaux de vraie ville : bétons, pierre claire, enduit blanc, brique, bronze, aluminium
+    const COLS = [0xb9b7b2, 0x9a9b9c, 0xd8d3c8, 0xe6e4df, 0xc9b79c, 0x8f5a47, 0xa8705a, 0x6d6a68, 0x7d858c, 0xcfc6b4, 0x5a4a40, 0xaeb6bb];
     const NT = [350, 800, 1500, 2600][LOD];
     const towerMat = new THREE.ShaderMaterial({
       uniforms: shared,
@@ -26,22 +27,30 @@
         + ' gl_Position = projectionMatrix*viewMatrix*w; }',
       fragmentShader: 'uniform float uNight, uDen; uniform vec3 uFog; varying vec3 vC, vW, vN; varying vec2 vI;'
         + 'float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }'
-        + 'void main(){ vec3 L = normalize(vec3(-0.5,0.5,0.86)); float d = clamp(dot(normalize(vN),L)*0.5+0.62,0.35,1.);'
-        + ' vec3 col = vC*d; float roof = step(0.9, vN.y);'
+        // graine entière par tour, arrondie ici : interpolée, elle variait d'un pixel à l'autre et criblait les vitres de points
+        + 'void main(){ float sd = floor(vI.x+0.5)*0.01; vec3 L = normalize(vec3(-0.5,0.5,0.86)); float nl = max(dot(normalize(vN),L),0.);'
+        + ' vec3 col = vC*(vec3(1.25,1.14,0.96)*nl + vec3(0.42,0.5,0.62)); float roof = step(0.9, vN.y);'
         // style par tour : largeur des baies, teinte du verre, pas des corniches ; soubassement sombre, corniche haute
-        + ' float sty = fract(vI.x*0.713), ww = mix(0.22, 0.4, sty), tf = vI.y - vW.y;'
+        + ' float sty = fract(sd*0.713), fam = fract(sd*3.37+0.21), rub = step(0.45,fam)*step(fam,0.68), mr = step(0.68,fam), ww = mix(mix(0.22, 0.4, sty), 0.045, max(rub,mr)), tf = vI.y - vW.y, bas = mix(0.3, 0.1, mr), hau = mix(0.82, 0.95, mr);'
+        // trois familles : fenêtres percées, bandeaux filants, mur-rideau de verre
         + ' vec2 g = vec2((abs(vN.x)>0.5 ? vW.z : vW.x)*0.33, vW.y*0.29); vec2 id = floor(g), f = fract(g), fw = fwidth(g)*0.7;'
         + ' float wx = smoothstep(ww-fw.x, ww+fw.x, f.x)*(1.-smoothstep(1.-ww-fw.x, 1.-ww+fw.x, f.x));'
-        + ' float wy = smoothstep(0.3-fw.y, 0.3+fw.y, f.y)*(1.-smoothstep(0.82-fw.y, 0.82+fw.y, f.y));'
-        + ' float win = (1.-roof)*wx*wy*step(4.5, vW.y)*step(1.6, tf)*(1.-0.85*clamp(max(fw.x,fw.y)*2.-0.6,0.,1.));'
+        + ' float wy = smoothstep(bas-fw.y, bas+fw.y, f.y)*(1.-smoothstep(hau-fw.y, hau+fw.y, f.y));'
+        + ' float win = (1.-roof)*wx*wy*step(4.5, vW.y)*step(1.6, tf)*(1.-mix(0.6,0.15,mr)*clamp(max(fw.x,fw.y)*2.-0.6,0.,1.));'
         + ' float cor = (1.-roof)*(1.-step(1.2, tf)*(1.-step(0.82, fract(vW.y/(3.45*(4.+floor(sty*4.)))))));'
-        + ' col *= mix(1., 0.82, cor) * mix(0.72, 1., smoothstep(0., 4.5, vW.y)) * (0.92 + 0.16*hh(vec2(vI.x, floor(vW.y/14.))));'
-        + ' float lit = step(0.38, hh(id+vI.x*37.)); float warm = hh(id*1.7+3.);'
-        + ' vec3 lamp = mix(vec3(1.,0.72,0.38), vec3(1.,0.9,0.62), warm);'
-        + ' vec3 gl = mix(vec3(0.16,0.13,0.11), vec3(0.3,0.24,0.18), fract(sty*7.)) + 0.12*hh(id+vI.x);'
-        + ' col = mix(col, gl, win*(1.-uNight)*0.85);'
-        + ' col = mix(col*mix(1.,0.34,uNight), lamp*(1.3+0.7*warm), win*lit*uNight);'
-        + ' col += roof*uNight*vec3(0.5,0.1,0.05)*step(0.985,hh(vec2(vI.x*91.,1.)));'
+        + ' col *= mix(1., 0.82, cor) * mix(0.72, 1., smoothstep(0., 4.5, vW.y)) * (0.92 + 0.16*hh(vec2(sd, floor(vW.y/14.))));'
+        // la nuit : quatre vitres sur dix allumées, chacune à sa force ; plafond plus clair que le bas, meneau et rideaux de près
+        + ' float lit = step(0.6, hh(id+sd*37.)), warm = hh(id*1.7+3.+sd), fo = hh(id*2.3+11.+sd), pres = 1.-clamp(max(fw.x,fw.y)*5.,0.,1.);'
+        + ' vec2 q = vec2((f.x-ww)/(1.-2.*ww), (f.y-bas)/(hau-bas));'
+        + ' float men = 1.-pres*0.85*(1.-smoothstep(0.02, 0.05, abs(q.x-0.5))), rid = 1.-pres*0.55*step(0.45, fo)*step(q.x, 0.12+0.3*warm);'
+        + ' float piece = (0.16+0.5*fo*fo)*mix(1., 0.55+0.75*smoothstep(0., 1., q.y), pres)*men*rid;'
+        + ' vec3 lamp = mix(vec3(1.,0.58,0.26), vec3(1.,0.84,0.6), warm); lamp = mix(lamp, vec3(0.6,0.75,1.), step(0.93, warm));'
+        + ' vec3 V = normalize(vW-cameraPosition), R = reflect(V, normalize(vN)); float fr = 0.12+0.88*pow(1.-abs(dot(V,normalize(vN))),4.);'
+        // vitres de jour : verre sombre qui renvoie le ciel, stores clairs par endroits
+        + ' vec3 sky = mix(vec3(0.55,0.66,0.76), vec3(0.16,0.34,0.62), clamp(R.y*1.6+0.1,0.,1.)), gl = mix(vec3(0.03,0.04,0.05), sky, clamp(fr+mr*0.32+0.1*hh(id+sd),0.,1.)); gl = mix(gl, vec3(0.42,0.41,0.38), (1.-mr)*step(0.8,hh(id*3.1+sd))*0.6);'
+        + ' col = mix(col, gl, win*(1.-uNight)*0.92);'
+        + ' vec3 mur = vC*mix(vec3(0.1,0.115,0.16), vec3(0.3,0.21,0.13), exp(-max(vW.y,0.)/9.)); col = mix(mix(col, mur, uNight), mix(vec3(0.012,0.016,0.028), lamp*piece, lit), win*uNight);'
+        + ' col += roof*uNight*vec3(0.5,0.1,0.05)*step(0.985,hh(vec2(sd*91.,1.)));'
         + ' float dd = length(cameraPosition-vW); float fg = 1.-exp(-uDen*uDen*dd*dd);'
         + ' gl_FragColor = vec4(mix(col, uFog*mix(1.,0.18,uNight), fg), 1.); }'
     });
@@ -63,8 +72,8 @@
         const sx = 12 + rnd() * 18, sz = 12 + rnd() * 18;
         q.setFromEuler(new THREE.Euler(0, 0, 0));
         m.compose(new V3(gx, -0.2, gz), q, new V3(sx, h, sz)); im.setMatrixAt(n, m);
-        c.setHex(COLS[(rnd() * COLS.length) | 0]).multiplyScalar(0.75 + rnd() * 0.3);
-        aCol.set([c.r, c.g, c.b], n * 3); aInfo.set([rnd() * 9, h], n * 2); n++;
+        c.setHex(COLS[(rnd() * COLS.length) | 0]).convertSRGBToLinear().multiplyScalar(0.8 + rnd() * 0.3);
+        aCol.set([c.r, c.g, c.b], n * 3); aInfo.set([Math.floor(rnd() * 900), h], n * 2); n++;
       }
       im.count = n; st.towers = n;
       g.setAttribute('aCol', new THREE.InstancedBufferAttribute(aCol, 3)); g.setAttribute('aInfo', new THREE.InstancedBufferAttribute(aInfo, 2));

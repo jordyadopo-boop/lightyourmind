@@ -408,7 +408,7 @@
       if (LOD >= 1) { const w = x1 - x0, d = z1 - z0; plain.box(x0 + w * 0.12, h, z0 + d * 0.12, x0 + w * 0.38, h + 2.6, z0 + d * 0.38, 0x6e5446, {}); }
       LY.Bat.stats.towers++;
     }
-    const towerCols = [0x8a5a3e, 0xa06a48, 0x7a4c36, 0xb48a64, 0x6e4632, 0xc8a07a];
+    const towerCols = [0xb9b6af, 0xd8d3c8, 0x9aa0a4, 0xe6e4de, 0x9c5a44, 0x7f878d];   // béton, pierre claire, gris bleuté, enduit blanc, brique, aluminium
     function farTower(x, z, hmax) {
       const w = rr(10, 22), d = rr(10, 22), h = rr(14, hmax);
       facade.box(x, 0, z, x + w, h, z + d, new THREE.Color(pick(towerCols)), { facade: true, cell: rr(7, 12), ou: rand(), ov: rand() });
@@ -434,7 +434,7 @@
     }
     for (let i = 0; i < 10; i++) { // quartier tech : tours de verre (cuivre)
       const x = rr(150, 260), z = rr(-230, -150), w = rr(10, 18), h = rr(45, 95);
-      facade.box(x, 0, z, x + w, h, z + w, new THREE.Color(pick([0xc8782a, 0xd9a77a, 0xa86a3a])), { facade: true, cell: 12, ou: rand(), ov: rand() });
+      facade.box(x, 0, z, x + w, h, z + w, new THREE.Color(pick([0xc9c5bc, 0xe2ded5, 0xa9aeb2])), { facade: true, cell: 12, ou: rand(), ov: rand() });
       towerTop(x, z, x + w, z + w, h);
       glow.box(x + w / 2 - 0.3, h, z + w / 2 - 0.3, x + w / 2 + 0.3, h + 0.6, z + w / 2 + 0.3, new THREE.Color(0xff5a3a), {});
     }

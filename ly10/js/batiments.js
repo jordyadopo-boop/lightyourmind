@@ -266,7 +266,7 @@
   /* ---------- Toit plat ---------- */
   function flat(r, rng, isBest) {
     const B = Bat.plain, { x0, z0, x1, z1, H } = r, lod = Bat.lod;
-    if (r.hotel) { // hôtel : toit nu, la terrasse et sa piscine sont posées par js/piscine.js
+    if (r.hotel) { // toit nu : la terrasse est posée par js/piscine.js ou js/rooftop.js
       B.box(x0 + 0.1, H, z0 + 0.1, x1 - 0.1, H + 0.02, z1 - 0.1, C3(0x8a7a6a), { top: true });
       r.roof = 'flat'; r.n++; Bat.stats.roofs.flat = (Bat.stats.roofs.flat || 0) + 1; return;
     }
@@ -546,7 +546,7 @@
       const isBest = !!best && best[0] === r.x0 && best[1] === r.z0 && best[2] === r.x1 && best[3] === r.z1;
       const rng = hashRng(r.x0, r.z0, 1);
       this.col(r.col);
-      const ho = LY.HOTEL; if (ho && ho[0] === r.x0 && ho[1] === r.z0 && ho[2] === r.x1 && ho[3] === r.z1) { r.hotel = true; r.ant = false; ho.H = r.H; }
+      for (const ho of [LY.HOTEL, LY.ROOFTOP]) if (ho && [r.x0, r.z0, r.x1, r.z1].every((v, i) => Math.abs(v - ho[i]) < 0.01)) { r.hotel = true; r.ant = false; ho.H = r.H; }
       // une partie des immeubles moyens (5-8 niveaux) reçoit un toit de tuiles en croupe ou à la Mansart au lieu d'une terrasse ;
       // tirage séparé (graine 7) pour ne pas décaler les autres tirages du bâtiment
       if (r.roof === 'flat' && !isBest && !r.hotel && !r.ant && r.kind === 'bld' && r.floors >= 5 && r.floors <= 8 && hashRng(r.x0, r.z0, 7)() < 0.4) {

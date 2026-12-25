@@ -268,7 +268,7 @@
     for (const l of rails) for (let k = 0; k + 1 < l.length; k++) { const mx = (l[k][0] + l[k + 1][0]) / 2, mz = (l[k][1] + l[k + 1][1]) / 2; if (!inRail(mx, mz, 4)) put(mx, mz, { t: 'rl', a: l[k], b: l[k + 1] }); }
 
     /* ---- bâtiments ---- */
-    const PWALLS = [0xe6dcc4, 0xdcd0b4, 0xe8e0cc, 0xd8cab0, 0xd0c4a6, 0xe2d6bc];
+    const PWALLS = [0xece6d8, 0xe2d0a8, 0xc8c0b0, 0xe6d8b8, 0xd2be9c, 0xd8d2c6]; // calcaire blanc, blond, gris, ravalé ou patiné : la teinte change d'un immeuble à l'autre
     const WALLS = [0x8a4a36, 0x9a5a40, 0x7c4232, 0x8e5038, 0xb8b2a4, 0xafa694, 0x5a6068, 0x646a70, 0xc8bca8, 0xbeb29c];
     const ekey = (a, b) => { const p = Math.round(a[0] * 4) + ':' + Math.round(a[1] * 4), q = Math.round(b[0] * 4) + ':' + Math.round(b[1] * 4); return p < q ? p + '|' + q : q + '|' + p; };
     const edges = new Map(), keep = [], tous = [], nE = new Map();
@@ -449,6 +449,7 @@
   }
   V.leve = (S, x, z) => { let y = 0; for (const o of posees(S).get(Math.floor(x / 20) * 65536 + Math.floor(z / 20)) || []) if (o.y > y && dans(o.q, x, z)) y = o.y; return y; };
   V.pose = (S, x, z) => S.rh(x, z) + V.leve(S, x, z);
+  V.baies = (b, k, l) => baies(b, k, l); V.hautMans = (b) => hautMans(b);
   function trottoir(B, S, a, b, ma, mb, hw, lift, cl, k, r) {
     for (let s = 0; s < k; s++) {
       const P = (t, g) => [a[0] + (b[0] - a[0]) * t + (ma[0] + (mb[0] - ma[0]) * t) * g, a[1] + (b[1] - a[1]) * t + (ma[1] + (mb[1] - ma[1]) * t) * g];
@@ -578,16 +579,20 @@
       }
     };
   }
+  /* trame des fenêtres d'une arête : nombre entier de travées et d'étages (aucune fenêtre coupée), largeur propre à chaque immeuble */
+  function baies(b, k, l) {
+    if (!b.mod) { b.mod = 2.5 + hs(b.cx, b.cz, 41) * 0.95; b.nf = Math.max(1, Math.round((b.top - b.yb) / 3.15)); b.hf = (b.top - b.yb) / b.nf; }
+    return { n: Math.max(l < 1.5 ? 0 : 1, Math.round(l / b.mod)), u: Math.floor(hs(b.cx + k, b.cz, 42) * 8), v: Math.floor(hs(b.cz, b.cx, 43) * 8) };
+  }
+  const hautMans = (b) => (hs(b.cx, b.cz, 44) < 0.55 ? 4.6 : 3.4);   // comble à deux ou à un seul niveau
   function building(b, L0, minA, FB, cols) {
     if (b.A < minA) return;
-    const p = b.p, n = p.length, y0 = b.yb - 1.5, yt = b.top, wc = col(b.wc), rc = col(b.rc), rd = col(b.rc).clone().multiplyScalar(0.8);
-    let per = 0;
+    const p = b.p, n = p.length, y0 = b.yb - 1.5, yt = b.top + (b.mans && !L0 && b.A >= 40 ? hautMans(b) : 0), wc = col(b.wc), rc = col(b.rc), rd = col(b.rc).clone().multiplyScalar(0.8);
     for (let k = 0; k < n; k++) {
       const a = p[k], q = p[(k + 1) % n], l = Math.hypot(q[0] - a[0], q[1] - a[1]), eb = b.eb[k];
-      if (eb === false && L0) { per += l; continue; }
-      const yb0 = eb === null || eb === false ? y0 : Math.max(y0, eb), u0 = per / 24, u1 = (per + l) / 24, v0 = (yb0 - b.yb) / 24, v1 = (yt - b.yb) / 24;
+      if (eb === false && L0) continue;
+      const yb0 = eb === null || eb === false ? y0 : Math.max(y0, eb), T = baies(b, k, l), u0 = T.u / 8 + 0.0004, u1 = (T.u + T.n) / 8 + 0.0004, v0 = ((yb0 - b.yb) / b.hf + T.v) / 8, v1 = ((yt - b.yb) / b.hf + T.v) / 8;
       quadO(FB, [a[0], yb0, a[1]], [q[0], yb0, q[1]], [q[0], yt, q[1]], [a[0], yt, a[1]], wc, b.ty === 3 ? null : [u0, v0, u1, v0, u1, v1, u0, v1], q[1] - a[1], 0, -(q[0] - a[0]));
-      per += l;
     }
     // toit
     if (b.mans && L0 && b.A >= 40) mansarde(b, p, n, yt, wc, rc, rd, FB);
@@ -636,7 +641,7 @@
   /* mansarde (Parisse) : brisis raide de 3 m sur les façades libres, terrasson plat, cheminées rondes sur les murs mitoyens */
   let chG = null;
   function mansarde(b, p, n, yt, wc, rc, rd, FB) {
-    const mh = 3, d = p.map((a, k) => (b.eb[k] === false ? 0 : 1.3)), nr = p.map((a, k) => { const q = p[(k + 1) % n], l = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1; return [-(q[1] - a[1]) / l, (q[0] - a[0]) / l]; });
+    const lw = low(), mh = hautMans(b), d = p.map((a, k) => (b.eb[k] === false ? 0 : 1.5)), nr = p.map((a, k) => { const q = p[(k + 1) % n], l = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1; return [-(q[1] - a[1]) / l, (q[0] - a[0]) / l]; });
     const ins = p.map((v, k) => { // intersection des deux bords décalés vers l'intérieur
       const j = (k + n - 1) % n, n1 = nr[j], n2 = nr[k], det = n1[0] * n2[1] - n1[1] * n2[0];
       let sx, sz; if (Math.abs(det) < 0.15) { sx = n2[0] * Math.max(d[j], d[k]); sz = n2[1] * Math.max(d[j], d[k]); } else { sx = (d[j] * n2[1] - d[k] * n1[1]) / det; sz = (n1[0] * d[k] - n2[0] * d[j]) / det; }
@@ -649,9 +654,9 @@
     let tri; try { tri = T3.ShapeUtils.triangulateShape(ins.map((v) => new T3.Vector2(v[0], v[1])), []); } catch (e) { tri = []; }
     const fl = col(0x50545a);
     for (const t of tri) triO(FB, [ins[t[0]][0], yt + mh, ins[t[0]][1]], [ins[t[1]][0], yt + mh, ins[t[1]][1]], [ins[t[2]][0], yt + mh, ins[t[2]][1]], fl, 0, 1, 0);
-    chG = chG || new T3.CylinderGeometry(0.42, 0.5, 1, 8, 1);
-    let m = 0; for (let k = 0; k < n && m < 3; k++) { if (d[k]) continue; const a = p[k], q = p[(k + 1) % n], l = Math.hypot(q[0] - a[0], q[1] - a[1]); if (l < 5) continue; // souches de cheminée en briques, rondes
-      for (const t of [0.3, 0.7]) { const x = a[0] + (q[0] - a[0]) * t + nr[k][0] * 0.7, z = a[1] + (q[1] - a[1]) * t + nr[k][1] * 0.7; Q.identity(); V1.set(x, yt + mh + 0.8, z); V2.set(1, 1.6, 1); M4.compose(V1, Q, V2); FB.geom(chG, M4, CHEM); }
+    if (!chG) { chG = new T3.CylinderGeometry(0.42, 0.5, 1, lw ? 6 : 8, 1); const g = chG.groups; chG.setIndex(Array.from(chG.index.array.slice(0, g[0].count + g[1].count))); chG.clearGroups(); }   // sans le dessous, toujours caché
+    let m = 0; for (let k = 0; k < n && m < (lw ? 2 : 3); k++) { if (d[k]) continue; const a = p[k], q = p[(k + 1) % n], l = Math.hypot(q[0] - a[0], q[1] - a[1]); if (l < 5) continue; // souches de cheminée en briques, rondes
+      for (const t of lw ? [0.5] : [0.3, 0.7]) { const x = a[0] + (q[0] - a[0]) * t + nr[k][0] * 0.7, z = a[1] + (q[1] - a[1]) * t + nr[k][1] * 0.7; Q.identity(); const hc = 2.2 + hs(x, z, 45) * 0.8; Q.setFromAxisAngle(UP, Math.atan2(-(q[1] - a[1]), q[0] - a[0])); V1.set(x, yt + mh + hc / 2 - 0.3, z); V2.set(2.1, hc, 1); M4.compose(V1, Q, V2); FB.geom(chG, M4, CHEM); }
       m++;
     }
   }

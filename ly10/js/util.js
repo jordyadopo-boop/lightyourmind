@@ -184,7 +184,7 @@
       const warm = ['#ffc27a', '#ffb060', '#ffd9a0', '#ff9f6a', '#ffe0b0'][Math.floor(r() * 5)];
       { // de jour toutes les vitres sont sombres (reflet de ciel) ; l'éclairage intérieur ne passe que par la carte émissive (nuit)
         const g = ca.createLinearGradient(wx, wy, wx + ww * 0.6, wy + wh);
-        g.addColorStop(0, '#8a7a72'); g.addColorStop(0.45, r() < 0.5 ? '#3a2620' : '#4a3028'); g.addColorStop(1, '#24150f');
+        g.addColorStop(0, '#93a6b6'); g.addColorStop(0.45, r() < 0.5 ? '#3d4c59' : '#4c5a66'); g.addColorStop(1, '#1c242b');   // vitre de jour : reflet de ciel bleuté
         ca.fillStyle = g; ca.fillRect(wx, wy, ww, wh);
       }
       const cur = r(); // rideaux à demi tirés (une fenêtre sur deux)

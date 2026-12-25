@@ -153,7 +153,7 @@
     g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); return t;
   }
   const HEAD_POOL = new THREE.MeshBasicMaterial({ map: poolTex(true), color: 0xffd9a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
-  const TAIL_POOL = new THREE.MeshBasicMaterial({ map: poolTex(false), color: 0xff2a10, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
+  const TAIL_POOL = new THREE.MeshBasicMaterial({ map: poolTex(false), color: 0x5e1509, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
   const TAIL_GLOW = new THREE.MeshBasicMaterial({ map: TAIL_POOL.map, color: 0xff3018, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   // traînées lumineuses des feux à haute vitesse (Haut/Ultra)
   const TRAIL = new THREE.MeshBasicMaterial({ color: 0xff5a2a, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
