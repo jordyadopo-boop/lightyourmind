@@ -858,6 +858,7 @@
     }
     // sol
     let g = inReg && !REG.inOld(P.pos.x, P.pos.z) ? REG.h(P.pos.x, P.pos.z) : P.pos.z < W.quayZ + 0.6 ? 0.01 : -50;
+    if (inReg && LY.solRue) g = LY.solRue(P.pos.x, P.pos.z, P.pos.y, g);   // épaisseur réelle de la chaussée ou du trottoir
     for (const b of near) {
       if (!b.on || b.y1 > P.pos.y + STEP) continue;
       if (P.pos.x > b.x0 - 0.12 && P.pos.x < b.x1 + 0.12 && P.pos.z > b.z0 - 0.12 && P.pos.z < b.z1 + 0.12) g = Math.max(g, b.y1);

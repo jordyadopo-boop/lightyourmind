@@ -449,6 +449,13 @@
   }
   V.leve = (S, x, z) => { let y = 0; for (const o of posees(S).get(Math.floor(x / 20) * 65536 + Math.floor(z / 20)) || []) if (o.y > y && dans(o.q, x, z)) y = o.y; return y; };
   V.pose = (S, x, z) => S.rh(x, z) + V.leve(S, x, z);
+  /* Sol sous les pieds et les roues du joueur : le même que celui de la foule. Sans cela il s'enfonce de 16 à 24 cm dans la chaussée dessinée.
+     Sur un pont, seulement si l'on est déjà au niveau du tablier (dessous, on reste sur le quai). */
+  LY.solRue = (x, z, y, g) => {
+    const L = LY.region && LY.region.on && LY.region.cities; if (L) for (const c of L) { const S = c.osm; if (!S || !S.bucket || Math.abs(x - c.x) > S.E || Math.abs(z - c.z) > S.E) continue;
+      const e = V.leve(S, x, z); if (!e) return g; const h = S.rh(x, z); if (S.brAt(x, z) > 0.02 && y < h - 0.6) return g; return Math.max(g, h + e); }
+    return g;
+  };
   V.baies = (b, k, l) => baies(b, k, l); V.hautMans = (b) => hautMans(b);
   function trottoir(B, S, a, b, ma, mb, hw, lift, cl, k, r) {
     for (let s = 0; s < k; s++) {

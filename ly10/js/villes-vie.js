@@ -374,12 +374,44 @@
   /* ---------- 5. À chaque image : jour et nuit, portée, clients assis près du joueur ---------- */
   const POOL = []; let tC = 0, nuitVue = -1;
   const m0 = new T3.Matrix4().makeScale(0, 0, 0), m1 = new T3.Matrix4(), q1 = new T3.Quaternion(), v1 = new T3.Vector3(), v2 = new T3.Vector3(1, 1, 1), AXE = new T3.Vector3(0, 1, 0);
+  /* Jantes à branches : les modèles de niveau 1 ont un disque uni. On retrouve les quatre disques (un même gris, 66 sommets par roue)
+     et on pose devant un rond de 16 triangles qui porte une jante dessinée. */
+  const JANTES = {}; let matJante = null;
+  function dessinJante() {
+    const N = 128, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), R = N / 2; g.fillStyle = '#0b0b0d'; g.fillRect(0, 0, N, N); g.translate(R, R);
+    g.fillStyle = '#2b2c30'; g.beginPath(); g.arc(0, 0, R * 0.62, 0, 7); g.fill();   // disque de frein, au fond
+    g.fillStyle = '#0b0b0d'; g.beginPath(); g.arc(0, 0, R * 0.34, 0, 7); g.fill();
+    const m = g.createLinearGradient(-R, -R, R, R); m.addColorStop(0, '#e9ebee'); m.addColorStop(0.5, '#a4a8ae'); m.addColorStop(1, '#6f7379');
+    g.fillStyle = g.strokeStyle = m; g.lineCap = 'round';
+    for (let k = 0; k < 5; k++) { g.save(); g.rotate(k * Math.PI * 2 / 5); for (const d of [-1, 1]) { g.lineWidth = R * 0.12; g.beginPath(); g.moveTo(d * R * 0.09, -R * 0.12); g.lineTo(d * R * 0.2, -R * 0.88); g.stroke(); } g.restore(); }
+    g.lineWidth = R * 0.12; g.beginPath(); g.arc(0, 0, R * 0.92, 0, 7); g.stroke(); g.beginPath(); g.arc(0, 0, R * 0.24, 0, 7); g.fill();
+    g.fillStyle = '#26272b'; for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(Math.cos(k * 1.2566) * R * 0.165, Math.sin(k * 1.2566) * R * 0.165, R * 0.03, 0, 7); g.fill(); } g.beginPath(); g.arc(0, 0, R * 0.08, 0, 7); g.fill();
+    const t = new T3.CanvasTexture(cv); t.generateMipmaps = true; t.anisotropy = 4; return t;
+  }
+  function jantes(nom, grp) {
+    if (JANTES[nom] !== undefined) return JANTES[nom]; let out = null;
+    grp.traverse((k) => {
+      const at = k.isMesh && k.geometry.attributes; if (out || !at || !at.color || !at.position) return; const P = at.position, C = at.color, H = {};
+      for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y > 0.85) continue; const q = [C.getX(i), C.getY(i), C.getZ(i)].map((v) => v.toFixed(2)).join(); (H[q] = H[q] || []).push(i); }
+      for (const q in H) {
+        const I = H[q], B = [0, 1, 2, 3].map(() => ({ n: 0, x0: 9, x1: -9, y0: 9, y1: -9, z: 0 })); if (I.length < 200 || I.length > 300) continue;
+        for (const i of I) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), b = B[(x > 0 ? 1 : 0) + (z > 0 ? 2 : 0)]; b.n++; b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y); if (Math.abs(z) > Math.abs(b.z)) b.z = z; }
+        if (!B.every((b) => b.n === I.length / 4 && b.x1 - b.x0 > 0.35 && b.x1 - b.x0 < 0.8 && Math.abs((b.x1 - b.x0) - (b.y1 - b.y0)) < 0.08)) continue;   // quatre ronds, sinon ce ne sont pas des roues
+        const p = [], n = [], u = [], ix = [], K = 16;
+        for (const b of B) { const s = Math.sign(b.z), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, r = (b.y1 - b.y0) / 2, o = p.length / 3; p.push(cx, cy, b.z + s * 0.012); n.push(0, 0, s); u.push(0.5, 0.5);
+          for (let k = 0; k <= K; k++) { const a = k / K * Math.PI * 2, c = Math.cos(a), e = Math.sin(a); p.push(cx + c * r, cy + e * r, b.z + s * 0.012); n.push(0, 0, s); u.push(0.5 + c * 0.49, 0.5 + e * 0.49); if (k < K) s > 0 ? ix.push(o, o + 1 + k, o + 2 + k) : ix.push(o, o + 2 + k, o + 1 + k); } }
+        out = new T3.BufferGeometry(); out.setAttribute('position', new T3.Float32BufferAttribute(p, 3)); out.setAttribute('normal', new T3.Float32BufferAttribute(n, 3)); out.setAttribute('uv', new T3.Float32BufferAttribute(u, 2)); out.setIndex(ix); break;
+      }
+    });
+    return JANTES[nom] = out;
+  }
   function autosPres(o, x, z) {
     if (!o || Math.hypot(o.x - x, o.z - z) < 1.5) return; o.x = x; o.z = z; const lb = bas(), R = lb ? 15 : 24;
     const V = o.L.filter((a) => Math.abs(a.it.x - x) < R && Math.abs(a.it.z - z) < R && a.im.length).sort((a, b) => Math.hypot(a.it.x - x, a.it.z - z) - Math.hypot(b.it.x - x, b.it.z - z)).slice(0, 4);
     const met = (a, vu) => { v1.set(a.it.x, a.it.y, a.it.z); m1.compose(v1, q1.setFromAxisAngle(AXE, a.it.rot), v2); if (!vu) m1.multiply(m0); for (const { im, i } of a.im) { im.setMatrixAt(i, m1); im.instanceMatrix.needsUpdate = true; } };
     for (const [a, m] of o.pres) if (!V.includes(a)) { met(a, true); o.g.remove(m); m.traverse((k) => k.isInstancedMesh && k.dispose()); o.pres.delete(a); }
-    for (const a of V) if (!o.pres.has(a)) { const m = LY.Glb.place(LY.Glb.car(a.t, lb ? 1 : 0), [a.it], { shiny: true, shadow: !lb }); m.name = 'vie-auto-proche'; o.g.add(m); o.pres.set(a, m); met(a, false); }
+    for (const a of V) if (!o.pres.has(a)) { const m = LY.Glb.place(LY.Glb.car(a.t, lb ? 1 : 0), [a.it], { shiny: true, shadow: !lb }); m.name = 'vie-auto-proche'; o.g.add(m); const jg = lb && jantes(a.t, m);
+      if (jg) { matJante = matJante || new T3.MeshLambertMaterial({ map: dessinJante() }); const j = new T3.Mesh(jg, matJante); j.name = 'vie-jante'; j.position.set(a.it.x, a.it.y, a.it.z); j.rotation.y = a.it.rot; m.add(j); } o.pres.set(a, m); met(a, false); }
   }
   function ombresPres(o, x, z, R) {   // seules les taches proches sont envoyées à la carte graphique
     if (!o || Math.hypot(o.x - x, o.z - z) < R * 0.15) return; o.x = x; o.z = z; const I = o.q.index, A = I.array, P = o.P; let k = 0;

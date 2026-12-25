@@ -1131,6 +1131,7 @@
       groundAt(x, z, ymax, near) {
         const RG = LY.region;
         let g = RG && RG.on && !RG.inOld(x, z) ? Math.max(RG.h(x, z), -50) : z < W.quayZ + 0.6 ? 0.01 : -50;
+        if (RG && RG.on && LY.solRue) g = LY.solRue(x, z, ymax, g);
         for (const b of near) {
           if (!b.on || b.veh || b.y1 > ymax) continue;
           if (x > b.x0 - 0.1 && x < b.x1 + 0.1 && z > b.z0 - 0.1 && z < b.z1 + 0.1 && b.y1 > g) g = b.y1;
