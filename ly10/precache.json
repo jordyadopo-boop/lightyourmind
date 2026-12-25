@@ -1,5 +1,5 @@
 {
-  "version": "lot-3-l",
+  "version": "lot-3-m",
  "files": [
   "./",
   "assets/heros/awa_cheveux.webp",
@@ -253,6 +253,7 @@
   "js/quartiers.js",
   "js/radio.js",
   "js/region.js",
+  "js/fete.js",
   "js/rooftop.js",
   "js/rue.js",
   "js/rue_dense.js",
@@ -281,6 +282,13 @@
   "models/city/arbre.glb",
   "models/city/arbre_b.glb",
   "models/city/arbre_c.glb",
+  "models/city/soiree_0.glb",
+  "models/city/soiree_1.glb",
+  "models/city/soiree_2.glb",
+  "models/city/soiree_4.glb",
+  "models/city/soiree_5.glb",
+  "models/city/soiree_10.glb",
+  "models/city/soiree_11.glb",
   "models/city/baigneur_0.glb",
   "models/city/baigneur_1.glb",
   "models/city/baigneur_10.glb",

@@ -185,7 +185,7 @@
       P.setXYZ(k, P.getX(b) + (P.getX(k) - P.getX(b)) * f, P.getY(b) + (P.getY(k) - P.getY(b)) * f, P.getZ(b) + (P.getZ(k) - P.getZ(b)) * f);
       const mx = N.getX(b) + (N.getX(k) - N.getX(b)) * f, my = N.getY(b) + (N.getY(k) - N.getY(b)) * f, mz = N.getZ(b) + (N.getZ(k) - N.getZ(b)) * f, l = Math.hypot(mx, my, mz) || 1; N.setXYZ(k, mx / l, my / l, mz / l); }
     // tête 7 : le scan garde une bande d'épaules plate (jusqu'à 33 cm) au niveau de la coupe, visible sur un corps en maillot → retirée
-    const bande = (k) => i === 7 && Math.abs(hp[k * 3 + 2] - oz) > 0.075 && (hp[k * 3] - ox) * nx + (hp[k * 3 + 1] - oy) * ny + (hp[k * 3 + 2] - oz) * nz < 0.05;
+    const robe = nu === 'robe', bande = (k) => (i === 7 || robe && i !== 4) && Math.abs(hp[k * 3 + 2] - oz) > (robe ? 0.068 : 0.075) && (hp[k * 3] - ox) * nx + (hp[k * 3 + 1] - oy) * ny + (hp[k * 3 + 2] - oz) * nz < 0.05;
     for (let q = 0; q < hi.length; q += 3) if (!bande(hi[q]) && !bande(hi[q + 1]) && !bande(hi[q + 2])) idx.push(n + hi[q], n + hi[q + 1], n + hi[q + 2]);
     for (const key of Object.keys(geo.attributes)) {
       const A = geo.attributes[key], d = A.itemSize, o = new Float32Array((n + m) * d);
@@ -227,8 +227,8 @@
       delete G.refJ[i]; }
     geo.setAttribute('aReg', new THREE.BufferAttribute(rg, 3)); geo.setAttribute('aJ', new THREE.BufferAttribute(J, 4));
     for (const k of ['uv', 'uv2', 'texcoord_2', 'texcoord_3']) geo.deleteAttribute(k);
-    if (!nu) ourlet(geo, rg); lisseNormales(geo);
-    if (LY.Mode && !nu) LY.Mode.chaussures(geo, null, i);  // nu : corps de baigneur (maillot modelé, pieds nus)
+    if (nu !== true) ourlet(geo, rg); lisseNormales(geo);
+    if (LY.Mode && nu !== true) LY.Mode.chaussures(geo, null, i);  // nu : corps de baigneur (maillot modelé, pieds nus)
     cavite(geo);
     if (G.tetes && G.tetes[i]) greffeTete(geo, i, nom, nu);
     const R = geo.attributes.aReg;
@@ -321,17 +321,22 @@
       G.humainsLod[i] = [L0, L1, L2, L3]; G.humains[i] = L1;
     });
   }
-  /* Baigneurs : mêmes 12 personnes, corps pieds nus et maillot modelé (tools/mpfb_humains.py, BAIN=1). Chargés à la demande, une fois par personne. */
-  G.baigneursLod = []; const bainP = [];
-  function loadBaigneur(i) {
-    if (bainP[i]) return bainP[i];
+  /* Mêmes 12 personnes, autre tenue, chargées à la demande, une fois par personne (tools/mpfb_humains.py) :
+     baigneur (BAIN=1, corps pieds nus et maillot modelé), soiree (SOIR=1, robes et costumes ; sept personnes : LY.Glb.SOIREE). */
+  G.baigneursLod = []; G.soireesLod = []; G.SOIREE = { f: [4, 5, 10, 11], h: [0, 1, 2] };
+  function loadTenue(nom, i, nu, sortie, P) {
+    if (P[i]) return P[i];
     const hd = LY.gfx && LY.gfx.lod >= 2;
-    return (bainP[i] = Promise.all([glbMeshes(G.dir + 'baigneur_' + i + '.glb'), hd ? glbMeshes(G.dir + 'baigneur_' + i + '_hd.glb').catch(() => ({})) : {}]).then(([m, h]) => {
+    return (P[i] = Promise.all([glbMeshes(G.dir + nom + '_' + i + '.glb'), hd ? glbMeshes(G.dir + nom + '_' + i + '_hd.glb').catch(() => ({})) : {}]).then(([m, h]) => {
       const pres = LY.gfx && LY.gfx.lod === 1 ? m.L1.clone() : null;  // « moyen » : de tout près, même corps et tête du scan non simplifiée
-      const L1 = prepHum(m.L1, i, 'L1', true), L2 = prepHum(m.L2, i, 'L2', true), L0 = h.L0 ? prepHum(h.L0, i, 'L0', true) : pres ? prepHum(pres, i, 'L0', true) : null;
-      return (G.baigneursLod[i] = [L0, L1, L2]);
-    }).catch((e) => { console.warn('LY10 : baigneur_' + i + ' indisponible', e && e.message); return null; }));
+      const L1 = prepHum(m.L1, i, 'L1', nu), L2 = prepHum(m.L2, i, 'L2', nu), L0 = h.L0 ? prepHum(h.L0, i, 'L0', nu) : pres ? prepHum(pres, i, 'L0', nu) : null;
+      const L3 = nu !== true && LY.gfx && LY.gfx.touch && LY.gfx.lod < 2 ? allege(L2, 0.05, 'aRegV') : null;
+      return (sortie[i] = [L0, L1, L2, L3]);
+    }).catch((e) => { console.warn('LY10 : ' + nom + '_' + i + ' indisponible', e && e.message); return null; }));
   }
+  const bainP = [], soirP = [], loadBaigneur = (i) => loadTenue('baigneur', i, true, G.baigneursLod, bainP);
+  /** Tenues de soirée : rend une promesse, vraie quand les personnes demandées sont prêtes. */
+  G.chargeSoiree = (L) => Promise.all((L || G.SOIREE.f.concat(G.SOIREE.h)).map((i) => loadTenue('soiree', i, G.SOIREE.f.includes(i) ? 'robe' : false, G.soireesLod, soirP))).then((r) => r.every(Boolean));
   /* Atlas : A = peaux (4 tuiles 1024, valeur × 0,5), reliefs des 11 tenues (512), yeux ; B = cheveux/sourcils/cils, un élément par canal. */
   G.atlas = null;
   function loadAtlas() {
@@ -666,7 +671,7 @@
     vec3 hHex(float f) { float r = floor(f / 65536.0), g = floor((f - r * 65536.0) / 256.0); return vec3(r, g, f - r * 65536.0 - g * 256.0) / 255.0; }
     float hTy() { return mod(aSh.x, 8.0); }
     bool hOff() { float r = floor(aReg.x + 0.5); return r > 9.5 && r < 49.5 && abs(floor((r - 10.0) / 4.0) - hTy()) > 0.5; }  // chaussure d'un autre modèle : repliée
-    vec3 hPied() { float ty = hTy(), so = floor(aSh.x / 512.0); return (ty > 2.5 && ty < 4.5) ? aC3.xyz : vec3(so > 0.5 ? 0.06 : 0.9); }  // mocassin/escarpin : peau ; sinon chaussette
+    vec3 hPied() { float ty = hTy(), so = floor(aSh.x / 512.0); return ty > 2.5 && ty < 3.5 && so > 0.5 ? vec3(0.03) : (ty > 2.5 && ty < 4.5) ? aC3.xyz : vec3(so > 0.5 ? 0.06 : 0.9); }  // mocassin/escarpin : peau ; sinon chaussette
     vec3 hTint() { float r = floor(aReg.x + 0.5); return r > 49.5 ? clamp(aC3.xyz / uTRef[int(r - 49.5)], vec3(0.85), vec3(1.15)) : r < 0.5 ? vec3(1.0) : r < 1.5 ? aC1 - 2.0 * floor(aC1 * 0.5) : r < 2.5 ? aC2.xyz : r < 3.5 ? aC3.xyz : r < 4.5 ? aC4.xyz : (r > 4.5 && r < 5.5) ? aC3.xyz : (r > 6.5 && r < 7.5) ? hPied() : (r > 7.5 && r < 8.5) ? vec3(0.93, 0.89, 0.8) : (r > 8.5 && r < 9.5) ? (aReg.y < 0.5 ? vec3(0.86, 0.82, 0.72) : vec3(0.6, 0.27, 0.26)) : vec3(1.0); }
   `;
   /* Tissus : motif propre à chaque passant (type, teinte 2, échelle codés dans la partie entière de aC1), calé sur le maillage au repos → il suit le corps.
@@ -793,7 +798,7 @@
         vec2 lu = J * vec2(0.0, w + 0.7 - e.y); vec3 lid = texture2D(uTete, vAt + lu * min(1.0, 0.01 / max(length(lu), 1e-6))).rgb * 0.88;
         t = mix(t, lid * (1.0 - 0.45 * smoothstep(0.25, 0.0, abs(en - (1.0 - 2.2 * vFx.y)))), cov);                  // peau de la paupière, ligne de cils
         gEy = m * (1.0 - cov); }
-      vec3 tb = texture2D(uTete, vAt, 3.0).rgb; t = mix(t, rf * (0.94 + 0.06 * clamp(hLu(t) / max(hLu(tb), 0.05), 0.85, 1.15)), smoothstep(0.0, 0.35, bl));  // près de la coupe : peau unie au ton du corps (le scan y est taché)
+      vec3 tb = texture2D(uTete, vAt, 3.0).rgb; t = mix(t, rf * (0.94 + 0.06 * clamp(hLu(t) / max(hLu(tb), 0.05), 0.85, 1.15)), smoothstep(0.0, 0.35, bl) * smoothstep(0.30, 0.48, hLu(tb) / max(hLu(rf), 0.05)));  // près de la coupe : peau unie au ton du corps (le scan y est taché)
       float lt = hLu(t), lr = max(hLu(rf), 0.02), q = lt / lr, st = (max(t.r, max(t.g, t.b)) - min(t.r, min(t.g, t.b))) / max(max(t.r, max(t.g, t.b)), 0.02), sr = (max(rf.r, max(rf.g, rf.b)) - min(rf.r, min(rf.g, rf.b))) / max(max(rf.r, max(rf.g, rf.b)), 0.02);
       t = mix(t, rf * min(q, 1.1), smoothstep(1.22, 1.55, q) * smoothstep(0.25, 0.6, 1.0 - st / max(sr, 0.05)) * (1.0 - smoothstep(0.0, 0.2, m)) * (1.0 - hz));  // taches pâles du scan (reflets, bords d'îlots) → peau
       vec3 hc = vA.rgb; t = mix(t, hc * (0.62 + 0.38 * clamp(lt / max(hLu(tb), 0.05), 0.6, 1.5)), hz); c = mix(c, vec3(1.0), hz);  // crâne sous les mèches : teinte des cheveux du passant
@@ -875,7 +880,7 @@
     }
   `;
   const HUM_N = `#include <beginnormal_vertex>
-    vHP = position; vHN = normalize(normal); vHR = aReg.x; vBn = floor(aSh.x / 1024.0); vSk = aC3.xyz; { float hC = floor((1.0 - length(normal)) / 0.0008 + 0.5); vFx = vec4(mod(hC, 16.0) / 15.0, mod(floor(hC / 16.0), 8.0) / 7.0 * step(7.5, aFace.x), mod(floor(hC / 128.0), 4.0) / 3.0, floor(hC / 512.0)); } vAt = aReg.yz; vNeo = fract(aAnim.x * 0.1379 + aC2.x * 3.17 + aC2.z * 1.9); vec3 hPk = floor(aC1 * 0.5); vPat = vec3(hPk.x, hPk.y / 16.0, 0.8 + hPk.z / 14.0);
+    vHP = position; vHN = normalize(normal); vHR = aReg.x; vBn = floor(aSh.x / 1024.0); if (mod(aSh.x, 8.0) > 3.5 && mod(aSh.x, 8.0) < 4.5 && mod(floor(aSh.x / 512.0), 2.0) > 0.5) vBn = 5.0;  /* robe de soirée : cou et épaules nus, même lumière que le corps */ vSk = aC3.xyz; { float hC = floor((1.0 - length(normal)) / 0.0008 + 0.5); vFx = vec4(mod(hC, 16.0) / 15.0, mod(floor(hC / 16.0), 8.0) / 7.0 * step(7.5, aFace.x), mod(floor(hC / 128.0), 4.0) / 3.0, floor(hC / 512.0)); } vAt = aReg.yz; vNeo = fract(aAnim.x * 0.1379 + aC2.x * 3.17 + aC2.z * 1.9); vec3 hPk = floor(aC1 * 0.5); vPat = vec3(hPk.x, hPk.y / 16.0, 0.8 + hPk.z / 14.0);
     if (aReg.x > 49.5) { vec4 hE = uTEye[int(aReg.x - 49.5)]; vFx = aFace;  /* tête scannée : clignement et regard ; vPat = repère de l'œil (x latéral en demi-largeurs, y en demi-hauteurs, z = côté × profondeur) */
       vPat = vec3((abs(position.z) - hE.z) / hE.w, (position.y - hE.y) / (hE.w * 0.325), sign(position.z + 1e-6) * (1.0 + max(0.0, hE.x - 0.012 - position.x) / hE.w)); }
     mat4 hK = hSkin(); if (hOff()) { hK = mat4(1e-5); hK[3][3] = 1.0; } objectNormal = normalize(mat3(hK) * objectNormal);`;
@@ -951,7 +956,7 @@
   function fouleHumaine(max, o) {
     const grp = new THREE.Group(); grp.name = 'glb:humains';
     const M = G.anim.meta, NW = M.walk, NI = M.idle;
-    const matC = humMat(false), matD = o.shadow ? humMat(true) : null;
+    const matC = humMat(false, o.clips && o.clips.tex), matD = o.shadow ? humMat(true, o.clips && o.clips.tex) : null;  // o.clips : poses cuites (js/fete.js)
     // niveaux de détail : L0 (proche, si chargé), L1 (moyen), L2 (loin) — un InstancedMesh par variante et par niveau
     const mk = (geo0) => {
       const geo = geo0.clone(), at = {};
@@ -963,7 +968,7 @@
       grp.add(im); G.stats.draws++;
       return { im, at, n: 0 };
     };
-    const V = G.humains.map((g1, i) => (G.humainsLod[i] || [null, g1, null]).map((g) => g ? mk(g) : null));
+    const V = G.humains.map((g1, i) => (o.variantes && !o.variantes.includes(i) ? [] : (o.soir ? G.soireesLod[i] : G.humainsLod[i]) || (o.soir ? [] : [null, g1, null])).map((g) => g ? mk(g) : null));
     const VL = [].concat(...V).filter(Boolean), wp = new THREE.Vector3(), cw = new THREE.Vector3(), cf = new THREE.Vector3();
     const c1 = new THREE.Color(), ETAT = new Map();
     function niveau(c, x, y, z) { // distance à la caméra → niveau de détail disponible le plus proche  (distance mesurée au visage : pieds + 1,5 m)
@@ -979,20 +984,21 @@
       group: grp,
       begin() { SO.t.length = 0; for (const v of VL) v.n = 0; if (LY.camera) { grp.updateMatrixWorld(); grp.worldToLocal(LY.camera.getWorldPosition(camL)); } if (ETAT.size > 4 * max) { const t = performance.now() / 1000 - 2; for (const [k, e] of ETAT) if (e.t < t) ETAT.delete(k); } },
       // ph : phase de marche de l'appelant (4,3 rad par mètre parcouru) ; ph absent/null = à l'arrêt (sw, aL, aR ne servent plus)
-      add(v, x, y, z, rot, k, shirt, pants, sw, aL, aR, ph) {
-        let sd = ((v | 0) * 2654435761 ^ Math.round(k * 977) * 40503 ^ (shirt | 0) * 31 ^ (pants | 0) * 7) >>> 0; const id0 = sd;
+      add(v, x, y, z, rot, k, shirt, pants, sw, aL, aR, ph, ex) {  // ex (scènes de js/fete.js) : { id, clip, t, vit, hum, uni }
+        let sd = ((v | 0) * 2654435761 ^ Math.round(k * 977) * 40503 ^ (shirt | 0) * 31 ^ (pants | 0) * 7) >>> 0; if (ex) sd = (sd ^ Math.imul(ex.id + 1, 73856093)) >>> 0; const id0 = sd;
         const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
         const H = 1 + (rnd() + rnd() + rnd() - 1.5) * 0.05, W = 1 + (rnd() + rnd() - 1) * 0.08;  // petite variation propre à chacun autour de la morphologie
         const c = ((v | 0) % HUM + HUM) % HUM, D = niveau(c, x, y, z), mv = M.variants[c];
         if (!D) return;
         if (SO.t.length < 40 && Math.hypot(camL.x - x, camL.z - z) < 25) SO.t.push([x, y, z, rot]);
         const peau = G.tetes && G.tetes[c] ? peauTete(c, rnd()) : PEAUX[Math.max(0, Math.min(PEAUX.length - 1, Math.round(PEAU_C[c] + (rnd() - 0.5) * 3.2)))];  // teinte cohérente avec la morphologie (ou la tête scannée) de la variante
-        let hc = CHEV[Math.floor(rnd() * (rnd() < 0.8 ? 3 : CHEV.length))]; if (rnd() < AGE[c]) hc = AGE[c] > 0.5 ? (rnd() < 0.5 ? 0x9d958b : 0x7a736b) : 0x5c5650;
+        let hc = CHEV[Math.floor(rnd() * (rnd() < 0.8 ? 3 : CHEV.length))]; const ag = rnd(); if (ag < (ex && ex.uni ? 0.08 : AGE[c])) hc = AGE[c] > 0.5 ? (rnd() < 0.5 ? 0x9d958b : 0x7a736b) : 0x5c5650;
         const s = 0.97 + (k - 1) * 0.5, j = D.n++, A = D.at, t0 = rnd();
-        const pr = rnd(), pt = pr < 0.4 ? 0 : pr < 0.55 ? 1 : pr < 0.72 ? 2 : pr < 0.86 ? 3 : 4;
+        const pr = rnd(), pt = ex && ex.uni || pr < 0.4 ? 0 : pr < 0.55 ? 1 : pr < 0.72 ? 2 : pr < 0.86 ? 3 : 4;
         const now = performance.now() / 1000, mar = ph !== undefined && ph !== null;
         let sr = (id0 ^ 0x9e3779b9) >>> 0; const r2 = () => { sr = (sr * 1664525 + 1013904223) >>> 0; return sr / 4294967296; };
         const sty = LY.Mode ? LY.Mode.tirage(r2, SEXE.f.includes(c)) : null;
+        if (sty && ex && ex.uni) { sty.type = SEXE.f.includes(c) ? 4 : 3; sty.col = SEXE.f.includes(c) ? ex.sou || 0x17121a : 0x15110f; sty.acc = 0x0b0909; sty.ts = sty.bst = sty.bs = sty.bt = 0; sty.sock = 1; }  // soirée : escarpins ou mocassins, tissu uni, sans marque
         // état propre à chaque passant : vitesse mesurée, style de marche, fondus (~0,35 s) entre attente, marche, course et demi-tour
         let st = ETAT.get(id0);
         if (!st) { st = { w: mar ? 1 : 0, wf: 0, t: now, ph: ph || 0, v: -1, rot, cl: null, x: 1, prev: null, dt: null }; ETAT.set(id0, st); }
@@ -1001,7 +1007,8 @@
         st.w = Math.max(0, Math.min(1, st.w + (mar ? 1 : -1) * dt / 0.35)); st.t = now; st.ph = ph || 0;
         const CL = mv.clips, ech = s * H, vn = (q) => q.stride * ech * q.fps / q.n;
         let pose; // [rangée A, rangée B, mélange]
-        if (!CL) { // ancien format (marche + attente seulement)
+        if (ex && o.clips) { const q = o.clips.de[c][ex.clip], f = (((now * q.fps * (ex.vit || 1) + (ex.t || 0) * q.n) % q.n) + q.n) % q.n, i0 = Math.floor(f); pose = [q.row + i0, q.row + (i0 + 1) % q.n, f - i0]; }
+        else if (!CL) { // ancien format (marche + attente seulement)
           if (mar) st.wf = (((ph / 4.3 / (mv.stride * ech) + t0) % 1) + 1) % 1 * NW;
           const fi = ((now * 12 + t0 * NI) % NI + NI) % NI;
           if (st.w >= 1) { const i0 = Math.floor(st.wf) % NW; pose = [mv.row + i0, mv.row + (i0 + 1) % NW, st.wf - Math.floor(st.wf)]; }
@@ -1041,9 +1048,9 @@
         }
         if (st.dt) st.rl = rot;
         A.aAnim.setXYZ(j, pose[0], pose[1], pose[2]);
-        { const ex = camL.x - x, ey = camL.y - y - 1.6 * s * H, ez = camL.z - z, cr = Math.cos(rot), sr2 = Math.sin(rot);
+        { const dx = camL.x - x, dy = camL.y - y - 1.6 * s * H, dz = camL.z - z, cr = Math.cos(rot), sr2 = Math.sin(rot);
           if (st.tr == null) st.tr = SEXE.h.includes(c) && ((id0 >>> 7) % 100) < 55;  // barbe de trois jours chez certains hommes
-          visage(st, id0, now, ex * cr - ez * sr2, ey, ex * sr2 + ez * cr, A.aFace, j); }
+          visage(st, id0, now, dx * cr - dz * sr2, dy, dx * sr2 + dz * cr, A.aFace, j); if (ex && ex.hum) st.fm = ex.hum; }
         qq.setFromAxisAngle(up, rot);
         if (sty) LY.Mode.pack(sty, poitrine(c), sh4); else sh4.fill(0); A.aC2.setW(j, sh4[0]); A.aC3.setW(j, sh4[1]); A.aC4.setW(j, sh4[2]); A.aAnim.setW(j, sh4[3]);
         m4.compose(vv.set(x, y + (sty && sty.type === 4 ? LY.Mode.LEVE * s * H : 0), z), qq, ss.set(s * W, s * H, s * W)); D.im.setMatrixAt(j, m4);

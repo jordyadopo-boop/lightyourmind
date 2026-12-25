@@ -63,7 +63,7 @@
     const DECOR = {
       pont: { rug: 0.6, f: `vec2 p = vW.xz - uC.xz; float la = p.y / .145, id = floor(la), fs = fract(la), dec = h2(vec2(id, 1.)) * 2.4, bo = (p.x + dec) / 2.4, ib = floor(bo); float hh = h2(vec2(id, ib)); float w = fwidth(p.x) + fwidth(p.y);
           float bj = min(min(fs, 1. - fs) * .145, min(fract(bo), 1. - fract(bo)) * 2.4), jt = (1. - smoothstep(.003, .003 + max(w, .002), bj)) * clamp(.02 / max(w, .004), .25, 1.);
-          vec3 t = texture2D(uTex, vec2(p.x * .9 + hh * 7., p.y * 2.2 + hh * 3.)).rgb; float mo = smoothstep(.50, .74, n2(p * .8 + 11.) * .75 + n2(p * 4.) * .25) * step(.5, vNw.y);
+          vec3 t = texture2D(uTex, vec2(p.x * .9 + hh * 7., p.y * 2.2 + hh * 3.)).rgb; float mo = smoothstep(.50, .74, n2(p * .8 + 11.) * .75 + n2(p * 4.) * .25) * step(.5, vNw.y) * smoothstep(.15, .6, uNuit);
           vec3 cD = t * mix(vec3(1.05, .86, .70), vec3(1.35, 1.18, 1.02), hh); cD = mix(cD, cD * .60, mo); cD *= mix(1., .28, jt); diffuseColor.rgb = cD; rugD = mix(.50 + t.r * .25, .16, mo); float lo = smoothstep(.014, .004, w); relD = ((t.r - .4) * .003 * (1. - mo) - jt * .003) * lo; rugD = mix(max(rugD, .34), rugD, lo);` },
       noyer: { rug: 0.4, f: `vec3 t = texture2D(uTex, vec2(vW.y * .8, (vW.x + vW.z) * 1.7)).rgb; diffuseColor.rgb = t * vec3(.95, .62, .42); rugD = .34 + t.r * .3; relD = t.r * .001;` },
       bois: { rug: 0.5, f: `vec3 a = abs(vNw); vec2 g = a.y > .6 ? vLo.xz : a.x > a.z ? vLo.zy : vLo.xy; vec3 t = texture2D(uTex, g * vec2(.9, 1.6) + floor(vLo.zx * 6.) * .13).rgb; diffuseColor.rgb = t * vec3(1.55, 1.25, 1.0); rugD = .42 + t.r * .3; relD = t.r * .001;` },
@@ -111,6 +111,7 @@
       etat = 1; if (!envs.length) faitEnv(); const s = suf();
       Promise.all([ch('assets/rooftop/toit' + s + '.glb'), ch('assets/rooftop/toit_objets' + s + '.glb'), ch('assets/piscine/piscine_objets' + s + '.glb')]).then(([p, ob, pi]) => {
         OBJ = ob; for (const k in pi) if (/^bac/.test(k)) OBJ[k] = pi[k];
+        const t0 = pi['tel.noir']; if (t0) { OBJ.telMain = t0.clone(); OBJ.telMain.translate(-0.03, -0.0757, 0.01).rotateY(1.134).rotateZ(Math.PI / 2).rotateY(Math.PI / 2); }
         for (const k in p) { if (!DECOR[k]) continue; const q = mesh(p[k], decor(k), k !== 'vitre' && !/^(neon|lueur)/.test(k)); q.name = 'rooftop-' + k; if (k === 'vitre') q.renderOrder = 3; gDecor.add(q); }
         for (const k in PL) { if (k !== 'bouteille') serie(k, PL[k]); else [0x2c6a48, 0xa85a1c, 0x8a9fb4].forEach((c, i) => serie(k, PL[k].filter((_, j) => j % 3 === i), { flacon: c })); }
         faitVille(); etat = 2; palmes(); if (vieE === 1) vieE = 0;
@@ -157,38 +158,30 @@
       gVie.traverse((q) => { if (q.isMesh) q.frustumCulled = false; });
     }
 
-    /* ---------- Autour : clients assis, danseurs, barman, aux platines ---------- */
-    const TEN = [[0x1d1d26, 0x15151b], [0x7a1f3a, 0x1a1a20], [0xd8d2c8, 0x23262e], [0x24476e, 0x181a20], [0x8a6a2a, 0x201c1c], [0x3a2a4e, 0x17171d], [0x14523f, 0x1b1b20]], PEAUX = [0x8a5a3a, 0xe0b08a, 0x5e3a26, 0xc08a5a, 0xf0c8a0, 0xa06c48], CHEV = [0x1a0e0a, 0x3a2216, 0x120c0a, 0x5a3418];
-    const arc = (cx, cz, a) => { const x = cx + 1.70 * Math.cos(a), z = cz + 1.70 * Math.sin(a); return ['assis', x, z, Math.atan2(cx - x, cz - z), 0.465]; };
-    const PLACES = [ // [état, x, z, orientation, hauteur d'assise] : les plus utiles d'abord
-      ['idle', 12.75, -2.5, -Math.PI / 2, 0], arc(-5.0, 3.95, 1.05), arc(-5.0, 3.95, 1.95), ['dance', 5.2, 2.6, 1.9, 0], ['dance', 6.4, 3.4, -1.3, 0], ['assis', -6.0, -4.18, 0.35, 0.50], ['idle', 12.75, 5.0, -Math.PI / 2, 0], ['idle', 6.55, -0.42, 0.1, 0],
-      ['idle', 7.35, 0.75, -1.9, 0], ['dance', 7.5, 2.4, -2.4, 0], ['assis', -7.0, -4.15, -0.3, 0.50], ['assis', -2.5, -4.16, 0.1, 0.50], arc(2.5, 4.15, 1.15), arc(2.5, 4.15, 2.05), ['idle', 6.0, -4.3, -2.7, 0], ['idle', 7.05, -4.75, -1.6, 0], ['dance', 4.6, 4.2, 0.6, 0], ['assis', -10.3, -4.15, 0.2, 0.50]];
-    const foule = [];
-    /* Plus loin : petits groupes debout, en version simplifiée (un seul maillage par morphologie). Places tirées une fois, jamais sur un meuble ni devant les quatre personnes. */
-    const DEBOUT = (() => {
-      let g = 77; const r = () => (g = (g * 16807) % 2147483647) / 2147483647, L = [];
-      const ob = [].concat(PL.cabanon.map((p) => [p[0], p[1], 2.25]), PL.banquette.map((p) => [p[0], p[1] + 0.3, 2.55]), PL.haute.map((p) => [p[0], p[1], 0.62]), PL.basse.map((p) => [p[0], p[1], 0.7]), PL.enceinte.map((p) => [p[0], p[1], 0.75]), PL.bac.map((p) => [p[0], p[1], 0.75]), PL.tabouret.map((p) => [p[0], p[1], 0.5]),
-        PLACES.map((p) => [p[1], p[2], 0.7]), Object.keys(HEROS).map((n) => [HEROS[n].p[0], HEROS[n].p[1], 1.0]), [[12.6, -2.6, 2.75], [11.4, 5.0, 1.5], [-13, 0.6, 1.9], [-0.6, 3.2, 1.7], [-1.6, 5.4, 1.5], [8.3, -1.2, 0.9]]);
-      const libre = (x, z) => Math.abs(x) < 13.7 && Math.abs(z) < 6.3 && ob.every((o) => Math.hypot(o[0] - x, o[1] - z) > o[2]) && L.every((o) => Math.hypot(o[0] - x, o[1] - z) > 0.62);
-      for (let e = 0; e < 900 && L.length < 64; e++) { const x = (r() * 2 - 1) * 13.4, z = (r() * 2 - 1) * 6.2, n = 2 + Math.floor(r() * 3), a = r() * 6.28, R = 0.42 + n * 0.09, q = [];
-        for (let i = 0; i < n; i++) { const t = a + i / n * 6.2832 + (r() - 0.5) * 0.4, u = x + R * Math.cos(t), w = z + R * Math.sin(t); if (libre(u, w)) q.push([u, w, Math.atan2(w - z, x - u)]); }
-        if (q.length === n) q.forEach((p) => { const f = r() < 0.52, t = TEN[Math.floor(r() * TEN.length)]; L.push([p[0], p[1], p[2], f ? [4, 5, 10, 11][Math.floor(r() * 4)] : [0, 1, 2][Math.floor(r() * 3)], 0.94 + r() * 0.12, t[0], t[1]]); }); }
+    /* ---------- Autour : clients, danseurs, barman, aux platines (js/fete.js : tenues de soirée, gestes, verres) ---------- */
+    const FE = LY.Fete, de = (x, z, a, b) => Math.atan2(z - b, a - x), obst = [].concat(PL.cabanon.map((p) => [p[0], p[1], 2.25]), PL.banquette.map((p) => [p[0], p[1] + 0.3, 2.55]), PL.haute.map((p) => [p[0], p[1], 0.62]), PL.basse.map((p) => [p[0], p[1], 0.7]), PL.enceinte.map((p) => [p[0], p[1], 0.75]), PL.bac.map((p) => [p[0], p[1], 0.75]), PL.tabouret.map((p) => [p[0], p[1], 0.5]),
+      Object.keys(HEROS).map((n) => [HEROS[n].p[0], HEROS[n].p[1], 1.0]), [[12.6, -2.6, 2.75], [11.4, 5.0, 1.5], [-13, 0.6, 1.9], [-0.6, 3.2, 1.7], [-1.6, 5.4, 1.5], [8.3, -1.2, 0.9]]);
+    const LISTE = (() => { // les plus utiles d'abord : le téléphone n'en montre que le début
+      let g = 77; const r = () => (g = (g * 16807) % 2147483647) / 2147483647, L = [], G1 = (q) => L.push(FE.gens(q)), f = true;
+      const arc = (cx, cz, a, clip, femme) => { const x = cx + 1.70 * Math.cos(a), z = cz + 1.70 * Math.sin(a); G1({ x, z, yaw: de(x, z, cx, cz), clip, h: 0.465, femme }); };
+      const siege = (x, z, yaw, clip, femme) => G1({ x, z, yaw, clip, h: 0.50, femme }), haut1 = (k, a, clip, femme) => { const t = PL.haute[k], x = t[0] + 0.66 * Math.cos(a), z = t[1] + 0.66 * Math.sin(a); G1({ x, z, yaw: de(x, z, t[0], t[1]), clip, femme }); };
+      G1({ x: 12.75, z: -2.5, yaw: Math.PI, clip: 'barman', femme: false, haut: 0x16161a, v: 1 }); G1({ x: 12.75, z: 5.0, yaw: Math.PI, clip: 'platines', femme: false, haut: 0x1a1c24, v: 0 });
+      arc(-5.0, 3.95, 1.05, 'assis', true); arc(-5.0, 3.95, 1.95, 'assis2', false); L.push(...FE.groupe(6.0, 2.9, 4, 'danse', r, { a: 0.5 })); haut1(2, -1.2, 'accoude', false); haut1(2, 0.6, 'rit', true);
+      siege(-6.0, -4.18, -1.2, 'assis2', true); siege(-7.0, -4.15, -1.9, 'assis', false); L.push(...FE.groupe(-1.2, -0.9, 3, 'toast', r, { a: 2.2 })); haut1(0, 1.0, 'accoude', true); haut1(0, 2.6, 'parle', false); haut1(1, 0.4, 'verre', false); haut1(1, 2.0, 'rit', true);
+      siege(-2.5, -4.16, -1.5, 'assis', true); arc(2.5, 4.15, 1.15, 'assis2', true); arc(2.5, 4.15, 2.05, 'assis', false); L.push(...FE.groupe(4.3, 4.6, 2, 'danse', r, { a: 1.3 })); siege(-10.3, -4.15, -1.4, 'assis2', false);
+      const libre = (x, z) => Math.abs(x) < 13.7 && Math.abs(z) < 6.3 && obst.every((o) => Math.hypot(o[0] - x, o[1] - z) > o[2]) && L.every((o) => Math.hypot(o.x - x, o.z - z) > 0.66), jeux = ['toast', 'film', 'rire', 'danse', 'cause'];
+      for (let e = 0, k = 0; e < 1400 && L.length < 72; e++) { const x = (r() * 2 - 1) * 13.4, z = (r() * 2 - 1) * 6.2, n = 2 + Math.floor(r() * 3), q = FE.groupe(x, z, n, x > 3 && z > 0.5 ? 'danse' : jeux[k % 5], r); if (q.every((p) => libre(p.x, p.z))) { L.push(...q); k++; } }
       return L; })();
-    let FD = null; const colGens = [];   // collisions des personnes : seulement quand elles sont là
-    function animeDebout() { const G = LY.Glb; if (!FD) { if (!G || !G.ready || G.failed || !G.anim || !G.humains.length) return; FD = G.foule(DEBOUT.length, { shadow: false }); gFoule.add(FD.group); }
-      const N = LY.gfx && LY.gfx.lod < 1 ? 14 : tel() ? 20 : LY.gfx && LY.gfx.lod < 3 ? 42 : DEBOUT.length; const gx = LY.gfx, h0 = gx && gx.hLod; if (gx && tel()) gx.hLod = [2.5, 5];   // téléphone : silhouettes légères dès 5 m, pour cette foule seulement
-      FD.begin(); for (let i = 0; i < N; i++) { const p = DEBOUT[i]; FD.add(p[3], p[0], D, p[1], p[2], p[4], p[5], p[6], 0, 0, 0, null); } FD.end(); if (gx && tel()) gx.hLod = h0; api.debout = N; }
-    function peuple() { // une personne créée toutes les quelques images, pour ne pas figer le jeu
-      const max = tel() ? 4 : PLACES.length; if (foule.length >= max) return; const i = foule.length, p = PLACES[i], f = i % 2 === 1 || i === 8, t = TEN[(i * 3) % TEN.length];
-      const c = LY.makeCharacter({ female: f, top: t[0], pants: t[1], skin: PEAUX[(i * 5) % 6], hair: CHEV[i % 4], hairStyle: f ? ['long', 'bun', 'tail', 'long'][(i >> 1) % 4] : ['short', 'crop', 'buzz'][(i >> 1) % 3], shadow: true, variant: f ? [4, 5, 11, 10][(i >> 1) % 4] : [0, 2, 1][(i >> 1) % 3], shoes: { type: f ? 4 : 3, col: 0x1a1618, acc: 0x0c0a0c, sock: 0 } });
-      gFoule.add(c.root); c.root.rotation.order = 'YXZ'; c.root.position.set(p[1], D, p[2]); c.root.rotation.y = p[3]; foule.push({ c, p, i, tr: i * 0.05 });
-    }
-    function animeFoule(dt, T) {
-      if ((T * 10 | 0) % 3 === 0) peuple(); animeDebout();
-      for (const q of foule) { const [k, x, z, r, h] = q.p, c = q.c;
-        if (k === 'assis') { const viv = !!(c.gltf && c.gltf.viv), g = !!c.gltf; if (!q.lie || q.viv !== viv || q.gl !== g) { q.lie = true; q.viv = viv; q.gl = g; LY.Postures.freeze(c, 'assis', { x, y: D + h + 0.10, z, yaw: r, floor: D }); } else if ((q.tr -= dt) < 0) { q.tr = 0.6; if (LY.retarget) LY.retarget(c); } }
-        else { c.root.position.set(x, D, z); c.root.rotation.y = r + (k === 'dance' ? Math.sin(T * 0.45 + q.i) * 0.35 : Math.sin(T * 0.2 + q.i * 2) * 0.12); LY.animate(c, dt, k, 0, T + q.i * 0.7, q.i % 4); } }
-    }
+    const JOUR = (() => { const r = () => 0.37, T0 = [[4, 0xe8dcc8, 0x8a7a62], [0, 0x9ab4c4, 0x4a4a44], [10, 0xc87a5a, 0xe6dfd0], [2, 0xf0ece4, 0x3a4a60], [5, 0x7a9a7c, 0xd8cdb8], [1, 0x34486a, 0xb8a888], [11, 0xd8b45a, 0xf0e8da]]; // l'après-midi : quelques clients en tenue de ville
+      return [[-5.85, 5.42, 0, 'assis2', 0.465], [-4.35, 5.52, 0, 'assis', 0.465], [6.18, 1.02, 2, 'parle'], [7.22, 0.70, 2, 'verre'], [-7.0, -4.15, -1.9, 'assis', 0.50], [-1.9, -0.4, 9, 'ecoute'], [-1.25, -1.0, 9, 'selfie']].map((p, i) => { const c = p[2] === 0 ? PL.banquette[0] : p[2] === 2 ? PL.haute[2] : null, t = T0[i];
+        return FE.gens({ x: p[0], z: p[1], yaw: c ? de(p[0], p[1], c[0], c[1]) : p[2] === 9 ? (i === 5 ? de(p[0], p[1], -1.25, -1.0) : de(p[0], p[1], -13, -4)) : p[2], clip: p[3], h: p[4], v: t[0], haut: t[1], bas: t[2], femme: t[0] > 3 }); }); })();
+    let SO = null, JO = null; const colGens = [];   // collisions des personnes : seulement quand elles sont là
+    function scenes() { const pie = (nom, col) => { const L = []; objet(nom, col).children.forEach((q) => L.push([q.geometry, q.material, q.renderOrder])); return L; };
+      const tel1 = OBJ.telMain || null, ob = { v: pie('coupe', { jus: 0xf0a02a }), s: pie('court', { jus: 0xc8741c }) }; if (tel1) ob.t = [[tel1, matTel, 0]];
+      SO = FE.scene(LISTE, { nom: 'rooftop-soir', soir: true, y: D, objets: ob }); JO = FE.scene(JOUR, { nom: 'rooftop-jour', y: D, objets: ob }); gFoule.add(SO.group, JO.group); }
+    const matTel = new THREE.MeshBasicMaterial({ color: 0x1b1d24 });
+    function animeFoule(pres) { if (!SO) scenes(); const gx = LY.gfx, h0 = gx.hLod, l = gx.lod, a = pres ? SO : JO, b = pres ? JO : SO; if (tel()) gx.hLod = l < 1 ? [1.8, 4] : [2, 4.5];   // téléphone : silhouettes légères de près, pour cette foule seulement
+      b.group.visible = false; a.group.visible = true; a.anime(pres ? (l < 1 ? 20 : l < 2 ? 28 : l < 3 ? 56 : 72) : 99); if (tel()) gx.hLod = h0; }
 
     /* ---------- Collisions et accès ---------- */
     (function sols() {
@@ -199,7 +192,7 @@
       rond(2.5, 3.75, 0.5, 0.45); PL.basse.forEach((p) => rond(p[0], p[1], 0.38, 0.42)); PL.haute.forEach((p) => rond(p[0], p[1], 0.3, 1.1)); PL.enceinte.forEach((p) => rond(p[0], p[1], 0.35, 1.9)); PL.tabouret.forEach((p) => rond(p[0], p[1], 0.18, 0.8)); PL.bac.forEach((p) => rond(p[0], p[1], 0.42, 2.5));
       for (let i = 0; i < 9; i++) { const p = tab(2.05, 1.75 + i * 0.35); rond(p[0], p[1], 0.42, 1.12); } add(13.5, -5.2, 14.3, 0, y1, SOL + 2.8); add(10.9, 3.7, 11.9, 6.3, y1, SOL + 1.05);
       const gen = (x, z) => { const b = { x0: C.x + x - .24, x1: C.x + x + .24, z0: C.z + z - .24, z1: C.z + z + .24, y0: y1, y1: SOL + 1.75, on: false, tag: 'rooftop' }; W.addCollider(b); colGens.push(b); };
-      for (const n in HEROS) gen(HEROS[n].p[0], HEROS[n].p[1]); for (const p of DEBOUT) gen(p[0], p[1]);
+      for (const n in HEROS) gen(HEROS[n].p[0], HEROS[n].p[1]); for (const p of LISTE.concat(JOUR)) gen(p.x, p.z);
     })();
     const BAS = { x: C.x + 11.2, y: 0.16, z: LY.ROOFTOP[3] + 1.3 }, HAUT = { x: C.x - 13.0, y: SOL + 0.02, z: C.z + 0.6 };
     const va = (p, yaw, msg) => fade(() => { P.pos.set(p.x, p.y, p.z); P.vy = 0; P.vel.set(0, 0); o.getCam().yaw = yaw; }, msg);
@@ -213,21 +206,22 @@
     /* ---------- Vie ---------- */
     let tier = tel();
     const TO = LY.SurToit({ scene, sun, root, camera, C, SOL, cible: [0, 0], actif: () => gVie.visible, petit: () => tier });
-    const api = { root, C, D, SOL, gens, U, foule, get etat() { return [etat, vieE]; }, get dessus() { return TO.dessus; }, avant: TO.avant, apres: TO.apres,
+    const api = { root, C, D, SOL, gens, U, get foule() { return SO; }, get jour() { return JO; }, get etat() { return [etat, vieE]; }, get dessus() { return TO.dessus; }, avant: TO.avant, apres: TO.apres,
       update(dt, T) {
         const c = camera.position, d = Math.hypot(c.x - C.x, c.z - C.z), vue = d < (tel() ? 140 : 220) && c.y > -5 && !P.room && !P.ly10;
         if (vue && etat === 0) charge();
         if (etat === 2 && tier !== tel()) { vider(); return; }
         root.visible = vue && etat === 2; if (!root.visible) return;
         const n = life.night || 0, haut = d < (tel() ? 40 : 55) && c.y > H - 2, pres = haut && n > 0.3; if (pres && vieE === 0) chargeVie();
-        gVie.visible = pres && vieE === 2; gFoule.visible = pres; colGens.forEach((b, i) => { b.on = pres && (i < 4 || i - 4 < (api.debout || 0)); }); if (pres) animeFoule(dt, T);
+        gVie.visible = pres && vieE === 2; gFoule.visible = haut; if (haut) animeFoule(pres);
+        colGens.forEach((b, i) => { const k = i - 4; b.on = haut && (pres ? k < 0 || k < SO.n : k >= LISTE.length && JO.etat === 2); });
         U.uT.value = T; U.uNuit.value = n; U.uL.value.copy(LY.SUN_DIR); U.uIbl.value = 0.55 + 0.35 * n;
         const ne = n > 0.5 ? 1 : 0; if (ne !== nuitE) { nuitE = ne; for (const m of mats) m.envMap = envs[ne]; }
         ville.visible = haut && n > 0.2; if (ville.visible) { ville.position.copy(c).sub(C); ville.scale.setScalar(camera.far * 0.9); ville.userData.pt.material.uniforms.uPx.value = renderer.domElement.height * 0.035; }
         if (gVie.visible) HR.anime(dt, T, c);
       } };
     function vider() {
-      tier = tel(); for (const g of [gDecor, gVie]) { g.traverse((q) => { if (q.geometry) q.geometry.dispose(); if (q.isInstancedMesh) q.dispose(); }); g.clear(); }
+      tier = tel(); if (SO) { SO.vider(); JO.vider(); gFoule.clear(); SO = JO = null; } for (const g of [gDecor, gVie]) { g.traverse((q) => { if (q.geometry) q.geometry.dispose(); if (q.isInstancedMesh) q.dispose(); }); g.clear(); }
       if (ville) { ville.geometry.dispose(); ville.userData.pt.geometry.dispose(); root.remove(ville); ville = null; } HR.vider(); DE.vider(); etat = vieE = 0; root.visible = false;
     }
     return api;
