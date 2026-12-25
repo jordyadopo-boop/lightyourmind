@@ -577,6 +577,7 @@
     const MC = LY.mapCol; g.lineWidth = Math.max(0.6, S * 0.35); g.strokeStyle = MC.bldEdge;
     for (const b of (list || W.colliders)) {
       if (b.on === false || b.veh || b.kart || b.y1 < 2.5 || b.x1 < x0 || b.x0 > x1 || b.z1 < z0 || b.z0 > z1) continue;
+      if (LY.surPlanReel && LY.surPlanReel((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)) continue;   // ville au plan réel : vrais contours, pas les blocs de collision
       const w = b.x1 - b.x0, d = b.z1 - b.z0; if (w < 1.5 || d < 1.5 || w * d < 9 || w > 400 || d > 400) continue;
       g.fillStyle = b.y1 > 22 ? MC.bldTall : MC.bld; const px = X(b.x0), pz = Z(b.z0), pw = X(b.x1) - px, pd = Z(b.z1) - pz;
       g.fillRect(px, pz, pw, pd); if (pw > 3 && pd > 3) g.strokeRect(px, pz, pw, pd);
@@ -842,6 +843,7 @@
       // tête contre plafond
       if (P.vy > 0 && b.y0 > P.pos.y + 1) P.vy = 0;
     }
+    if (REG.active && !P.room && LY.mursOSM) for (const m of LY.mursOSM.values()) m.pousse(P.pos, R);
     eau.collide(R);
     const B = P.room && P.room.pocket ? P.room.pocket : P.ly10 ? ly10.bounds : P.ship ? arche.bounds : avia.bounds();
     const inReg = REG.active && !P.ship && !P.ly10 && !B.trip && !(P.room && P.room.pocket);
@@ -1028,6 +1030,7 @@
   const tgt = new THREE.Vector3(), camPos = new THREE.Vector3(), tmp = new THREE.Vector3();
   function pointBlocked(p, near) {
     if (REG.on && !REG.inOld(p.x, p.z)) { if (p.y < REG.h(p.x, p.z) - 0.1) return true; } else if (p.y < 0.25 && p.z < W.quayZ) return true;
+    if (REG.on && LY.mursOSM) for (const m of LY.mursOSM.values()) if (m.dans(p.x, p.y, p.z, 0.22)) return true;   // villes au plan réel : contour exact des façades
     for (const b of near) if (b.on && b.tag !== 'npc' && p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1 && p.y > b.y0 && p.y < b.y1) return true;
     return false;
   }
@@ -1043,24 +1046,26 @@
     const want = P.room ? Math.min(cam.dist, 3.1) : cam.dist;
     tgt.set(P.pos.x, P.pos.y + 1.55, P.pos.z);
     const dir = tmp.set(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
-    let hit = want;
-    for (let s = 0.3; s <= want; s += 0.15) {
-      camPos.copy(tgt).addScaledVector(dir, s);
-      if (pointBlocked(camPos, near)) { hit = Math.max(0.4, s - 0.25); break; }
-    }
-    cam.curDist = hit < cam.curDist ? hit : cam.curDist + (hit - cam.curDist) * (1 - Math.exp(-dt * 4));
+    castCam(want, dir, near, dt);
     camPos.copy(tgt).addScaledVector(dir, cam.curDist);
     if (P.diving) camPos.y = Math.min(camPos.y, (P.waterS == null ? W.waterY : P.waterS) - 0.55); // plongée : la caméra passe sous la surface
     camera.position.copy(camPos); if (LY.Glb && LY.Glb.camFade) LY.Glb.camFade(camPos, tgt);  // couronnes proches effacées : vue jamais obstruée
     camera.lookAt(tgt);
   }
 
+  const tmpD = new THREE.Vector3();
+  function reach(want, dir, near) { // recul libre dans une direction
+    for (let s = 0.2; s <= want; s += 0.12) { camPos.copy(tgt).addScaledVector(dir, s); if (pointBlocked(camPos, near)) return Math.max(0.12, s - 0.25); }
+    return want;
+  }
   function castCam(want, dir, near, dt) {
-    let hit = want;
-    for (let s = 0.3; s <= want; s += 0.15) {
-      camPos.copy(tgt).addScaledVector(dir, s);
-      if (pointBlocked(camPos, near)) { hit = Math.max(0.4, s - 0.25); break; }
+    let hit = reach(want, dir, near), up = 0;
+    if (hit < 1.5) for (let k = 1, best = hit; k <= 5; k++) { // dos au mur : la caméra passe au-dessus de l'épaule au lieu de rentrer dans la tête
+      const p = Math.min(1.3, Math.max(cam.pitch, 0) + k * 0.24), h = reach(Math.min(want, 2.6), tmpD.set(Math.sin(cam.yaw) * Math.cos(p), Math.sin(p), Math.cos(cam.yaw) * Math.cos(p)), near);
+      if (h > best + 0.1) { best = h; up = p - cam.pitch; } if (h >= 1.8 || p >= 1.3) break;
     }
+    cam.lift = (cam.lift || 0) + (up - (cam.lift || 0)) * (1 - Math.exp(-dt * (up > (cam.lift || 0) ? 9 : 3)));
+    if (cam.lift > 0.01) { const p = cam.pitch + cam.lift; dir.set(Math.sin(cam.yaw) * Math.cos(p), Math.sin(p), Math.cos(cam.yaw) * Math.cos(p)); hit = reach(want, dir, near); }
     cam.curDist = hit < cam.curDist ? hit : cam.curDist + (hit - cam.curDist) * (1 - Math.exp(-dt * 4));
   }
   // caméra de poursuite : se recale derrière le véhicule, recule et élargit le champ avec la vitesse

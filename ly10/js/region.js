@@ -45,6 +45,7 @@
     ['les', 'Coquelicots'], ['l’', 'Aube'], ['le', 'Bosquet'], ['la', 'Venelle'], ['les', 'Citronniers'], ['le', 'Soleil'], ['la', 'Marne Rousse'], ['les', 'Pins'], ['le', 'Cristal'], ['l’', 'Orient'], ['la', 'Dune'], ['le', 'Phare'], ['la', 'Cascade']];
   const TYPES = ['Rue', 'Rue', 'Allée', 'Rue', 'Passage', 'Rue', 'Impasse'];
   const ART = { la: 'de la ', le: 'du ', les: 'des ', 'l’': 'de l’' };
+  LY.nomRue = (k, type) => { const n = NOUNS[k % NOUNS.length]; return type + ' ' + ART[n[0]] + n[1]; };
   LY.nameKit = { STY, BAN, rng, pick, de };
   /* ---------------- Fabrique (un pays) ---------------- */
   LY.makeCountry = function (scene, W, CC) {
@@ -223,6 +224,7 @@
     };
     R.streetAt = (x, z) => {
       const c = R.cityAt(x, z, 0.85); if (!c) return null;
+      if (c.osm && LY.osm && LY.osm[c.parody] && LY.rueOSM) return LY.rueOSM(LY.osm[c.parody], x, z);   // plan réel : la vraie rue sous les pieds
       const fx = (x - c.x) / PITCH, fz = (z - c.z) / PITCH, i = Math.round(fx), j = Math.round(fz);
       const hw = (n) => (n % 4 === 0 ? 10 : 7);
       const dx = Math.abs(x - (c.x + i * PITCH)), dz = Math.abs(z - (c.z + j * PITCH));
@@ -605,6 +607,7 @@
     const hex = (c) => '#' + c.getHexString();
     // plan de ville façon carte réelle : sol urbain irrégulier, parcs verts, rues blanches bordées (grille réelle des rues)
     function cityPaint(g, c, X, Z, s, vx0, vz0, vx1, vz1) {
+      if (c.osm && LY.osm && LY.osm[c.parody] && LY.paintOSM) return;   // plan réel : carte-ville.js
       const MC = LY.mapCol, path = () => { g.beginPath(); for (let k = 0; k <= 48; k++) { const a = k / 48 * 6.2832, rr = c.r * (0.72 + 0.15 * vnoise(Math.cos(a) * 2 + c.x * 0.01, Math.sin(a) * 2, 3)); g.lineTo(X(c.x + Math.cos(a) * rr), Z(c.z + Math.sin(a) * rr)); } };
       g.fillStyle = MC.urban; path(); g.fill();
       for (const q of c.sites) if (q.kind === 'gar') { g.fillStyle = MC.park; g.beginPath(); g.arc(X(q.x), Z(q.z), PITCH * 1.6 * s, 0, 6.2832); g.fill(); }
@@ -703,6 +706,7 @@
           cityPaint(g, c, (x) => toS(x, 0)[0], (z) => toS(0, z)[1], sc, vx0, vz0, vx1, vz1);
         }
       }
+      if (LY.paintOSM && sc > 0.02) LY.paintOSM(g, (x) => toS(x, 0)[0], (z) => toS(0, z)[1], sc, vx0, vz0, vx1, vz1);
       if (sc > 0.25) LY.paintBuilt(g, (x) => toS(x, 0)[0], (z) => toS(0, z)[1], sc, vx0, vz0, vx1, vz1); // bâti réel chargé, pas de pâtés carrés
       for (const v of villages) {
         if (v.x < vx0 - 500 || v.x > vx1 + 500 || v.z < vz0 - 500 || v.z > vz1 + 500) continue;
@@ -723,6 +727,7 @@
       if (sc > 0.9) {
         for (const c of cities) {
           if (c.cap || Math.hypot(c.x - cx, c.z - cz) > c.r * 1.1) continue;
+          if (c.osm && LY.osm && LY.osm[c.parody] && LY.nomsOSM) { LY.nomsOSM(g, LY.osm[c.parody], toS, sc, Wd, Ht); continue; }
           const iA = Math.floor((vx0 - c.x) / PITCH), iB = Math.floor((vx1 - c.x) / PITCH) + 1, jA = Math.floor((vz0 - c.z) / PITCH), jB = Math.floor((vz1 - c.z) / PITCH) + 1;
           for (let i = iA; i <= iB; i++) { const [x] = toS(c.x + i * PITCH, 0); if (x < 0 || x > Wd) continue; g.save(); g.translate(x, Ht / 2); g.rotate(-Math.PI / 2); lab(streetName(c, 0, i, i % 4 === 0 ? true : undefined), 0, 0, 10, '#e8d2b0'); g.restore(); }
           for (let j = jA; j <= jB; j++) { const [, y] = toS(0, c.z + j * PITCH); if (y < 0 || y > Ht) continue; lab(streetName(c, 1, j, j % 4 === 0 ? true : undefined), Wd / 2, y, 10, '#e8d2b0'); }

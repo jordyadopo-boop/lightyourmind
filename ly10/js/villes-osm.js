@@ -80,6 +80,49 @@
       }
     };
     const WM = new Uint8Array(NN); for (const p of water) fill(p, WM, N, G, 1);
+    /* fleuve connu par sa seule ligne centrale (contour trop grand pour l'extrait) : on retrouve ses rives, de part et
+       d'autre de la ligne, au premier bâtiment, parc ou quai qui longe l'eau */
+    {
+      const OB = new Uint8Array(NN), inG = (x, z) => { const i = Math.floor((x - X0) / G), j = Math.floor((z - Z0) / G); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
+      let lits = (D.wl || []).filter((a) => a[0] >= 80).map((a) => pts(a, 1)).filter((l) => {
+        let n = 0, w = 0; for (let k = 0; k + 1 < l.length; k++) for (let s = 0; s < 8; s++) { const q = inG(l[k][0] + (l[k + 1][0] - l[k][0]) * s / 8, l[k][1] + (l[k + 1][1] - l[k][1]) * s / 8); if (q >= 0) { n++; w += WM[q]; } }
+        return n && w < n * 0.5;
+      });
+      for (let ok = true; ok;) { // tronçons bout à bout : une seule rivière
+        ok = false;
+        for (let i = 0; i < lits.length && !ok; i++) for (let j = 0; j < lits.length && !ok; j++) if (i !== j) {
+          const e = lits[i][lits[i].length - 1], f = lits[j][0]; if (Math.hypot(e[0] - f[0], e[1] - f[1]) > 1) continue;
+          lits[i] = lits[i].concat(lits[j].slice(1)); lits.splice(j, 1); ok = true;
+        }
+      }
+      lits = lits.filter((l) => { let L = 0; for (let k = 1; k < l.length; k++) L += Math.hypot(l[k][0] - l[k - 1][0], l[k][1] - l[k - 1][1]); return L > 200; });
+      if (lits.length) {
+        for (const b of blds) fill(b.p, OB, N, G, 1); for (const q of parks) fill(q.p, OB, N, G, 1);
+        for (const l of lits) {
+          const S0 = []; // points tous les 12 m, normale lissée
+          for (let k = 0; k + 1 < l.length; k++) { const a = l[k], b = l[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(L / 12)); for (let s = 0; s < m; s++) S0.push([a[0] + (b[0] - a[0]) * s / m, a[1] + (b[1] - a[1]) * s / m]); }
+          S0.push(l[l.length - 1]);
+          const n = S0.length, nor = S0.map((q, i) => { const a = S0[Math.max(0, i - 4)], b = S0[Math.min(n - 1, i + 4)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / L, (b[0] - a[0]) / L]; });
+          const pres = []; // rues qui longent le fleuve (les ponts le traversent)
+          for (const r of roads) for (let k = 0; k + 1 < r.p.length; k++) pres.push([r.p[k], r.p[k + 1], r.w / 2]);
+          const cote = (sg) => {
+            const d = S0.map((q, i) => {
+              const nx = nor[i][0] * sg, nz = nor[i][1] * sg; let m = 85;
+              for (let t = 8; t < m; t += 2) { const k = inG(q[0] + nx * t, q[1] + nz * t); if (k >= 0 && OB[k]) m = t - 5; }
+              for (const [a, b, hw] of pres) {
+                const ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez); if (L < 1 || Math.abs((ex * nx + ez * nz) / L) > 0.5) continue;
+                const D0 = nx * ez - nz * ex, ax = a[0] - q[0], az = a[1] - q[1], t = (ax * ez - az * ex) / D0, u = (ax * nz - az * nx) / D0;
+                if (u >= 0 && u <= 1 && t > 12 && t - hw - 5 < m) m = t - hw - 5;
+              }
+              return m;
+            });
+            return d.map((v, i) => { const w = d.slice(Math.max(0, i - 3), i + 4).sort((a, b) => a - b); return Math.max(10, Math.min(v + 6, w[w.length >> 1])); }).map((v, i, A) => (A[Math.max(0, i - 1)] + v * 2 + A[Math.min(n - 1, i + 1)]) / 4);
+          };
+          const g = cote(1), h = cote(-1), poly = S0.map((q, i) => [q[0] + nor[i][0] * g[i], q[1] + nor[i][1] * g[i]]).concat(S0.map((q, i) => [q[0] - nor[i][0] * h[i], q[1] - nor[i][1] * h[i]]).reverse());
+          water.push(poly); fill(poly, WM, N, G, 1);
+        }
+      }
+    }
     const chamfer = (src) => { // distance (m) à la cellule de l'autre nature : eau → terre, terre → eau
       const Dm = new Float32Array(NN); for (let k = 0; k < NN; k++) Dm[k] = 1e9;
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i; if ((i > 0 && src[k - 1] !== src[k]) || (i < N - 1 && src[k + 1] !== src[k]) || (j > 0 && src[k - N] !== src[k]) || (j < N - 1 && src[k + N] !== src[k])) Dm[k] = G / 2; }
@@ -303,6 +346,7 @@
     };
     if (LY.Mat) LY.Mat.villes.push({ x: cx, z: cz, r: rr * 0.95 });
     c.osm = { vie, bucket, rh, brAt, hAt, base, Pc, yPlat, tel, rail, keep, parks, roads, water, WM, DW, RM, N, G, X0, Z0, E, cls8, cell, isW, dW, inRail, inTel, fadeAt, rr };
+    (LY.mursOSM = LY.mursOSM || new Map()).set(c, murs(keep));
   }
 
   /* ---------------- dessin d'un morceau de région ---------------- */
@@ -412,7 +456,7 @@
         for (let s = 1; s + 3 < l; s += 9) { if (s < d0 || s + 3 > l - d1) continue; const x0 = a[0] + dx * s, z0 = a[1] + dz * s, x1 = x0 + dx * 3, z1 = z0 + dz * 3; if (croise(S, x0 + dx * 1.5, z0 + dz * 1.5, r)) continue; const y0 = S.rh(x0, z0) + 0.3, y1 = S.rh(x1, z1) + 0.3; upQ(B, [x0 - nx, y0, z0 - nz], [x1 - nx, y1, z1 - nz], [x1 + nx, y1, z1 + nz], [x0 + nx, y0, z0 + nz], LINE); }
       }
       if (bridge && L0) { // tablier : parapets et collisions
-        const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, ox = -dz, oz = dx, wd = hw + 2.4, m = Math.max(1, Math.ceil(l / 1.5));
+        const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, ox = -dz, oz = dx, wd = hw + (r.cls ? 2.4 : 0.45), m = Math.max(1, Math.ceil(l / 1.5));
         for (let s = 0; s < m; s++) {
           const t0 = s / m * l, t1 = (s + 1) / m * l, xa = a[0] + dx * t0, za = a[1] + dz * t0, xb = a[0] + dx * t1, zb = a[1] + dz * t1;
           const ya = S.rh(xa, za), yb = S.rh(xb, zb), inw = S.isW((xa + xb) / 2, (za + zb) / 2);
@@ -420,6 +464,7 @@
             const pa = [xa + ox * wd * sg, za + oz * wd * sg], pb = [xb + ox * wd * sg, zb + oz * wd * sg];
             quadO(FB, [pa[0], ya - (inw ? 1.4 : 0.2), pa[1]], [pb[0], yb - (inw ? 1.4 : 0.2), pb[1]], [pb[0], yb + 1.1, pb[1]], [pa[0], ya + 1.1, pa[1]], PARA, null, ox * sg, 0, oz * sg);
             quadO(FB, [pa[0] - ox * 0.4 * sg, ya + 1.1, pa[1] - oz * 0.4 * sg], [pb[0] - ox * 0.4 * sg, yb + 1.1, pb[1] - oz * 0.4 * sg], [pb[0], yb + 1.1, pb[1]], [pa[0], ya + 1.1, pa[1]], PARA, null, 0, 1, 0);
+            quadO(FB, [pa[0] - ox * 0.4 * sg, ya + 0.1, pa[1] - oz * 0.4 * sg], [pb[0] - ox * 0.4 * sg, yb + 0.1, pb[1] - oz * 0.4 * sg], [pb[0] - ox * 0.4 * sg, yb + 1.1, pb[1] - oz * 0.4 * sg], [pa[0] - ox * 0.4 * sg, ya + 1.1, pa[1] - oz * 0.4 * sg], PARA, null, -ox * sg, 0, -oz * sg);   // face intérieure
             const cxm = (pa[0] + pb[0]) / 2, czm = (pa[1] + pb[1]) / 2;
             cols.list.push({ x0: cxm - 0.8, x1: cxm + 0.8, y0: Math.min(ya, yb) - 1, y1: Math.max(ya, yb) + 1.1, z0: czm - 0.8, z1: czm + 0.8, on: true, tag: 'region' });
           }
@@ -473,11 +518,16 @@
     for (const it of bk.q) {
       const a = it.a, b = it.b, l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.2) continue;
       const ox = (b[1] - a[1]) / l, oz = -(b[0] - a[0]) / l; // vers l'extérieur du polygone d'eau (eau à gauche si CCW) : on teste
-      const tx = (a[0] + b[0]) / 2 + ox * 3, tz = (a[1] + b[1]) / 2 + oz * 3, sg = S.isW(tx, tz) ? -1 : 1; // normale vers l'eau
+      const tx = (a[0] + b[0]) / 2, tz = (a[1] + b[1]) / 2; let sg = 0;   // côté de l'eau : la trame déborde un peu, on s'écarte jusqu'à distinguer les deux rives
+      for (const d of [3, 6, 9, 13]) { const o = S.isW(tx + ox * d, tz + oz * d), i = S.isW(tx - ox * d, tz - oz * d); if (o !== i) { sg = o ? -1 : 1; break; } }
+      if (!sg) continue;
       const nx = -ox * sg, nz = -oz * sg, ya = Math.max(S.hAt(a[0] - nx * 1.5, a[1] - nz * 1.5), S.base) + 0.5, yb = Math.max(S.hAt(b[0] - nx * 1.5, b[1] - nz * 1.5), S.base) + 0.5;
       quadO(FB, [a[0], S.base - 2.6, a[1]], [b[0], S.base - 2.6, b[1]], [b[0], yb, b[1]], [a[0], ya, a[1]], QUAI, null, nx, 0, nz);
+      const e0 = 0.6, e1 = 5.6, ia = Math.max(S.hAt(a[0] - nx * e1, a[1] - nz * e1), S.base) + 0.03, ib = Math.max(S.hAt(b[0] - nx * e1, b[1] - nz * e1), S.base) + 0.03;
+      quadO(FB, [a[0] - nx * e0, ia, a[1] - nz * e0], [b[0] - nx * e0, ib, b[1] - nz * e0], [b[0] - nx * e1, ib, b[1] - nz * e1], [a[0] - nx * e1, ia, a[1] - nz * e1], QUAI, null, 0, 1, 0);   // dallage : le sol en pente ne laisse plus l'eau passer derrière
       if (L0) {
         quadO(FB, [a[0], ya, a[1]], [b[0], yb, b[1]], [b[0] - nx * 0.6, yb, b[1] - nz * 0.6], [a[0] - nx * 0.6, ya, a[1] - nz * 0.6], PARA, null, 0, 1, 0);
+        quadO(FB, [b[0] - nx * e0, ib, b[1] - nz * e0], [a[0] - nx * e0, ia, a[1] - nz * e0], [a[0] - nx * e0, ya, a[1] - nz * e0], [b[0] - nx * e0, yb, b[1] - nz * e0], PARA, null, -nx, 0, -nz);   // dos du parapet
         const mx = (a[0] + b[0]) / 2 + nx * 0.3, mz = (a[1] + b[1]) / 2 + nz * 0.3, h = Math.min(1.5, Math.abs(b[0] - a[0]) / 2 + 0.3), v = Math.min(1.5, Math.abs(b[1] - a[1]) / 2 + 0.3);
         cols.list.push({ x0: mx - h, x1: mx + h, y0: S.base - 3, y1: Math.max(ya, yb) + 0.6, z0: mz - v, z1: mz + v, on: true, tag: 'region' });
       }
@@ -490,6 +540,23 @@
     if (S.Pc && S.tel && key === Math.floor(S.Pc[0] / 400) + ',' + Math.floor(S.Pc[1] / 400)) rempart(S, L0, FB, cols);
   }
 
+  /* Vrais murs : les boîtes de collision suivent la façade à 2,5 m près ; la caméra et le joueur, eux, se calent sur le contour exact.
+     dans(x, y, z, m) : point à moins de m d'un mur ou dedans ; pousse(p, r) : ramène un cercle de rayon r hors des murs. */
+  function murs(keep) {
+    const C = 12, g = new Map(), K = (i, j) => i * 100003 + j;
+    for (const b of keep) for (let i = Math.floor((b.x0 - 1) / C); i <= Math.floor((b.x1 + 1) / C); i++) for (let j = Math.floor((b.z0 - 1) / C); j <= Math.floor((b.z1 + 1) / C); j++) { const k = K(i, j); let L = g.get(k); if (!L) g.set(k, L = []); L.push(b); }
+    const bord = (p, x, z) => { let d = 1e9, bx = 0, bz = 0; for (let k = 0, n = p.length, j = n - 1; k < n; j = k++) { const ax = p[j][0], az = p[j][1], ux = p[k][0] - ax, uz = p[k][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1))), X = ax + ux * t, Z = az + uz * t, q = (x - X) * (x - X) + (z - Z) * (z - Z); if (q < d) { d = q; bx = X; bz = Z; } } return [Math.sqrt(d), bx, bz]; };
+    const pres = (x, z) => g.get(K(Math.floor(x / C), Math.floor(z / C))) || [];
+    return {
+      dans(x, y, z, m) { for (const b of pres(x, z)) if (x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m && y > b.yb - 1.5 && y < b.top + m && (inPoly(b.p, x, z) || bord(b.p, x, z)[0] < m)) return true; return false; },
+      pousse(p, r) {
+        for (let it = 0; it < 2; it++) for (const b of pres(p.x, p.z)) {
+          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || p.y + 1.6 < b.yb || p.y > b.top - 0.5) continue;
+          const ins = inPoly(b.p, p.x, p.z), [d, x, z] = bord(b.p, p.x, p.z); if (!ins && d >= r || d < 1e-5) continue; const k = (ins ? -(r + d) : r - d) / d; p.x += (p.x - x) * k; p.z += (p.z - z) * k;
+        }
+      }
+    };
+  }
   function building(b, L0, minA, FB, cols) {
     if (b.A < minA) return;
     const p = b.p, n = p.length, y0 = b.yb - 1.5, yt = b.top, wc = col(b.wc), rc = col(b.rc), rd = col(b.rc).clone().multiplyScalar(0.8);
@@ -637,7 +704,7 @@
     }
     if (P.length) {
       const geo = new T3.BufferGeometry(); geo.setAttribute('position', new T3.Float32BufferAttribute(P, 3)); geo.computeVertexNormals(); geo.computeBoundingSphere();
-      const m = new T3.Mesh(geo, VM.eauO || (VM.eauO = new T3.MeshPhongMaterial({ color: 0x1e3a3a, specular: 0x8a8070, shininess: 70, transparent: true, opacity: 0.93 })));
+      const m = new T3.Mesh(geo, VM.eauO || (VM.eauO = new T3.MeshPhongMaterial({ color: 0x1a2f4c, specular: 0x8a8f94, shininess: 70, transparent: true, opacity: 0.93 })));
       m.receiveShadow = true; m.name = 'osm-eau'; g.add(m);
     }
     if (!G) return;

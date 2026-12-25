@@ -1,5 +1,5 @@
 {
- "version": "ciel-a",
+  "version": "lot-3-c",
  "files": [
   "./",
   "css/ly10.css",
@@ -17,6 +17,7 @@
   "js/banc.js",
   "js/batiments.js",
   "js/capture.js",
+  "js/carte-ville.js",
   "js/character.js",
   "js/ciel.js",
   "js/compte.js",

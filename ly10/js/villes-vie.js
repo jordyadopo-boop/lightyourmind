@@ -221,6 +221,24 @@
           else if (!lw || i % 8 === 2) { arbres.push({ x, y, z, rot: i, s: 0.9 }); colle(x, z, 0.2, 0.2, y, 3); prend(x, z); } }
         s -= l; } }
 
+    /* parvis et esplanades non dessinés comme des places : arbres et bancs à distance des façades, réverbères plus au large */
+    const vue = (x, z, dx, dz) => { for (let q = 0.8; q < 48; q += 0.8) { const u = x + dx * q, w = z + dz * q; if (vie.bat(u, w) || S.isW(u, w)) return false; if (vie.rue(u, w)) return true; } return false; };
+    const D8 = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]);
+    for (let i = 0; i * 8 < vie.N; i++) for (let j = 0; j * 8 < vie.N; j++) {
+      const x = S.X0 + i * 8 + 6.4 + hs(i, j, 50) * 0.8, z = S.Z0 + j * 8 + 4 + hs(j, i, 51) * 0.8; if (vie.bat(x, z) || vie.rue(x, z) || S.cls8(x, z) !== 0 || !ok(x, z) || S.brAt(x, z) > 0.1 || S.hAt(x, z) - S.base > 3) continue;
+      let m = 20; for (const e of D8) { m = Math.min(m, vie.libre(x, z, e[0], e[1], 20)); if (m < 4) break; } if (m < 4 || !place(x, z, 1.2)) continue; const y = y0(x, z), k = i + j * 2;
+      if (k % 10 === 0) { const a = Math.floor(hs(i, j, 52) * 4) * Math.PI / 2; lampe(x, z, Math.cos(a), Math.sin(a)); }
+      else if (k % 5 === 2 && m < 14) { bancs.push({ x, y, z, rot: 0 }); colle(x, z, 1.1, 0.4, y, 0.6); prend(x, z); }
+      else if (m < 11 && !(lw && k % 5 === 4) && k % 5) { arbres.push({ x, y, z, rot: hs(x, z, 6) * 6.28, s: 0.85 + hs(x, z, 4) * 0.2 }); colle(x, z, 0.2, 0.2, y, 3); prend(x, z); }
+    }
+
+    /* flânerie : sur les places et les parvis, sans rue tracée, les passants suivent un maillage de 8 m à l'écart des murs et du mobilier */
+    const fl = new Map(), FL = (S.flane = new Map()), kf = (i, j) => i * 1000 + j, libreF = (x, z) => { const s = S.cls8(x, z); return (s === 0 || s === 4) && !vie.bat(x, z) && !vie.rue(x, z) && !S.isW(x, z) && S.brAt(x, z) < 0.1 && Math.abs(S.hAt(x, z) - S.base) < 3 && place(x, z, 0.9); };
+    for (let i = 0; i * 8 < vie.N; i++) for (let j = 0; j * 8 < vie.N; j++) {
+      const x = S.X0 + i * 8 + 1.5 + hs(i, j, 60) * 2, z = S.Z0 + j * 8 + hs(j, i, 61) * 2; if (!libreF(x, z) || !ok(x, z)) continue; let m = 20; for (const e of D8) { m = Math.min(m, vie.libre(x, z, e[0], e[1], 8)); if (m < 6) break; } if (m >= 6) fl.set(kf(i, j), { p: [x, z], n: [] }); }
+    for (const [k, a] of fl) for (const dk of [1000, 1, 1001, 999]) { const b = fl.get(k + dk); if (!b) continue; let bon = true; for (let t = 0.1; t < 1 && bon; t += 0.1) bon = libreF(a.p[0] + (b.p[0] - a.p[0]) * t, a.p[1] + (b.p[1] - a.p[1]) * t); if (bon) { a.n.push(b); b.n.push(a); } }
+    for (const a of fl.values()) if (a.n.length > 1) for (const b of a.n) if (b.n.length > 1 && (a.p[0] < b.p[0] || a.p[0] === b.p[0] && a.p[1] < b.p[1])) { const q = Math.floor(a.p[0] / 64) + ',' + Math.floor(a.p[1] / 64); let L = FL.get(q); if (!L) FL.set(q, (L = [])); L.push({ cls: 5, w: 4, fl: 1, p: [a.p, b.p] }); }
+
     /* devantures : façade libre à moins de 12 m d'une rue, pas sur les maisons ni les entrepôts */
     const cel = new Map(), caseDe = (x, z) => { const k = Math.floor(x / 64) + ',' + Math.floor(z / 64); let q = cel.get(k); if (!q) cel.set(k, (q = { b: new Tas(), v: new Tas(), e: new Tas(), s: new Tas(), x: (Math.floor(x / 64) + 0.5) * 64, z: (Math.floor(z / 64) + 0.5) * 64 })); return q; };
     const tables = [], paras = [[], [], []], pots = [], BL = col(0xffffff); let nb = 0;
@@ -230,7 +248,8 @@
         if (b.eb[k] !== null) continue; const a = p[k], q = p[(k + 1) % n], l = Math.hypot(q[0] - a[0], q[1] - a[1]); if (l < 4.2) continue;
         const nx = (q[1] - a[1]) / l, nz = -(q[0] - a[0]) / l, mx = (a[0] + q[0]) / 2, mz = (a[1] + q[1]) / 2; if (!ok(mx + nx, mz + nz)) continue;
         let d = 0, cd = 0; for (let s = 0.8; s <= 12; s += 0.8) { const x = mx + nx * s, z = mz + nz * s; if (vie.bat(x, z) || S.isW(x, z)) break; if ((cd = vie.rue(x, z))) { d = s; break; } }
-        if (!d) { if (S.cls8(mx + nx * 6, mz + nz * 6) !== 4) continue; d = 9; cd = 2; }
+        if (!d) {   // façade sur une place ou un parvis : le sol est pavé et une rue se voit par-dessus ; une cour fermée n'a pas de commerce
+          const sol = S.cls8(mx + nx * 6, mz + nz * 6); if (sol !== 4 && !(sol === 0 && vie.libre(mx, mz, nx, nz, 12) > 11 && [-0.7, 0, 0.7].some((g) => vue(mx, mz, nx * Math.cos(g) - nz * Math.sin(g), nx * Math.sin(g) + nz * Math.cos(g))))) continue; d = 9; cd = 2; }
         if (hs(b.cx, b.cz, 21) > (cd === 2 ? 0.98 : d < 6 ? 0.86 : 0.72)) continue;
         if (vie.bat(a[0] + (q[0] - a[0]) * 0.12 + nx * 1.6, a[1] + (q[1] - a[1]) * 0.12 + nz * 1.6) || vie.bat(a[0] + (q[0] - a[0]) * 0.88 + nx * 1.6, a[1] + (q[1] - a[1]) * 0.88 + nz * 1.6)) continue;
         const morc = b.porte === k ? [[0.1, l / 2 - 1.3], [l / 2 + 1.3, l - 0.1]] : [[0.1, l - 0.1]];
@@ -287,7 +306,7 @@
     const S = c.osm, vie = S && S.vie; if (!vie || !vie.cellules.length) return; const n = LY.uNuit.value, A = MAT.A;
     if (Math.abs(n - nuitVue) > 0.01) { nuitVue = n; const t = n > 0.5 ? A.texNuit : A.tex; if (MAT.vitre.map !== t) { MAT.vitre.map = t; } MAT.vitre.color.setRGB(0.62 + 0.38 * n, 0.62 + 0.1 * n, 0.62 - 0.18 * n); MAT['e_' + c.parody].color.setScalar(0.78 - 0.06 * n); MAT.sol.opacity = 0.5 * n; MAT.halo.opacity = 0.75 * n; }
     if (vie.halo) vie.halo.visible = n > 0.05;
-    if ((tC -= dt) < 0) { tC = 0.35; const D = (bas() ? 75 : 260) + 45; for (const q of vie.cellules) { const u = q.userData; q.visible = Math.hypot(u.x - P.pos.x, u.z - P.pos.z) < D; if (u.sol) u.sol.visible = n > 0.05; } clients(vie, P, scene); }
+    if ((tC -= dt) < 0) { tC = 0.35; const D = (bas() ? 75 * Math.sqrt(LY.gfx.budgetK || 1) : 260) + 45; for (const q of vie.cellules) { const u = q.userData; q.visible = Math.hypot(u.x - P.pos.x, u.z - P.pos.z) < D; if (u.sol) u.sol.visible = n > 0.05; } clients(vie, P, scene); }
     for (const q of POOL) if (q.s) {   // pose assise, refaite quand le modèle détaillé arrive
       const viv = !!(q.c.gltf && q.c.gltf.viv); if (!q.lie || q.viv !== viv) { q.lie = true; q.viv = viv; LY.Postures.freeze(q.c, 'assis', { x: q.s.x, y: q.s.y + 0.56, z: q.s.z, yaw: q.s.yaw, floor: q.s.y }); q.tr = q.ph; } else if ((q.tr -= dt) < 0) { q.tr = 0.6; if (LY.retarget) LY.retarget(q.c); }
     }

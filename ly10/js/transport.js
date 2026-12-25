@@ -297,14 +297,16 @@
     /* villes au plan réel (villes-osm.js) : voitures et passants suivent les vraies rues, pas la grille de 56 m */
     const cle = (q) => Math.round(q[0] * 2) + ',' + Math.round(q[1] * 2);
     const okRue = (S, r, k, drive) => { if (drive ? r.cls > 4 || r.w < 5 : r.cls < 1 || r.cls > 6) return false; const a = r.p[k], b = r.p[k + 1]; return !S.inRail((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 2); };
-    function noeuds(S, drive) { const n = drive ? 'ndV' : 'ndP'; if (S[n]) return S[n]; const M = (S[n] = new Map());
+    function noeuds(S, drive) { const n = drive ? 'ndV' : S.flane ? 'ndF' : 'ndP'; if (S[n]) return S[n]; const M = (S[n] = new Map());
       for (const r of S.roads) for (let k = 0; k + 1 < r.p.length; k++) if (okRue(S, r, k, drive)) for (const e of [0, 1]) { const q = cle(r.p[k + e]); let L = M.get(q); if (!L) M.set(q, (L = [])); L.push({ r, k, d: e ? -1 : 1 }); }
+      if (!drive && S.flane) for (const B of S.flane.values()) for (const r of B) for (const e of [0, 1]) { const q = cle(r.p[e]); let L = M.get(q); if (!L) M.set(q, (L = [])); L.push({ r, k: 0, d: e ? -1 : 1 }); }   // places et parvis
       return M; }
     const prox = [null, null];   // tronçons proches du joueur, refaits quand il a bougé de 25 m
     function proches(S, drive) { const i = drive ? 1 : 0, o = prox[i]; if (o && o.S === S && Math.hypot(o.x - P.pos.x, o.z - P.pos.z) < 25) return o.L;
       const L = [], R0 = drive ? 140 : 75, CH = 400, gx = Math.floor(P.pos.x / CH), gz = Math.floor(P.pos.z / CH);
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const B = S.bucket.get((gx + a) + ',' + (gz + b)); if (B) for (const it of B.rd) { const p = it.r.p[it.k], q = it.r.p[it.k + 1]; if (Math.hypot((p[0] + q[0]) / 2 - P.pos.x, (p[1] + q[1]) / 2 - P.pos.z) < R0 && okRue(S, it.r, it.k, drive)) L.push({ r: it.r, k: it.k, l: Math.hypot(q[0] - p[0], q[1] - p[1]) }); } }
-      let t = 0; for (const q of L) q.c = (t += q.l * (drive || !S.vie ? 1 : q.r.cls === 5 ? 2.5 : q.r.cls <= 3 && q.r.cls ? 2 : 0.35));   // les passants préfèrent les vraies rues aux ruelles de service
+      if (!drive && S.flane) { const fx = Math.floor(P.pos.x / 64), fz = Math.floor(P.pos.z / 64); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const r of S.flane.get((fx + a) + ',' + (fz + b)) || []) if (Math.hypot(r.p[0][0] - P.pos.x, r.p[0][1] - P.pos.z) < 60) L.push({ r, k: 0, l: 8 }); }
+      let t = 0; for (const q of L) q.c = (t += q.l * (drive || !S.vie ? 1 : q.r.fl ? 0.22 : q.r.cls === 5 ? 2.5 : q.r.cls === 4 ? 0.4 : q.r.cls === 6 || !q.r.cls ? 0.9 : 1.6));   // les passants préfèrent les vraies rues aux ruelles de service
       prox[i] = { S, x: P.pos.x, z: P.pos.z, L }; return L; }
     function suivre(S, w, drive, net, dt) {   // place l'usager sur son tronçon : net = pose directe, sinon virage adouci
       const p = w.r.p, a = p[w.k + (w.d > 0 ? 0 : 1)], b = p[w.k + (w.d > 0 ? 1 : 0)], l = (w.l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 0.01), fx = (b[0] - a[0]) / l, fz = (b[1] - a[1]) / l;
