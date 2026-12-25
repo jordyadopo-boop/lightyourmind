@@ -18,6 +18,7 @@
   let post = LY.Post(renderer, isTouch, G);
   post.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
 
+  LY.renderer = renderer;   // cuisson des images de la foule (foule.js)
   const scene = new THREE.Scene();
   scene.background = LY.FOG.clone();
   scene.fog = new THREE.FogExp2(LY.FOG, G.fog);
@@ -1273,7 +1274,7 @@
     }
     W.update(T, dt);
     if (playing) mis.update(dt, T);
-    life.update(T, dt, minutes / 60); if (quart.update) quart.update(dt, T); metro.update(dt, T); marche.update(dt, T); quart.ambience(P.pos.x, P.pos.z); rue.update(dt); if (rueDense) { rueDense.update(dt, T, P.pos.x, P.pos.z); if (!document.body.classList.contains('driving')) rueDense.pushOut(P.pos, 0.35); } meteo.update(T, dt); aero.update(dt, T);
+    LY.heure = minutes / 60; life.update(T, dt, minutes / 60); if (quart.update) quart.update(dt, T); metro.update(dt, T); marche.update(dt, T); quart.ambience(P.pos.x, P.pos.z); rue.update(dt); if (rueDense) { rueDense.update(dt, T, P.pos.x, P.pos.z); if (!document.body.classList.contains('driving')) rueDense.pushOut(P.pos, 0.35); } meteo.update(T, dt); aero.update(dt, T);
     arche.update(dt, T); ly10.update(dt, T, life.night || 0, eau.lake); zones.update(dt, T, life.night || 0); meteo.planet(T, dt); voyage.update(dt, T, playing && !paused);
     failles.tick(T);
     if (playing && !paused) {

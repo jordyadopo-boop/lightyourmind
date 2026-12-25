@@ -291,6 +291,7 @@
   function retarget(c, G, pur) {
     const V = G.viv, P = V.P;
     if (!V.capte && LY.Demarche) V.capte = (Gm, Hp, h, v) => LY.Demarche.pose(c, Gm, Hp, h, v);
+    P.sol = !pur && (c.st === 'idle' || c.st === 'move' || c.st === 'dance');
     P.capte = pur ? null : V.capte;  // pose écrite à la main : squelette d'origine seul
     // niveau de détail : au-delà de 45 m la pose est recalculée une image sur trois
     const cam = LY.camera; if (cam) { c.root.getWorldPosition(vT); if (vT.distanceToSquared(cam.position) > 2025 && (V.n++ % 3)) return; }

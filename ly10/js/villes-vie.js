@@ -234,7 +234,7 @@
     }
 
     /* flânerie : sur les places et les parvis, sans rue tracée, les passants suivent un maillage de 8 m à l'écart des murs et du mobilier */
-    const fl = new Map(), FL = (S.flane = new Map()), kf = (i, j) => i * 1000 + j, libreF = (x, z) => { const s = S.cls8(x, z); return (s === 0 || s === 4) && !vie.bat(x, z) && !vie.rue(x, z) && !S.isW(x, z) && S.brAt(x, z) < 0.1 && Math.abs(S.hAt(x, z) - S.base) < 3 && place(x, z, 0.9); };
+    const fl = new Map(), FL = (S.flane = new Map()), kf = (i, j) => i * 1000 + j, libreF = (x, z) => { const s = S.cls8(x, z); return (s === 0 || s === 4) && !vie.bat(x, z) && !vie.rue(x, z) && !S.isW(x, z) && S.brAt(x, z) < 0.1 && Math.abs(S.hAt(x, z) - S.base) < 3 && place(x, z, 0.9); }; FL.libre = libreF;
     for (let i = 0; i * 8 < vie.N; i++) for (let j = 0; j * 8 < vie.N; j++) {
       const x = S.X0 + i * 8 + 1.5 + hs(i, j, 60) * 2, z = S.Z0 + j * 8 + hs(j, i, 61) * 2; if (!libreF(x, z) || !ok(x, z)) continue; let m = 20; for (const e of D8) { m = Math.min(m, vie.libre(x, z, e[0], e[1], 8)); if (m < 6) break; } if (m >= 6) fl.set(kf(i, j), { p: [x, z], n: [] }); }
     for (const [k, a] of fl) for (const dk of [1000, 1, 1001, 999]) { const b = fl.get(k + dk); if (!b) continue; let bon = true; for (let t = 0.1; t < 1 && bon; t += 0.1) bon = libreF(a.p[0] + (b.p[0] - a.p[0]) * t, a.p[1] + (b.p[1] - a.p[1]) * t); if (bon) { a.n.push(b); b.n.push(a); } }

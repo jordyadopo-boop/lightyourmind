@@ -341,11 +341,13 @@
       w.c = c; w.ph = Math.random() * 6.28; w.col = (Math.random() * 1e6) | 0; w.stop = 0; w.sk = (Math.random() * 5) | 0;
       return w;
     }
+    let foule = null;   // foule.js : passants par milliers dans les villes au plan réel
     function popUpdate(R, c, dt, T) {
-      ensurePools();
+      ensurePools(); if (!foule && LY.Foule) foule = LY.Foule.creer({ scene, P });
+      const fo = foule && (c.osm && c.osm.vie ? foule.maj(LY.Foule.sourceOsm(c), dt, T) : foule.off());
       const tl = LY.gfx.touch || LY.gfx.lod < 2, nPed = Math.min(pool.nPed, c.osm ? (tl ? 25 : 60) : Math.max(8, Math.round((LY.gfx.peds || 14) * 3))), nCar = Math.min(pool.nCar, c.osm ? (tl ? 10 : 25) : Math.max(4, Math.round((LY.gfx.cars || 10) * 1.6)));   // villes au plan réel : 25 passants et 10 voitures autour du joueur sur téléphone, 60 et 25 sur ordinateur
       if (popR !== c) { walkers.length = 0; drivers.length = 0; popR = c; }
-      while (walkers.length < nPed) walkers.push(spawn(R, c, {}, false));
+      if (fo) walkers.length = 0; else while (walkers.length < nPed) walkers.push(spawn(R, c, {}, false));
       while (drivers.length < nCar) drivers.push(spawn(R, c, {}, true));
       while (walkers.length > nPed) walkers.pop(); while (drivers.length > nCar) drivers.pop();
       const vj = o.getDrive && o.getDrive(), arret = vj ? 5 : 3.2;   // les voitures freinent devant le joueur, à pied ou au volant, et l'une derrière l'autre
@@ -364,7 +366,7 @@
         if (dd > (drive ? 170 : 95) || !R.cityAt(x, z, 0.9)) spawn(R, c, w, drive, true);
       };
       let n = 0;
-      if (!pool.foule && LY.Glb && LY.Glb.ready && LY.Glb.foule) { pool.foule = LY.Glb.foule(pool.nPed, { shadow: false }); if (pool.foule) G.add(pool.foule.group); }
+      if (!fo && !pool.foule && LY.Glb && LY.Glb.ready && LY.Glb.foule) { pool.foule = LY.Glb.foule(pool.nPed, { shadow: false }); if (pool.foule) G.add(pool.foule.group); }
       if (pool.foule) { // passants GLB arrondis, 8 morphologies (peau, coiffure, carrure) tirées par passant
         const F = pool.foule; F.begin();
         for (const w of walkers) {
@@ -403,7 +405,7 @@
       pool.cars.count = n; pool.cars.instanceMatrix.needsUpdate = true; pool.cars.instanceColor.needsUpdate = true;
     }
     let vieC = null;   // ville au plan réel animée par villes-vie.js
-    function popOff() { LY.vehLive = []; if (pool.peds) pool.peds.count = pool.heads.count = pool.cars.count = 0; if (pool.foule) { pool.foule.begin(); pool.foule.end(); } for (const d of jeux.values()) if (d) d.count(0); if (halos) for (const h of halos) h.count = 0; popR = null; }
+    function popOff() { LY.vehLive = []; if (foule) foule.off(); if (pool.peds) pool.peds.count = pool.heads.count = pool.cars.count = 0; if (pool.foule) { pool.foule.begin(); pool.foule.end(); } for (const d of jeux.values()) if (d) d.count(0); if (halos) for (const h of halos) h.count = 0; popR = null; }
 
     /* ---- mise à jour par image ---- */
     function update(dt, T) {

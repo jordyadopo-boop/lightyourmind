@@ -1,5 +1,5 @@
 {
-  "version": "lot-3-e",
+  "version": "lot-3-f",
  "files": [
   "./",
   "css/ly10.css",
@@ -25,6 +25,7 @@
   "js/eveil.js",
   "js/failles.js",
   "js/feuillage.js",
+  "js/foule.js",
   "js/gfx.js",
   "js/mode.js",
   "js/glb.js",

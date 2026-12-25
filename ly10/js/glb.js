@@ -416,6 +416,56 @@
     return im;
   };
 
+  /* Ombres de contact sous les pieds de tous les personnages proches (moins de 25 m) : une tache par pied, qui pâlit quand il se lève,
+     et une tache large et douce sous le corps. Une seule instance de dessin pour toute la scène ; force réglée par LY.gfx.ao (0 = coupée). */
+  const PIED = { viv: new Set(), fixes: new Map(), foules: [], max: 200, n: 0, im: null, a: null };
+  const pw = new THREE.Vector3(), pw2 = new THREE.Vector3(), pc = new THREE.Vector3(), pM = new THREE.Matrix4(), pR = new THREE.Matrix4();
+  function solPret() {
+    if (PIED.im) return PIED.im;
+    const geo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2); PIED.a = new THREE.InstancedBufferAttribute(new Float32Array(PIED.max), 1); PIED.a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aF', PIED.a);
+    const mt = new THREE.ShaderMaterial({ uniforms: { uF: { value: 1 } }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      vertexShader: 'attribute float aF; varying vec2 vP; varying float vA; void main(){ vP = position.xz; vA = aF; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }',
+      fragmentShader: 'uniform float uF; varying vec2 vP; varying float vA; void main(){ float r = 1. - smoothstep(.15, 1., length(vP)); gl_FragColor = vec4(.05, .03, .02, r * vA * uF); }' });
+    const im = PIED.im = new THREE.InstancedMesh(geo, mt, PIED.max); im.name = 'ombres-pieds'; im.count = 0; im.frustumCulled = false; im.renderOrder = 2; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    SC.add(im); return im;
+  }
+  function tache(x, y, z, ang, rx, rz, a) {
+    if (PIED.n >= PIED.max || a < 0.03) return;
+    qq.setFromAxisAngle(up, ang); m4.compose(vv.set(x, y + 0.012, z), qq, ss.set(rx, 1, rz)); PIED.im.setMatrixAt(PIED.n, m4); PIED.a.setX(PIED.n++, a);
+  }
+  const visible = (o) => { let r = o; for (; o; o = o.parent) { if (!o.visible) return false; r = o; } return r === SC; };
+  /* Personnage fixe (corps posé hors ligne) : pieds retrouvés une fois pour toutes dans les sommets au ras du sol. */
+  G.piedsFixe = function (g) { PIED.fixes.set(g, null); };
+  G.piedsOte = function (g) { PIED.fixes.delete(g); };
+  function cherchePieds(g) {
+    const pts = []; g.updateMatrixWorld(true); pM.copy(g.matrixWorld).invert();
+    g.traverse((o) => { const P = o.isMesh && o.geometry.attributes.position; if (!P) return; pR.multiplyMatrices(pM, o.matrixWorld);
+      for (let i = 0; i < P.count; i++) { pw.fromBufferAttribute(P, i).applyMatrix4(pR); if (pw.y > -0.03 && pw.y < 0.035) pts.push([pw.x, pw.z]); } });
+    if (pts.length < 12) return [];
+    let A = pts[0], B = pts[0], m = 0; const d2 = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2;
+    for (const p of pts) if (d2(p, A) > m) { m = d2(p, A); B = p; }
+    A = B; m = 0; for (const p of pts) if (d2(p, A) > m) { m = d2(p, A); B = p; }
+    for (let k = 0; k < 8; k++) { const s = [[0, 0, 0], [0, 0, 0]]; for (const p of pts) { const q = s[d2(p, A) < d2(p, B) ? 0 : 1]; q[0] += p[0]; q[1] += p[1]; q[2]++; } if (!s[0][2] || !s[1][2]) break; A = [s[0][0] / s[0][2], s[0][1] / s[0][2]]; B = [s[1][0] / s[1][2], s[1][1] / s[1][2]]; }
+    return [A, B].map((c, k) => { let xx = 0, zz = 0, xz = 0, n = 0; for (const p of pts) if ((d2(p, A) < d2(p, B) ? 0 : 1) === k) { const x = p[0] - c[0], z = p[1] - c[1]; xx += x * x; zz += z * z; xz += x * z; n++; }
+      const an = 0.5 * Math.atan2(2 * xz, zz - xx), t = (xx + zz) / 2 / n, e = Math.hypot((zz - xx) / 2, xz) / n; return { x: c[0], z: c[1], an, l: Math.sqrt(t + e) * 2, w: Math.sqrt(Math.max(0, t - e)) * 2 }; }).filter((q) => q.l < 0.3);
+  }
+  function ombresPieds() {
+    const F = (LY.gfx && LY.gfx.ao) || 0; if (!SC) return; const im = solPret(); im.visible = F > 0; if (!F) return;
+    im.material.uniforms.uF.value = Math.min(1, F * 1.1); PIED.n = 0;
+    for (const V of PIED.viv) { const o = V.im; if (!V.sol || !o.count) continue;
+      pc.setFromMatrixPosition(o.matrixWorld); const d = pc.distanceTo(cw0); if (d > 25 || !visible(o)) continue;
+      o.updateWorldMatrix(true, false); o.getMatrixAt(0, pR); pM.multiplyMatrices(o.matrixWorld, pR); const y = o.matrixWorld.elements[13], f = Math.min(1, (25 - d) / 6); let mx = 0, mz = 0;
+      for (let k = 0; k < 2; k++) { pw.copy(V.p[k * 2]).applyMatrix4(pM); pw2.copy(V.p[k * 2 + 1]).applyMatrix4(pM); const l = Math.max(0, V.lev[k]);
+        const an = Math.atan2(pw2.x - pw.x, pw2.z - pw.z), x = pw.x * 0.42 + pw2.x * 0.58, z = pw.z * 0.42 + pw2.z * 0.58; mx += x / 2; mz += z / 2; tache(x, y, z, an, 0.085 + l * 0.4, 0.18 + l * 0.3, 0.8 * f * Math.exp(-l * 11)); }
+      tache(mx, y, mz, 0, 0.36, 0.36, 0.3 * f); }
+    for (const [g, T0] of PIED.fixes) { if (!visible(g)) continue; let T = T0; if (!T) PIED.fixes.set(g, T = cherchePieds(g)); if (!T.length) continue;
+      g.updateWorldMatrix(true, false); pc.setFromMatrixPosition(g.matrixWorld); const d = pc.distanceTo(cw0); if (d > 25) continue; const ry = Math.atan2(g.matrixWorld.elements[8], g.matrixWorld.elements[10]), f = Math.min(1, (25 - d) / 6); let mx = 0, mz = 0;
+      for (const q of T) { pw.set(q.x, 0, q.z).applyMatrix4(g.matrixWorld); mx += pw.x / T.length; mz += pw.z / T.length; tache(pw.x, pc.y, pw.z, ry + q.an, Math.max(0.07, q.w + 0.035), Math.max(0.1, q.l + 0.05), 0.8 * f); }
+      tache(mx, pc.y, mz, 0, 0.36, 0.36, 0.3 * f); }
+    for (const S of PIED.foules) { if (!S.t.length || !visible(S.g)) continue; for (const q of S.t) { pw.set(q[0], q[1], q[2]).applyMatrix4(S.g.matrixWorld); const d = pw.distanceTo(cw0); if (d < 25) tache(pw.x, pw.y, pw.z, q[3], 0.2, 0.27, 0.55 * Math.min(1, (25 - d) / 6)); } }
+    im.count = PIED.n; im.instanceMatrix.needsUpdate = true; PIED.a.needsUpdate = true;
+  }
+
   /* Place un modèle en N instances. list : [{x, y, z, rot, s, col}] → Group d'InstancedMesh (1 par groupe de matériaux). */
   G.place = function (name, list, o) {
     o = o || {};
@@ -528,7 +578,7 @@
     camera.getWorldPosition(cw0);
     const lite = LY.gfx && LY.gfx.touch && LY.gfx.lod < 2 ? 1 : 0;  // téléphone bas/moyen : arbres proches allégés (budget ≤ 300 000 triangles)
     if (lite !== G.lite) { G.lite = lite; for (const im of MIDS) im.geometry = im.userData.lv[lite]; for (const im of PSH) im.castShadow = !lite; }
-    cullLoin();
+    cullLoin(); ombresPieds();
     for (const g of CELLS) { const c = g.userData.cell; g.updateWorldMatrix(true, false); cw1.copy(c.c).applyMatrix4(g.matrixWorld); const d = cw1.distanceTo(cw0) - c.r; g.visible = d < Math.min(D, c.far * kL);
       if (c.lo) { const near = d < (c.car ? Lc : Lo); c.lo.visible = !near; for (const im of c.hi) im.visible = near; } }
     if (LY.Vehicle && LY.Vehicle.ALL) for (const v of LY.Vehicle.ALL) v.m.root.visible = !!v.driver || D === Infinity || v.pos.distanceTo(cw0) < D + 8;
@@ -917,9 +967,10 @@
       const hl = G.hl(), want = globalThis.__lod != null ? globalThis.__lod : d < hl[0] ? G.l0(d) : d < hl[1] ? 1 : d < Math.max(8, hl[1]) || !L[3] ? 2 : 3; return L[want] || L[1];
     }
     function col(a, j, hex) { c1.set(hex); a.setXYZ(j, c1.r, c1.g, c1.b); }
+    const SO = { g: grp, t: [] }; PIED.foules.push(SO);
     return {
       group: grp,
-      begin() { for (const v of VL) v.n = 0; if (LY.camera) { grp.updateMatrixWorld(); grp.worldToLocal(LY.camera.getWorldPosition(camL)); } if (ETAT.size > 4 * max) { const t = performance.now() / 1000 - 2; for (const [k, e] of ETAT) if (e.t < t) ETAT.delete(k); } },
+      begin() { SO.t.length = 0; for (const v of VL) v.n = 0; if (LY.camera) { grp.updateMatrixWorld(); grp.worldToLocal(LY.camera.getWorldPosition(camL)); } if (ETAT.size > 4 * max) { const t = performance.now() / 1000 - 2; for (const [k, e] of ETAT) if (e.t < t) ETAT.delete(k); } },
       // ph : phase de marche de l'appelant (4,3 rad par mètre parcouru) ; ph absent/null = à l'arrêt (sw, aL, aR ne servent plus)
       add(v, x, y, z, rot, k, shirt, pants, sw, aL, aR, ph) {
         let sd = ((v | 0) * 2654435761 ^ Math.round(k * 977) * 40503 ^ (shirt | 0) * 31 ^ (pants | 0) * 7) >>> 0; const id0 = sd;
@@ -927,6 +978,7 @@
         const H = 1 + (rnd() + rnd() + rnd() - 1.5) * 0.05, W = 1 + (rnd() + rnd() - 1) * 0.08;  // petite variation propre à chacun autour de la morphologie
         const c = ((v | 0) % HUM + HUM) % HUM, D = niveau(c, x, y, z), mv = M.variants[c];
         if (!D) return;
+        if (SO.t.length < 40 && Math.hypot(camL.x - x, camL.z - z) < 25) SO.t.push([x, y, z, rot]);
         const peau = G.tetes && G.tetes[c] ? peauTete(c, rnd()) : PEAUX[Math.max(0, Math.min(PEAUX.length - 1, Math.round(PEAU_C[c] + (rnd() - 0.5) * 3.2)))];  // teinte cohérente avec la morphologie (ou la tête scannée) de la variante
         let hc = CHEV[Math.floor(rnd() * (rnd() < 0.8 ? 3 : CHEV.length))]; if (rnd() < AGE[c]) hc = AGE[c] > 0.5 ? (rnd() < 0.5 ? 0x9d958b : 0x7a736b) : 0x5c5650;
         const s = 0.97 + (k - 1) * 0.5, j = D.n++, A = D.at, t0 = rnd();
@@ -1065,7 +1117,7 @@
     const SEG = { spine05: ['spine_01', 'spine_02'], spine03: ['spine_02', 'spine_03'], neck: ['neck_01', 'Head'],
       upperarm: ['upperarm', 'lowerarm'], lowerarm: ['lowerarm', 'hand'], hand: ['hand', 'middle_01'], upperleg: ['thigh', 'calf'], lowerleg: ['calf', 'foot'], foot: ['foot', 'ball'], toes: ['ball', 'ball_leaf'] };
     const seg = OS.map((b) => { const m = /^(.*)_([LR])$/.exec(b); if (!m) return SEG[b] || null; const s = '_' + m[2].toLowerCase(); return SEG[m[1]] ? SEG[m[1]].map((x) => x + s) : null; });
-    const iHead = ix('head');
+    const iHead = ix('head'), IP = [ix('foot_L'), ix('toes_L'), ix('foot_R'), ix('toes_R')], SV = { im, sol: false, p: [v3(), v3(), v3(), v3()], lev: [0, 0] }; PIED.viv.add(SV);
     /** P : positions des articulations du squelette riggé, déjà dans le repère du maillage (x avant, y haut, z droite). */
     function poser(P) {
       lodVivant();
@@ -1092,6 +1144,7 @@
         swing(dv, dw, R1); Gm[i].multiplyMatrices(R1, Gm[p]);
       }
       if (P.capte) P.capte(Gm, Hp, h, v);  // démarches captées (js/demarche.js)
+      SV.sol = !!P.sol; if (SV.sol) IP.forEach((i, j) => { SV.p[j].copy(Hp[i]); if (j & 1) SV.lev[j >> 1] = Math.min(Hp[IP[j - 1]].y - h[IP[j - 1]].y, Hp[i].y - h[i].y); });  // ombres de contact
       for (let i = 0; i < NB; i++) { // matrice de peau 3×4 : [G | H − G·h]
         const e = Gm[i].elements; dv.copy(h[i]).applyMatrix4(Gm[i]); const o12 = i * 12;
         for (let r = 0; r < 3; r++) { data[o12 + r * 4] = e[r]; data[o12 + r * 4 + 1] = e[4 + r]; data[o12 + r * 4 + 2] = e[8 + r]; data[o12 + r * 4 + 3] = Hp[i].getComponent(r) - dv.getComponent(r); }
@@ -1108,7 +1161,7 @@
     function ancre(nom, out) { const i = ix(nom); out.copy(Gm[i]); dv.copy(h[i]).applyMatrix4(Gm[i]); return out.setPosition(dv.subVectors(Hp[i], dv)); }
     return { mesh: im, variant: v, os: h, poser, couleurs, ancre, repos: (nom) => h[ix(nom)], setTop(x, p) { couleurs(x, p); },
       get corpsBain() { return corpsBain; }, get peau() { return peau; },
-      dispose() { mort = true; im.material.dispose(); im.customDepthMaterial.dispose(); tex.dispose(); geo.dispose(); } };
+      dispose() { mort = true; PIED.viv.delete(SV); im.material.dispose(); im.customDepthMaterial.dispose(); tex.dispose(); geo.dispose(); } };
   };
   function fouleSimple(max, o) {
     o = o || {}; const grp = new THREE.Group(), C = [], B = [], cn = [], bn = [];
