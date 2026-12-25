@@ -77,7 +77,12 @@
       s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n iblIrradiance *= uIbl;' + LAMPES).replace('#include <common>', `#include <common>\nuniform float uIbl; uniform vec4 uLa[${NL}]; uniform vec3 uLc[${NL}];\n` + (m.userData.sansNuit ? '' : 'uniform float uNuit;\n')); f(s); }; m.customProgramCacheKey = () => 'piscine-' + cle; mats.push(m); return m; };
 
     /* Corps : respiration, tête mobile, occlusion précalculée ; visage : paupières (_cli) et sourire (_sou) ; yeux : rotation autour du centre du globe. */
-    const CORPS_V = (s, g) => { const vis = g === 'yeux' ? 'transformed = _cli + uOeil * (transformed - _cli);' : g === 'visage' ? 'transformed += _cli * uFace.x + _sou * uFace.y;' : '';
+    const CORPS_V = (s, g) => { s.uniforms.uEau = LY.SousEau.u; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uEau;')
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+        if (uNuit > .02 && uEau.w > 0.) { vec3 wB = cameraPosition - vViewPosition * mat3(viewMatrix), cB = uEau.xyz - wB; cB.xz *= max(0., 1. - 2.6 / max(length(cB.xz), .01)); float dB = length(cB); // bassin éclairé la nuit : grande lueur douce venue de l'eau
+          IncidentLight lB; lB.direction = normalize((viewMatrix * vec4(cB + vec3(0., -.35, 0.), 0.)).xyz); lB.visible = true; lB.color = vec3(.55, .95, 1.0) * uNuit * .65 / (1. + dB * dB * .4); RE_Direct(lB, geometry, material, reflectedLight);
+          irradiance += vec3(.30, .27, .25) * uNuit; }`).replace('#include <tonemapping_fragment>', LY.SousEau.glsl + '#include <tonemapping_fragment>');
+      const vis = g === 'yeux' ? 'transformed = _cli + uOeil * (transformed - _cli);' : g === 'visage' ? 'transformed += _cli * uFace.x + _sou * uFace.y;' : '';
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 _ly, _cli, _sou; varying vec3 vLy; uniform float uResp; uniform vec3 uCou; uniform mat3 uTete, uOeil; uniform vec2 uFace;' + (g === 'poils' ? ' varying vec3 vTg, vCo; varying vec2 vMe;' : ''))
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = mix(objectNormal, uTete * objectNormal, _ly.y); vLy = _ly;' + (g === 'yeux' ? ' objectNormal = uOeil * objectNormal;' : '') + (g === 'poils' ? ' vTg = normalMatrix * mix(_cli, uTete * _cli, _ly.y); vCo = _sou; vMe = uv;' : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vis + ' transformed += normal * _ly.x * uResp * .006; transformed = mix(transformed, uCou + uTete * (transformed - uCou), _ly.y);'); };
@@ -189,7 +194,7 @@
     const { lie, U, DECOR } = o, decM = {};
     const MONDE_V = (s, k) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW, vNw, vLo;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n vLo = position; vec4 pW = vec4(position, 1.); vec3 nW = objectNormal;
-        #ifdef USE_INSTANCING\n pW = instanceMatrix * pW; nW = mat3(instanceMatrix) * nW;\n#endif\n vW = (modelMatrix * pW).xyz; vNw = mat3(modelMatrix) * nW;${k === 'noir' ? '\n transformed += normalize(objectNormal) * clamp((length(cameraPosition - vW) - 6.) * .0007, 0., .014);' : ''}`); };
+        #ifdef USE_INSTANCING\n pW = instanceMatrix * pW; nW = mat3(instanceMatrix) * nW;\n#endif\n vW = (modelMatrix * pW).xyz; vNw = mat3(modelMatrix) * nW;${k === 'noir' ? `\n transformed += normalize(objectNormal) * clamp((length(cameraPosition - vW) - 6.) * ${(LY.gfx.lod | 0) < 2 ? '.0015, 0., .026' : '.0007, 0., .014'});` : ''}`); };
     function mat(k, col) {
       const id = k + (col || ''); if (decM[id]) return decM[id];
       const d = DECOR[k] || DECOR[o.repli], ph = d.cc || d.tr, m = new (ph ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ color: d.c === undefined ? 0xffffff : d.c, roughness: d.rug, metalness: d.metal || 0, side: d.ds ? THREE.DoubleSide : THREE.FrontSide, envMapIntensity: d.metal ? 1.25 : 0.9 });
@@ -290,7 +295,7 @@
       bois: { rug: 0.5, f: `vec3 a = abs(vNw); vec2 g = a.y > .6 ? vLo.xz : a.x > a.z ? vLo.zy : vLo.xy; if (abs(vLo.x) > .27 || a.x > .7) g = g.yx; vec3 t = texture2D(uTex, g * vec2(1.6, .9) + floor(vLo.zx * 9.) * .13).rgb; diffuseColor.rgb = t * vec3(1.75, 1.75, 1.8); rugD = .42 + t.r * .3; relD = 0.;` },
       coussin: { rug: 0.9, f: `float c = sin(vLo.x * 900.) * sin((vLo.y + vLo.z) * 900.); diffuseColor.rgb = vec3(.90, .88, .83) * (.97 + .03 * n2(vLo.xz * 60.)); rugD = .9; relD = n2(vLo.xz * 14. + vLo.y * 9.) * .003;` },
       toile: { rug: 0.92, ds: 1, f: `diffuseColor.rgb = vec3(.93, .90, .84) * (.96 + .05 * n2(vLo.xz * 40.)); rugD = .92; relD = 0.; if (!gl_FrontFacing) totalEmissiveRadiance += vec3(.30, .27, .22) * (1. - uNuit);` },
-      serviette: { rug: 1, f: `float n = n2(vLo.xz * 420. + vLo.y * 300.); diffuseColor.rgb = uCol * (.72 + .5 * n); rugD = 1.; relD = n * .0016;` },
+      serviette: { rug: 1, f: `vec2 pB = abs(vNw.y) > .6 ? vLo.xz : vec2(vLo.x + vLo.z, vLo.y * 1.6); float lo = 1. - smoothstep(.25, 1.1, max(fwidth(pB.x), fwidth(pB.y)) * 620.), n = mix(.5, n2(pB * 620.) * .65 + n2(pB * 260.) * .35, lo), li = smoothstep(.0035, .0015, abs(abs(vLo.x) - .128)) + smoothstep(.0095, .0075, abs(abs(vLo.x) - .145)); li *= step(abs(vLo.z), .3); diffuseColor.rgb = mix(uCol, vec3(.16, .46, .56), min(li, 1.) * .8) * (.86 + .24 * n); rugD = 1.; relD = n * .0009;` },
       terre: { rug: 0.85, f: `float bas = smoothstep(.535, .525, vLo.y) + step(.40, length(vLo.xz)); diffuseColor.rgb = mix(vec3(.16, .11, .08), vec3(.80, .77, .72) * (.92 + .1 * n2(vLo.xy * 20. + vLo.z * 13.)), clamp(bas, 0., 1.)); rugD = .85; relD = n2(vLo.xz * 60.) * .002;` },
       rouge: { rug: 0.3, c: 0xc8322c, cc: 0.6 }, blanc: { rug: 0.3, c: 0xf2efe8, cc: 0.6 },
       jus: { rug: 0.08, cc: 1, f: `float y = clamp((vLo.y - .04) / .10, 0., 1.); diffuseColor.rgb = mix(vec3(.62, .02, .03), vec3(.90, .10, .07), y); totalEmissiveRadiance += vec3(.30, .02, .015) * (1. - uNuit) * (.5 + y); rugD = .08; relD = 0.;` },
@@ -384,7 +389,7 @@
     function accessoires() {
       const pose = (o3, a, b, y, r) => { const p = loc(a, b); o3.position.set(p[0], y, p[1]); o3.rotation.y = r || 0; gVie.add(o3); return o3; };
       pose(objet('verre'), -0.14, 3.74, D + 0.036, 0.6);
-      pose(objet('tel', { serviette: 0x3a3c40 }), 0.98, 3.76, D + 0.034, Math.PI * 0.75 - 0.2);
+      pose(objet('tel', { serviette: 0xf1ece2 }), 0.98, 3.76, D + 0.034, Math.PI * 0.75 - 0.2);
       const b = objet('bouee'), t = qui('teo'); b.position.set(0, 0.97, 0); b.scale.setScalar(1.0); t.g.add(b);
       const av = objet('verre'); av.position.set(-0.225, 1.085, 0.40); av.rotation.z = 0.05; qui('awa').g.add(av);
       const i = qui('ines'), c = i.tete.position;
@@ -396,7 +401,7 @@
 
     /* ---------- Deux personnes marchent autour du bassin (même sens, un demi-tour d'écart ; corps vivant et démarche captée) ---------- */
     const gMarche = new THREE.Group(); gMarche.name = 'piscine-marche'; root.add(gMarche); let marche = null;
-    const MA = 7.5, MB0 = -4.4, MB1 = 6.0, MR = 1.7, ML = MA * 2 - 2 * MR, MH = MB1 - MB0 - 2 * MR, MQ = MR * Math.PI / 2, MT = 2 * ML + 2 * MH + 4 * MQ;
+    const MA = 7.5, MB0 = -4.4, MB1 = 8.3, MR = 1.7, ML = MA * 2 - 2 * MR, MH = MB1 - MB0 - 2 * MR, MQ = MR * Math.PI / 2, MT = 2 * ML + 2 * MH + 4 * MQ;
     function chemin(s, out) { // rectangle arrondi (a, b) + direction
       s = ((s % MT) + MT) % MT; const cot = [ML, MH, ML, MH], co = [[-MA + MR, MB0, 1, 0], [MA, MB0 + MR, 0, 1], [MA - MR, MB1, -1, 0], [-MA, MB1 - MR, 0, -1]];
       for (let i = 0; i < 4; i++) { const c = co[i]; if (s < cot[i]) { out.a = c[0] + c[2] * s; out.b = c[1] + c[3] * s; out.da = c[2]; out.db = c[3]; return out; } s -= cot[i];
@@ -425,7 +430,7 @@
       ['idle', 3.0, -1.5, face(3.0, -1.5, 3.8, -.9), EAU - 1.12], ['idle', 3.8, -.9, face(3.8, -.9, 3.0, -1.5), EAU - 1.12], ...COUPLE(9.7, -1.6, 10.4, -.9), ['idle', 9.6, -.5, face(9.6, -.5, 10.1, -1.3), D], ['idle', -1.2, -12.6, face(0, 0, 0, -3), D], ['idle', -10.2, .4, face(-10.2, .4, -9.4, -.4), D], ['idle', -9.4, -.4, face(-9.4, -.4, -10.2, .4), D]];
     const PEAUX = [0x8a5a3a, 0xe0b08a, 0x5e3a26, 0xc08a5a, 0xefc6a2, 0xa06c48], CHEV = [0x1a0e0a, 0x3a2216, 0x120c0a, 0x6a4424], BAIN = [0x1b6f8f, 0xd8503a, 0x23305e, 0xe9e2d2, 0x2b7a4e, 0xc23a6a, 0x1d1f24, 0xe0a030];
     function peuple() {
-      if (bain.length >= (tel() ? 8 : PLACES.length)) return; const i = bain.length, p = PLACES[i], f = i % 2 === 0, sk = PEAUX[(i * 5 + 1) % 6], col = BAIN[(i * 3) % 8];
+      if (bain.length >= (tel() ? 10 : PLACES.length)) return; const i = bain.length, p = PLACES[i], f = i % 2 === 0, sk = PEAUX[(i * 5 + 1) % 6], col = BAIN[(i * 3) % 8];
       const c = LY.makeCharacter({ female: f, top: col, pants: col, skin: sk, hair: CHEV[(i * 3) % 4], hairStyle: f ? ['bun', 'long', 'tail'][(i >> 1) % 3] : ['short', 'crop', 'buzz'][(i >> 1) % 3], shadow: true, shoes: sk, lunettes: p[0] === 'transat' });
       c.root.rotation.order = 'YXZ'; c.root.visible = false; gBain.add(c.root); const q = { c, k: p[0], i, col, t: f ? 2 : 4, tr: i * 0.05, ok: false };
       if (q.k === 'transat') { const t = TR[p[1]]; q.a = { x: C.x + t.x - Math.sin(t.r) * 0.10, y: SOL + 0.50, z: C.z + t.z - Math.cos(t.r) * 0.10, yaw: t.r }; }
@@ -457,6 +462,7 @@
     W.interactions.push({ x: HAUT.x, z: HAUT.z, r: 1.6, y: HAUT.y, label: 'Redescendre dans la rue', act: () => va(BASP, Math.PI) });
 
     /* ---------- Vie ---------- */
+    const uEauC = new THREE.Vector3(C.x + BX, C.y + EAU, C.z + BZ); // centre de la surface de l'eau (corps teintés dessous)
     let tier = tel();
     const TO = LY.SurToit({ scene, sun, root, camera, C, SOL, cible: [BX * 0.5, BZ * 0.5], actif: () => gVie.visible, petit: () => tier });
     const api = { root, C, D, SOL, gens, U, loc, get etat() { return [etat, vieE]; },
@@ -464,7 +470,7 @@
         const c = camera.position, d = Math.hypot(c.x - C.x, c.z - C.z), vue = d < (tel() ? 150 : 240) && c.y > -5 && !P.room && !P.ly10;
         if (vue && etat === 0) charge();
         if (etat === 2 && tier !== tel()) { vider(); return; }
-        root.visible = vue && etat === 2; if (!root.visible) { gBain.visible = false; return; }
+        root.visible = vue && etat === 2; LY.SousEau.u.value.set(uEauC.x, uEauC.y, uEauC.z, root.visible ? 49 : 0); if (!root.visible) { gBain.visible = false; return; }
         const pres = d < (tel() ? 45 : 60) && c.y > H - 2; if (pres && vieE === 0) chargeVie();
         gVie.visible = pres && vieE === 2; gMarche.visible = pres; gBain.visible = pres; if (pres) { promene(dt, T); animeBain(dt, T); }
         if (baie) { baie.visible = c.y > H; baie.position.copy(c).sub(C); baie.scale.setScalar(camera.far * 0.9); }
