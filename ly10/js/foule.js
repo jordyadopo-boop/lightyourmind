@@ -83,16 +83,20 @@
     const gener = (k) => { if (gene.has(k)) return; gene.set(k, 1); const L = (vie.cols.get(k) || []).slice(); for (const b of L) for (let i = Math.floor((b.x0 - 0.6) / 8); i <= Math.floor((b.x1 + 0.6) / 8); i++) for (let j = Math.floor((b.z0 - 0.6) / 8); j <= Math.floor((b.z1 + 0.6) / 8); j++) { const q = i + ':' + j; let M = gene.get(q); if (!M) gene.set(q, (M = [])); M.push(b); } };
     if (vie.sieges) for (const s of vie.sieges) { const q = Math.floor(s.x / 8) + ':' + Math.floor(s.z / 8); let M = gene.get(q); if (!M) gene.set(q, (M = [])); M.push({ x0: s.x - 0.35, x1: s.x + 0.35, z0: s.z - 0.35, z1: s.z + 0.35 }); }
     const encombre = (x, z, r) => { gener(Math.floor(x / 400) + ',' + Math.floor(z / 400)); const M = gene.get(Math.floor(x / 8) + ':' + Math.floor(z / 8)); if (M) for (const b of M) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true; return false; };
-    const mur = (x, z) => vie.bat(x, z) || vie.bat(x + 0.35, z) || vie.bat(x - 0.35, z) || vie.bat(x, z + 0.35) || vie.bat(x, z - 0.35);
-    const libre = (x, z) => !mur(x, z) && vie.rue(x, z) !== 1 && !S.isW(x, z) && !(S.brAt(x, z) > 0.1) && !S.inRail(x, z, 1.5) && !encombre(x, z, 0.3);
-    const src = { cle: c, nom: c.parody || c.name, tuiles, libre, sol: (x, z) => S.rh(x, z) + 0.18, n: 0, metres: 0, eau: (x, z) => S.isW(x, z), mur: (x, z) => !!vie.bat(x, z) };
+    const mur = (x, z, e) => vie.bat(x, z) || vie.bat(x + e, z) || vie.bat(x - e, z) || vie.bat(x, z + e) || vie.bat(x, z - e);
+    const libre = (x, z, fin) => !mur(x, z, fin ? 0.2 : 0.35) && vie.rue(x, z) !== 1 && !S.isW(x, z) && !(S.brAt(x, z) > 0.1) && !S.inRail(x, z, 1.5) && !encombre(x, z, fin ? 0.18 : 0.3);
+    const src = { cle: c, nom: c.parody || c.name, tuiles, libre, sol: (x, z) => LY.villes.pose(S, x, z), n: 0, metres: 0, eau: (x, z) => S.isW(x, z), mur: (x, z) => !!vie.bat(x, z) };
     const ajoute = (x, z, a) => { const k = kt(x, z); let t = tuiles.get(k); if (!t) tuiles.set(k, (t = [])); t.push(a); src.n++; };
     /* une piste : droite a → b, deux files à ± w (on tient sa droite), demi-tour en arrondi aux bouts ; les morceaux encombrés sont retirés */
+    const SERRE = [[0, 0], [1, 0], [1, 0.3], [1, -0.3], [1, 0.6], [1, -0.6], [1, 0.9], [1, -0.9]];   // trottoir étroit ou encombré : deux files serrées, décalées à droite ou à gauche de l'obstacle
     function piste(ax, az, bx, bz, w, dens) {
-      const L = Math.hypot(bx - ax, bz - az); if (L < 5) return; const fx = (bx - ax) / L, fz = (bz - az) / L; let d0 = -1;
-      const bon = (d) => { for (const g of w > 0.5 ? [-w, 0, w] : [-w, w]) if (!libre(ax + fx * d - fz * g, az + fz * d + fx * g)) return false; return true; };
-      const clore = (d1) => { if (d0 < 0) return; let a = d0; d0 = -1; const n = Math.max(1, Math.round((d1 - a) / 60)), pas = (d1 - a) / n; for (let i = 0; i < n; i++, a += pas) { const l0 = a + w + 0.25, l1 = a + pas - w - 0.25; if (l1 - l0 > 4) marcheurs(ax + fx * l0, az + fz * l0, ax + fx * l1, az + fz * l1, w, dens); } };
-      for (let d = 0; d <= L; d += 1) { if (bon(d)) { if (d0 < 0) d0 = d; } else clore(d - 1); } clore(L);
+      const L = Math.hypot(bx - ax, bz - az); if (L < 3.5) return; const fx = (bx - ax) / L, fz = (bz - az) / L; let d0 = -1, h0 = 0, cur = null;
+      const bon = (d, o) => { const v = o[0] ? 0.2 : w, x = ax + fx * d - fz * o[1], z = az + fz * d + fx * o[1]; let h = 0; for (const g of v > 0.5 ? [-v, 0, v] : [-v, v]) { const X = x - fz * g, Z = z + fx * g; if (!libre(X, Z, o[0])) return -1; const y = LY.villes.leve(S, X, Z); if (g === -v) h = y; else if (Math.abs(y - h) > 0.045) return -1; } return h; };
+      const clore = (d1) => { if (d0 < 0) return; let a = d0; d0 = -1; const v = cur[0] ? 0.2 : w, e = cur[1], X = ax - fz * e, Z = az + fx * e, n = Math.max(1, Math.round((d1 - a) / 60)), pas = (d1 - a) / n; for (let i = 0; i < n; i++, a += pas) { const l0 = a + v + 0.15, l1 = a + pas - v - 0.15; if (l1 - l0 > 2.4) marcheurs(X + fx * l0, Z + fz * l0, X + fx * l1, Z + fz * l1, v, dens); } };
+      for (let d = 0; d <= L; d += 1) {   // une marche de trottoir ou un obstacle sépare deux pistes : les pieds restent au sol
+        if (d0 >= 0) { const h = bon(d, cur); if (h >= 0 && Math.abs(h - h0) <= 0.03) continue; clore(d - 1); }
+        for (const o of SERRE) { const h = bon(d, o); if (h < 0) continue; d0 = d; h0 = h; cur = o; break; }
+      } clore(L);
     }
     function marcheurs(ax, az, bx, bz, w, dens) {
       const L = Math.hypot(bx - ax, bz - az), per = 2 * L + 2 * PI * w, n = Math.floor(per * dens), y = [0, 1, 2, 3].map((i) => src.sol(ax + (bx - ax) * i / 3, az + (bz - az) * i / 3)), sp = 0.95 + 0.4 * hs(ax, bz, 1);
@@ -118,7 +122,9 @@
     /* places : traversées droites en tous sens, à l'écart du mobilier, et groupes */
     function place(k) {
       const L = S.flane && S.flane.get(k); if (!L || !S.flane.libre) return; const lib = (x, z) => S.flane.libre(x, z) && !encombre(x, z, 0.35), n = Math.min(9, Math.ceil(L.length / 5));
-      for (let i = 0; i < n; i++) { const s = L[Math.floor(hs(i, L.length, 11) * L.length)], x = (s.p[0][0] + s.p[1][0]) / 2, z = (s.p[0][1] + s.p[1][1]) / 2, a = hs(x, z, 12 + i) * PI, fx = Math.cos(a), fz = Math.sin(a), b = [0, 0]; for (const g of [0, 1]) for (let d = 0; d < 24 && lib(x + fx * d * (g ? 1 : -1), z + fz * d * (g ? 1 : -1)); d++) b[g] = d; if (b[0] + b[1] > 9) piste(x - fx * b[0], z - fz * b[0], x + fx * b[1], z + fz * b[1], 0.45, 0.42); }
+      const deja = []; for (let i = 0; i < L.length && deja.length < n * 2; i++) {   // départs espacés d'au moins 5 m, directions variées : la place se remplit partout, sans paquet au centre
+        const s = L[(i * 7 + 3) % L.length], x = (s.p[0][0] + s.p[1][0]) / 2, z = (s.p[0][1] + s.p[1][1]) / 2; if (deja.some((q) => Math.hypot(q[0] - x, q[1] - z) < 5)) continue; deja.push([x, z]);
+        const a = hs(x, z, 12 + i) * PI, fx = Math.cos(a), fz = Math.sin(a), b = [0, 0]; for (const g of [0, 1]) for (let d = 0; d < 34 && lib(x + fx * d * (g ? 1 : -1), z + fz * d * (g ? 1 : -1)); d++) b[g] = d; if (b[0] + b[1] > 6) piste(x - fx * b[0], z - fz * b[0], x + fx * b[1], z + fz * b[1], 0.45, 0.2); }
       for (let i = 0; i < L.length; i += 2) { const s = L[i], q = s.p[0]; if (hs(q[0], q[1], 13) < 0.4) coin(q[0] + 2 * hs(q[0], q[1], 14), q[1] + 2 * hs(q[1], q[0], 15), hs(q[0], q[1], 16)); }
     }
     /* préparation étalée : au plus ms millisecondes par appel ; rend true quand tout ce qui est à portée est prêt */
@@ -153,7 +159,7 @@
   function dessin(max) {
     const g = new T3.InstancedBufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3)); g.setAttribute('normal', new T3.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = 0;
     for (const k of ['aA', 'aB', 'aC', 'aD']) { const a = new T3.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(T3.DynamicDrawUsage); g.setAttribute(k, a); }
-    const U = { uT: { value: 0 }, uK: { value: 1 }, uH: { value: 1 }, uRn: { value: 0 }, uRm: { value: 300 }, uCam: { value: new T3.Vector3() }, uAt: { value: ATL.tex }, uCase: { value: new T3.Vector4(ATL.cw / ATL.W, ATL.ch / ATL.H, ATL.bw, ATL.bh) }, uBloc: { value: new T3.Vector2(ANG - 1, POSE - 1) }, uZero: { value: 0 }, uFo: { value: 0.4 } };
+    const U = { uT: { value: 0 }, uK: { value: 1 }, uH: { value: 1 }, uRn: { value: 0 }, uRm: { value: 300 }, uCam: { value: new T3.Vector3() }, uAt: { value: ATL.tex }, uCase: { value: new T3.Vector4(ATL.cw / ATL.W, ATL.ch / ATL.H, ATL.bw, ATL.bh) }, uBloc: { value: new T3.Vector2(ANG - 1, POSE - 1) }, uZero: { value: 0 }, uNu: { value: 0 }, uFo: { value: 0.4 } };
     const m = new T3.MeshLambertMaterial({ color: 0xffffff });
     m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U);
       sh.vertexShader = VS + sh.vertexShader.replace('#include <beginnormal_vertex>', `fPiste(); vec2 fC = uCam.xz - fPos.xz; float fDi = length(fC); fC /= max(fDi, 0.01); vec3 objectNormal = normalize(vec3(fC.x * 0.55, 0.8, fC.y * 0.55));`)
@@ -164,8 +170,8 @@
           vUvF = (vec2(fA * uCase.z + mod(aD.z, uCase.z), fP * uCase.w + floor(aD.z / uCase.z)) + fu) * uCase.xy;
           float fV = fLa(fDi) * step(uRn, distance(uCam, fPos + vec3(0.0, 1.0, 0.0)));
           vec3 transformed = fPos + (vec3(fC.y, 0.0, -fC.x) * position.x * ${CW.toFixed(2)} + vec3(0.0, position.y * ${CH.toFixed(2)} - ${PIED.toFixed(2)}, 0.0)) * fV; if (fV < 0.02) transformed = vec3(0.0, -9000.0, 0.0);`);
-      sh.fragmentShader = 'varying vec2 vUvF; uniform sampler2D uAt;\n' + sh.fragmentShader.replace('#include <map_fragment>', 'vec4 fq = texture2D(uAt, vUvF); if (fq.a < 0.38) discard; fq.rgb /= fq.a; diffuseColor.rgb *= sRGBToLinear(vec4(min(fq.rgb, 1.0), 1.0)).rgb;'); };
-    m.customProgramCacheKey = () => 'lyfoule1';
+      sh.fragmentShader = 'varying vec2 vUvF; uniform sampler2D uAt; uniform float uNu;\n' + sh.fragmentShader.replace('#include <map_fragment>', 'vec4 fq = texture2D(uAt, vUvF); if (fq.a < 0.38) discard; fq.rgb /= fq.a; diffuseColor.rgb *= sRGBToLinear(vec4(min(fq.rgb, 1.0), 1.0)).rgb;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.20, 0.165, 0.13) * uNu;'); };   // la nuit, la lueur de la ville éclaire aussi ceux qui sont loin des lampadaires
+    m.customProgramCacheKey = () => 'lyfoule2';
     const mesh = new T3.Mesh(g, m); mesh.frustumCulled = false; mesh.name = 'foule:images';
     /* ombre de contact : une tache douce sous chacun, proches compris, dessinée en une fois */
     const o = new T3.MeshBasicMaterial({ color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -216,7 +222,7 @@
         tR -= dt; const loin = Math.hypot(P.pos.x - bx, P.pos.z - bz) > 24;
         if (attente || loin) { const fini = src.preparer(P.pos.x, P.pos.z, F.portee(), actif ? 3 : 8); if (loin || src.n !== nVu && tR <= 0) { nVu = src.n; tR = 0.4; refaire(); } attente = !fini || src.n !== nVu; }
         actif = Lc.length > 0; grp.visible = actif; if (!actif) return true;
-        const U = D.U, cam = LY.camera; cam.getWorldPosition(cw); cam.getWorldDirection(cf); kh = heure(LY.heure); kV += (K - kV) * Math.min(1, dt); const nuit = LY.uNuit ? LY.uNuit.value : 0;
+        const U = D.U, cam = LY.camera; cam.getWorldPosition(cw); cam.getWorldDirection(cf); kh = heure(LY.heure); kV += (K - kV) * Math.min(1, dt); const nuit = LY.uNuit ? LY.uNuit.value : 0; U.uNu.value = nuit;
         U.uT.value = T; U.uK.value = kV; U.uH.value = kh; U.uRm.value = F.portee() + 40; U.uCam.value.set(cw.x - ox, cw.y, cw.z - oz); U.uFo.value = 0.5 - 0.2 * nuit;
         /* les plus proches devant la caméra : vrais personnages */
         const max = F.pres(), R = 25; if ((tC -= dt) <= 0) { tC = 0.5; cand = Lc.filter((a) => { const ex = a.bx - a.ax, ez = a.bz - a.az, t = Math.max(0, Math.min(1, ((cw.x - a.ax) * ex + (cw.z - a.az) * ez) / (a.L * a.L || 1))); return Math.hypot(a.ax + ex * t - cw.x, a.az + ez * t - cw.z) < R + 9; }); }

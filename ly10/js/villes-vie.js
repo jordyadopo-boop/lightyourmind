@@ -155,6 +155,7 @@
       MAT.bois.customProgramCacheKey = () => 'vie-bois';
       const A = LY.RueDense.atlas(); MAT.A = A; MAT.vitre = new T3.MeshBasicMaterial({ map: A.tex });
       MAT.sol = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(255,214,150,0.9)', 'rgba(255,176,96,0.42)'), color: 0xffffff, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      MAT.ombre = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(0,0,0,0.8)', 'rgba(0,0,0,0.42)'), color: 0x000000, transparent: true, depthWrite: false, opacity: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       MAT.halo = new T3.PointsMaterial({ map: LY.glowTexture('rgba(255,236,200,1)', 'rgba(255,186,104,0.4)'), size: 3.4, sizeAttenuation: true, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, opacity: 0 });
     }
     const k = 'e_' + nom; if (!MAT[k]) MAT[k] = new T3.MeshBasicMaterial({ map: enseignes(nom).tex });
@@ -165,7 +166,7 @@
   V.post = function (c, g, S) {
     const G = LY.Glb, vie = S.vie; if (!vie || !G) return;
     const lw = bas(), F = enseignes(c.parody), M = matieres(c.parody), st = vie.stats; modeles(G);
-    const y0 = (x, z) => S.rh(x, z) + 0.17, ok = (x, z) => !S.inRail(x, z, 3) && !S.inTel(x, z, 2) && S.fadeAt(x, z) > 0.6 && !S.isW(x, z);
+    const y0 = (x, z) => LY.villes.pose(S, x, z), ok = (x, z) => !S.inRail(x, z, 3) && !S.inTel(x, z, 2) && S.fadeAt(x, z) > 0.6 && !S.isW(x, z);
     const colle = (x, z, hx, hz, y, h, plus) => { const k = Math.floor(x / 400) + ',' + Math.floor(z / 400); let L = vie.cols.get(k); if (!L) vie.cols.set(k, (L = [])); L.push(Object.assign({ x0: x - hx, x1: x + hx, y0: y - 0.5, y1: y + h, z0: z - hz, z1: z + hz, on: true, tag: 'region' }, plus)); };
 
     /* carrefours : rien à moins de quelques mètres */
@@ -280,7 +281,7 @@
       { const e = 1.5, R = (t, o) => { const x = ox + ux * t + nx * o, z = oz + uz * t + nz * o; return [x, Math.max(S.hAt(x, z) + 0.05, S.rh(x, z) + 0.2), z]; }; C.s.q(R(-0.4, 0.1), R(-0.4, 0.1 + e * 2), R(w + 0.4, 0.1 + e * 2), R(w + 0.4, 0.1), BL, [0, 0.5, 1, 1]); }   // lumière de la vitrine au sol
       /* terrasse */
       const large = cd === 2 ? (d + 2.4 >= 3 ? 3.4 : 0) : d; if (!cafe || large < 3.3) return;
-      const rangs = large >= 6.5 && !lw ? 2 : 1, nt = Math.floor((w - 0.5) / 2.05), yt = (x, z) => Math.max(S.hAt(x, z) + 0.02, S.rh(x, z) + 0.16);
+      const rangs = large >= 6.5 && !lw ? 2 : 1, nt = Math.floor((w - 0.5) / 2.05), yt = (x, z) => Math.max(S.hAt(x, z) + 0.02, y0(x, z));
       for (let j = 0; j < rangs; j++) for (let i = 0; i < nt; i++) { const t = (w - (nt - 1) * 2.05) / 2 + i * 2.05, o = 0.95 + j * 1.5; if (j === 0 && Math.abs(t - dt - 0.5) < 1.1) continue;
         const x = ox + ux * t + nx * o, z = oz + uz * t + nz * o; if (vie.bat(x + nx * 0.5, z + nz * 0.5) || vie.rue(x + nx * 0.6, z + nz * 0.6) === 1 || !place(x, z, 0.4)) continue; const y = yt(x, z);
         tables.push({ x, y, z, rot: Math.atan2(-uz, ux) }); colle(x, z, Math.abs(ux) * 0.85 + 0.25, Math.abs(uz) * 0.85 + 0.25, y, 0.95);
@@ -297,17 +298,26 @@
     pose('tilleul', arbres, lw ? 100 : 280, { wind: true }); pose('jardiniere', pots, 90); pose('vie-kiosque', kios, lw ? 110 : 260); pose('vie-colonne', colon, lw ? 110 : 260); pose('vie-table', tables, lw ? 40 : 90, { shadow: !lw }); paras.forEach((L, i) => pose('vie-parasol' + i, L, lw ? 70 : 160));
     for (const [t, L] of autos) g.add(G.place(G.car(t, lw ? 2 : 1), L, { cell: 48, far: lw ? 55 : 220, shiny: true, lo: G.car(t, 2), shadow: !lw }));
     if (lampes.length) { const q = new T3.BufferGeometry(); q.setAttribute('position', new T3.Float32BufferAttribute(lampes.flatMap((l) => [l.hx, l.y + 4.72, l.hz]), 3)); q.computeBoundingSphere(); vie.halo = new T3.Points(q, M.halo); vie.halo.renderOrder = 4; g.add(vie.halo); }
-    S.lamps = lampes; vie.autos = bouts;
+    /* ombre de contact : une tache douce posée sous chaque meuble, toute la ville en un seul dessin (le téléphone n'a pas d'ombres portées ici) */
+    { const P = [], U = [], I = [], tache = (o, a, b) => { const c0 = Math.cos(o.rot || 0), s0 = Math.sin(o.rot || 0), n = P.length / 3; for (const [u, v] of [[-1, -1], [-1, 1], [1, 1], [1, -1]]) { P.push(o.x + u * a * c0 + v * b * s0, o.y + 0.025, o.z - u * a * s0 + v * b * c0); U.push((u + 1) / 2, (v + 1) / 2); } I.push(n, n + 1, n + 2, n, n + 2, n + 3); };
+      for (const [L, a, b] of [[bancs, 1.25, 0.62], [pots, 0.95, 0.95], [bacs, 0.5, 0.5], [arbres, 0.75, 0.75], [lampes, 0.42, 0.42], [kios, 1.9, 1.9], [colon, 1.05, 1.05], [tables, 1.35, 0.75]]) for (const o of L) tache(o, a, b);
+      if (P.length) { const q = new T3.BufferGeometry(); q.setAttribute('position', new T3.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new T3.Float32BufferAttribute(U, 2)); q.setIndex(I); q.index.setUsage(T3.DynamicDrawUsage); q.setDrawRange(0, 0); const m = new T3.Mesh(q, M.ombre); vie.ombres = { q, P, x: 1e9, z: 0 }; m.name = 'vie-ombres'; m.renderOrder = 2; m.frustumCulled = false; g.add(m); } }
+    S.lamps = lampes; vie.autos = bouts; vie.poses = { bancs, pots, bacs, arbres, lampes, kios, colon, tables };
     Object.assign(st, { boutiques: nb, tables: tables.length, sieges: vie.sieges.length, arbres: arbres.length, bancs: bancs.length, lampes: lampes.length, corbeilles: bacs.length, kiosques: kios.length, colonnes: colon.length, garees: bouts.length });
   };
 
   /* ---------- 5. À chaque image : jour et nuit, portée, clients assis près du joueur ---------- */
   const POOL = []; let tC = 0, nuitVue = -1;
+  function ombresPres(o, x, z, R) {   // seules les taches proches sont envoyées à la carte graphique
+    if (!o || Math.hypot(o.x - x, o.z - z) < R * 0.15) return; o.x = x; o.z = z; const I = o.q.index, A = I.array, P = o.P; let k = 0;
+    for (let n = 0; n * 3 < P.length; n += 4) { const e = P[n * 3] - x, f = P[n * 3 + 2] - z; if (e * e + f * f > R * R) continue; A[k++] = n; A[k++] = n + 1; A[k++] = n + 2; A[k++] = n; A[k++] = n + 2; A[k++] = n + 3; }
+    I.needsUpdate = true; o.q.setDrawRange(0, k);
+  }
   V.update = function (c, P, dt, T, scene) {
     const S = c.osm, vie = S && S.vie; if (!vie || !vie.cellules.length) return; const n = LY.uNuit.value, A = MAT.A;
-    if (Math.abs(n - nuitVue) > 0.01) { nuitVue = n; const t = n > 0.5 ? A.texNuit : A.tex; if (MAT.vitre.map !== t) { MAT.vitre.map = t; } MAT.vitre.color.setRGB(0.62 + 0.38 * n, 0.62 + 0.1 * n, 0.62 - 0.18 * n); MAT['e_' + c.parody].color.setScalar(0.78 - 0.06 * n); MAT.sol.opacity = 0.5 * n; MAT.halo.opacity = 0.75 * n; }
+    if (Math.abs(n - nuitVue) > 0.01) { nuitVue = n; const t = n > 0.5 ? A.texNuit : A.tex; if (MAT.vitre.map !== t) { MAT.vitre.map = t; } MAT.vitre.color.setRGB(0.62 + 0.38 * n, 0.62 + 0.1 * n, 0.62 - 0.18 * n); MAT['e_' + c.parody].color.setScalar(0.78 - 0.06 * n); MAT.sol.opacity = 0.5 * n; MAT.ombre.opacity = 0.6 - 0.25 * n; MAT.halo.opacity = 0.75 * n; }
     if (vie.halo) vie.halo.visible = n > 0.05;
-    if ((tC -= dt) < 0) { tC = 0.35; const D = (bas() ? 75 * Math.sqrt(LY.gfx.budgetK || 1) : 260) + 45; for (const q of vie.cellules) { const u = q.userData; q.visible = Math.hypot(u.x - P.pos.x, u.z - P.pos.z) < D; if (u.sol) u.sol.visible = n > 0.05; } clients(vie, P, scene); }
+    if ((tC -= dt) < 0) { tC = 0.35; const D = (bas() ? 75 * Math.sqrt(LY.gfx.budgetK || 1) : 260) + 45; ombresPres(vie.ombres, P.pos.x, P.pos.z, bas() ? 70 : 150); for (const q of vie.cellules) { const u = q.userData; q.visible = Math.hypot(u.x - P.pos.x, u.z - P.pos.z) < D; if (u.sol) u.sol.visible = n > 0.05; } clients(vie, P, scene); }
     for (const q of POOL) if (q.s) {   // pose assise, refaite quand le modèle détaillé arrive
       const viv = !!(q.c.gltf && q.c.gltf.viv); if (!q.lie || q.viv !== viv) { q.lie = true; q.viv = viv; LY.Postures.freeze(q.c, 'assis', { x: q.s.x, y: q.s.y + 0.56, z: q.s.z, yaw: q.s.yaw, floor: q.s.y }); q.tr = q.ph; } else if ((q.tr -= dt) < 0) { q.tr = 0.6; if (LY.retarget) LY.retarget(q.c); }
     }

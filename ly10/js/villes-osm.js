@@ -428,6 +428,27 @@
   }
   // tiret interdit : sur une autre chaussée, dans un carrefour ou sur son passage piéton
   const croise = (S, x, z, r) => { for (const o of pres(S, x - 7.5, x + 7.5, z - 7.5, z + 7.5, r)) if (o.j ? Math.hypot(o.j.x - x, o.j.z - z) < o.j.w / 2 + 7 : dans(o.q, x, z)) return true; return false; };
+  /* Hauteur de pose, partout la même règle : relief ou pont, plus l'épaisseur du revêtement réellement dessiné à cet endroit
+     (chaussée 0,24, bordure 0,20, trottoir 0,16, rue piétonne 0,20, sentier 0,18, et 0 sur une place ou un parvis au ras du sol). */
+  function posees(S) {
+    if (S.pz) return S.pz;
+    const G = S.pz = new Map(), lw = low(), add = (q0, y) => { const q = ccw(q0), X = q.map((v) => v[0]), Z = q.map((v) => v[1]), o = { q, y }; for (let i = Math.floor(Math.min(...X) / 20); i <= Math.floor(Math.max(...X) / 20); i++) for (let j = Math.floor(Math.min(...Z) / 20); j <= Math.floor(Math.max(...Z) / 20); j++) { const k = i * 65536 + j, L = G.get(k); if (L) L.push(o); else G.set(k, [o]); } };
+    for (const bk of S.bucket.values()) {
+      for (const it of bk.rd) {
+        const r = it.r, k = it.k, a = r.p[k], b = r.p[k + 1], ma = r.m[k], mb = r.m[k + 1], h = r.w / 2, l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.05) continue;
+        const bande = (g, y) => { const P = (p, m, w) => [p[0] + m[0] * w, p[1] + m[1] * w]; add([P(a, ma, g), P(b, mb, g), P(b, mb, -g), P(a, ma, -g)], y); };
+        if (r.cls === 6) { const xm = (a[0] + b[0]) / 2, zm = (a[1] + b[1]) / 2, g = S.cls8(xm, zm); if (lw || (g === 0 && S.hAt(xm, zm) - S.base <= 3 || g > 3) && !(S.brAt(xm, zm) > 0)) continue; bande(h, 0.18); }
+        else if (r.cls === 5) bande(h, 0.2);
+        else { bande(h, 0.24); if (r.cls >= 1) { bande(h + 0.24, 0.2); bande(h + 2.4, 0.16); } }
+      }
+      for (const j of bk.j) if (j.cls <= 4) { const r0 = j.w / 2 + 0.6; add(rond(j.x, j.z, r0 + 2.2, 12), 0.16); add(rond(j.x, j.z, r0 + 0.24, 12), 0.2); add(rond(j.x, j.z, r0, 12), 0.24); }
+      for (const o of bk.e) { const { hw, dx, dz, pieton } = o.fin; if (!pieton) { add(rond(o.x, o.z, hw + 2.2, 16), 0.16); add(rond(o.x, o.z, hw, 16), 0.24); continue; }
+        add(rond(o.x, o.z, hw + 0.4, 12), 0.19); const F = (t, u) => [o.x + dx * t - dz * u, o.z + dz * t + dx * u]; add([F(-0.5, -hw), F(4.75, -hw), F(4.75, hw), F(-0.5, hw)], 0.27); }
+    }
+    return G;
+  }
+  V.leve = (S, x, z) => { let y = 0; for (const o of posees(S).get(Math.floor(x / 20) * 65536 + Math.floor(z / 20)) || []) if (o.y > y && dans(o.q, x, z)) y = o.y; return y; };
+  V.pose = (S, x, z) => S.rh(x, z) + V.leve(S, x, z);
   function trottoir(B, S, a, b, ma, mb, hw, lift, cl, k, r) {
     for (let s = 0; s < k; s++) {
       const P = (t, g) => [a[0] + (b[0] - a[0]) * t + (ma[0] + (mb[0] - ma[0]) * t) * g, a[1] + (b[1] - a[1]) * t + (ma[1] + (mb[1] - ma[1]) * t) * g];
@@ -728,7 +749,7 @@
         for (; acc < l; acc += step, side = -side) {
           const o = r.w / 2 + 1.5, x = a[0] + dx * acc - dz * o * side, z = a[1] + dz * acc + dx * o * side;
           if (S.isW(x, z) || S.inRail(x, z, 2) || S.fadeAt(x, z) < 0.6 || S.brAt(x, z) > 0.3) continue;
-          lamps.push({ x, y: S.rh(x, z) + 0.16, z, rot: Math.atan2(-dz * side, dx * side) });
+          lamps.push({ x, y: V.pose(S, x, z), z, rot: Math.atan2(-dz * side, dx * side) });
         }
         acc -= l;
       }
