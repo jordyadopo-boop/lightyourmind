@@ -132,13 +132,14 @@
   LY.makeRues({ scene, W });
   const rueDense = LY.RueDense ? LY.RueDense.create({   // rue dense de Solène : devantures, foule, trafic réglé par les feux
     parent: scene, camera, seed: 1717, xs: W.XS, zs: W.ZS, rw: W.RW, y: 0.16, roadY: 0, lanes: [6.3, 6.8], gap: 3.6, lane: W.RW * 0.32,
-    footprints: W.footprints, feux: LY.rues ? LY.rues.feux : [], glbFeux: () => W.glbFeux, addCollider: W.addCollider, avoid: W.lampPos || [],
+    footprints: W.footprints, feux: LY.rues ? LY.rues.feux : [], glbFeux: () => W.glbFeux, addCollider: W.addCollider, avoid: (W.lampPos || []).concat(LY.RueNuit ? LY.RueNuit.obstacles : []),
     env: () => ({ night: life.night || 0, wet: life.wet || 0, wind: life.mt ? life.mt.wind : 0 }), active: () => !P.ly10,
     otherCars: () => (life.cars || []).map(c => c.v.pos).concat(VS.list.filter((v) => !v.boat && !v.ai && v.alt < 2 && Math.hypot(v.pos.x - P.pos.x, v.pos.z - P.pos.z) < 140).map((v) => v.pos))   // la circulation s'arrête aussi derrière les voitures du joueur
   }) : null;
   LY.rueDense = rueDense;
   const piscine = LY.makePiscine ? LY.makePiscine({ scene, W, P, camera, renderer, sun, life, getCam: () => cam, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t) }) : null; // terrasse-piscine de l'hôtel
   const rooftop = LY.makeRooftop ? LY.makeRooftop({ scene, W, P, camera, renderer, sun, life, getCam: () => cam, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t) }) : null; // terrasse-rooftop de l'hôtel
+  const rueNuit = LY.makeRueNuit ? LY.makeRueNuit({ scene, W, P, camera, renderer, sun, life, getCam: () => cam, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t) }) : null;
   const quart = LY.makeQuartiers({ scene, W, P, getAudio: () => ({ AC, master }) });
   const metro = LY.makeMetro({ scene, W, P, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t), getHour: () => (minutes / 60) % 24 });
   const marche = LY.makeMarche({ scene, W, P, getHour: () => (minutes / 60) % 24 });
@@ -445,7 +446,7 @@
     { id: 'foire', st: 'ardent', r: 70, pos: () => ({ x: -270, z: 24 }), on: () => true },
     { id: 'bateaux', st: 'kompa', r: 75, pos: () => ({ x: -118, z: 150 }), on: () => true }, // bateaux de fête sur le banc de sable
     { id: 'voiture', st: 'rap', r: 18, pos: () => carEmit, on: () => !!carEmit }
-  ];
+  ].concat(rueNuit ? rueNuit.sons : []); // bars de la rue de nuit
   let carEmit = null, emitT = 0;
   const emitDbg = [];
   function occluded(ax, az, bx, bz) { // un bâtiment (collider haut) coupe-t-il le segment écouteur → source ?
@@ -485,7 +486,7 @@
       if (!e.pl) { emitDbg.push({ id: e.id, active: false, occluded: false, cut: 0 }); return; }
       if (act) {
         if (e.pan.positionX) { e.pan.positionX.value = c.p.x; e.pan.positionY.value = 2; e.pan.positionZ.value = c.p.z; } else e.pan.setPosition(c.p.x, 2, c.p.z);
-        if (check) e.occ = (!!P.room && e.id !== 'voiture') || occluded(cp.x, cp.z, c.p.x, c.p.z);
+        if (check) e.occ = (!!P.room && e.id !== 'voiture' && !e.dedans) || occluded(cp.x, cp.z, c.p.x, c.p.z);
         e.cut = e.occ ? 480 : 12000; e.lp.frequency.setTargetAtTime(e.cut, AC.currentTime, 0.15);
       }
       const fade = act ? Math.min(1, (e.r - c.d) / (e.r * 0.3)) : 0;
@@ -1326,6 +1327,7 @@
     if (LY.Glb && LY.Glb.hLum) { LY.Glb.hLum.uNuit.value = life.night || 0; LY.Glb.hLum.uDore.value = life.gold || 0; }
     if (LY.Glb && LY.Glb.cull) LY.Glb.cull(camera);
     if (piscine) { piscine.update(dt, T); piscine.avant(); } if (rooftop) { rooftop.update(dt, T); rooftop.avant(); }
+    if (rueNuit) rueNuit.update(dt, T);
     post.render(scene, camera, { night: life.night || 0, wet: life.wet || 0, gold: life.gold || 0, flash: (life.mt && life.mt.flash) || 0, lens: lensK(), t: T });
     if (piscine) piscine.apres(); if (rooftop) rooftop.apres();
     if (LY.capture) LY.capture.afterRender();
@@ -1338,6 +1340,6 @@
   let dbgView = null;
   LY.outfit.init({ renderer, scene, W, hero, P, mis, camera, cam });
   LY.wanted.init({ scene, W, P, mis, game: LY.game, getDrive: () => drive });
-  LY.debug = { piscine, rooftop, quart, metro, marche, REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, aero, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, ann, eveil: ev, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
+  LY.debug = { piscine, rooftop, rueNuit, quart, metro, marche, REG, ar, boardAnim: (v) => boardAnim(v), seqOn: () => !!seq, rue, banc, meteo, aero, ciel, amours, touchLift, joy, man, eau, avia, lois, motos, kart, vie, arche, ly10, failles, voyage, zones, actes, sec, ann, eveil: ev, act, prog, outfit: LY.outfit, wanted: LY.wanted, view: (v) => { dbgView = v; }, get fps() { return fps; }, gfx: G, hero, mis, post, P, cam, W, VS, get drive() { return drive; }, enter, exitVehicle, keys, renderer, scene, camera, start: () => $('btnPlay').click(), get playing() { return playing; }, life, setTime: (h) => { minutes = h * 60; }, get radio() { return radio; }, get minutes() { return minutes; },
     audio: { get musicVol() { return aud.music; }, get sfxVol() { return aud.sfx; }, setMusicVol: (v) => setVol('music', v), setSfxVol: (v) => setVol('sfx', v), get musicGain() { return musicBus ? musicBus.gain.value : null; }, get sfxGain() { return master ? master.gain.value : null; }, emitters: emitDbg, get score() { return score; }, wheel, wheelOpen, wheelPick, wheelClose, initAudio, occluded, creditsOpen, creditsClose, data: LY.radioData }, trailer };
 })();

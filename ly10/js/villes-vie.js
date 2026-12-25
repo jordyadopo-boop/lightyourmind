@@ -168,8 +168,8 @@
       MAT.bois.onBeforeCompile = (sh) => { sh.uniforms.uNuit = MAT.uBois; sh.fragmentShader = 'uniform float uNuit;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor * uNuit * vec3(0.42, 0.29, 0.16);'); };
       MAT.bois.customProgramCacheKey = () => 'vie-bois';
       const A = LY.RueDense.atlas(); MAT.A = A; MAT.vitre = horaire(new T3.MeshBasicMaterial({ map: A.tex }), 'vitre');
-      MAT.sol = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(255,222,172,0.9)', 'rgba(255,196,132,0.38)'), color: 0xffffff, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 }); horaire(MAT.sol, 'sol');
-      MAT.ombre = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(0,0,0,0.8)', 'rgba(0,0,0,0.42)'), color: 0x000000, transparent: true, depthWrite: false, opacity: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      MAT.sol = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(255,222,172,0.9)', 'rgba(255,196,132,0.38)'), color: 0xffffff, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -8 }); horaire(MAT.sol, 'sol');
+      MAT.ombre = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(0,0,0,0.8)', 'rgba(0,0,0,0.42)'), color: 0x000000, transparent: true, depthWrite: false, opacity: 0.6, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 });
       MAT.face = new T3.MeshLambertMaterial({ map: planche(), vertexColors: true, alphaTest: 0.4, side: T3.DoubleSide });
       MAT.halo = new T3.PointsMaterial({ map: LY.glowTexture('rgba(255,236,200,1)', 'rgba(255,186,104,0.4)'), size: 3.4, sizeAttenuation: true, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, opacity: 0 });
     }
@@ -293,15 +293,15 @@
       const y = y0(x, z), C = caseDe(x, z), hx = x + nx * 0.75, hz = z + nz * 0.75, tx = -nz, tz = nx, Q = (o, t, h) => [x + nx * o + tx * t, y + h, z + nz * o + tz * t];
       C.b.q(Q(-0.9, 0, 3.92), Q(0.75, 0, 3.92), Q(0.75, 0, 3.98), Q(-0.9, 0, 3.98), FERL); C.b.q(Q(-0.9, -0.03, 3.98), Q(0.75, -0.03, 3.98), Q(0.75, 0.03, 3.98), Q(-0.9, 0.03, 3.98), FERL);
       for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, b = a + Math.PI / 3, p = (g, r, h) => Q(0.75 + Math.cos(g) * r, Math.sin(g) * r, h); C.b.q(p(a, 0.17, 3.84), p(b, 0.17, 3.84), p(b, 0.03, 3.98), p(a, 0.03, 3.98), FERL); C.b.q(p(a, 0.1, 3.42), p(b, 0.1, 3.42), p(b, 0.15, 3.84), p(a, 0.15, 3.84), LUML); }
-      lanternes.push({ x, y, z, hx, hz, hy: y + 3.66 });
+      lanternes.push({ x, y, z, hx, hz, hy: y + 3.66, mur: true });
     }, LUML = col(0xffe2b0);
     for (const r of S.roads) {
       if (r.cls !== 5 && r.cls !== 6) continue; const p = r.p; let s = 7, i = Math.floor(hs(p[0][0], p[0][1], 90) * 2);
       for (let k = 1; k < p.length; k++) { const a = p[k - 1], b = p[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.3) continue; const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
-        for (; s < l; s += lw ? 22 : 16) { const x = a[0] + dx * s, z = a[1] + dz * s; if (!ok(x, z) || S.brAt(x, z) > 0.3 || S.isW(x, z) || vie.bat(x, z) || vie.rue(x, z) === 1) continue; const sd = i++ % 2 ? 1 : -1;
+        for (; s < l; s += lw ? 15 : 11) { const x = a[0] + dx * s, z = a[1] + dz * s; if (!ok(x, z) || S.brAt(x, z) > 0.3 || S.isW(x, z) || vie.bat(x, z) || vie.rue(x, z) === 1) continue; const sd = i++ % 2 ? 1 : -1;
           if (lampes.some((q) => Math.abs(q.x - x) < 11 && Math.abs(q.z - z) < 11) || lanternes.some((q) => Math.abs(q.x - x) < 9 && Math.abs(q.z - z) < 9)) continue;
           let fait = false; for (const g of [sd, -sd]) { const nx = -dz * g, nz = dx * g, f = vie.libre(x, z, nx, nz, 7); if (f < 5.5 && vie.bat(x + nx * (f + 0.3), z + nz * (f + 0.3))) { let e = f - 0.4; while (e < f + 0.6 && !vie.bat(x + nx * e, z + nz * e)) e += 0.1; lanterne(x + nx * e, z + nz * e, -nx, -nz); fait = true; break; } }
-          if (!fait) { const nx = -dz * sd, nz = dx * sd, e = r.w / 2 + 0.3, X = x + nx * e, Z = z + nz * e; if (r.cls === 5 && place(X, Z, 0.5)) lampe(X, Z, nx, nz); } }
+          if (!fait) { const nx = -dz * sd, nz = dx * sd, e = r.w / 2 + 0.3, X = x + nx * e, Z = z + nz * e; if (r.cls === 5 && place(X, Z, 0.5) && !lampes.some((q) => Math.hypot(q.x - X, q.z - Z) < 15)) lampe(X, Z, nx, nz); } }
         s -= l; } }
 
     /* places : bancs, réverbères et arbres sur le pourtour */
@@ -390,7 +390,14 @@
 
     /* rassemblement en maillages */
     const loin = lw ? 110 : 240, prop = (n) => G.prop && G.prop(n), pose = (n, L, f, o) => { if (!L.length) return; const m = prop(n) || n; if (G.models[m]) g.add(G.place(m, L, Object.assign({ cell: 48, far: f }, prop(n + '_l') ? { lo: prop(n + '_l') } : null, o))); };
-    for (const L of [...lampes, ...lanternes]) { const R = L.hy ? 6.5 : 12, C = caseDe(L.hx, L.hz), ep = ras([[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5], [4, 4], [-4, 4], [4, -4], [-4, -4]].map(([a, b]) => [L.hx + a, L.hz + b])), H = (a, b) => { const x = L.hx + a * R, z = L.hz + b * R; return [x, S.rh(x, z) + ep, z]; }; C.s.q(H(-1, -1), H(-1, 1), H(1, 1), H(1, -1), TOUJOURS, [0, 0, 1, 1]); }
+    /* lumière des lanternes sur les vraies façades voisines (celle qui les porte, celle d'en face, les retours d'angle) : sans elle, une ruelle est noire la nuit */
+    if (lanternes.length) { const M8 = new Map(), c8 = (x, z) => Math.floor(x / 8) + ',' + Math.floor(z / 8), pres = new Set(); for (const L of lanternes) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) pres.add(c8(L.hx + i * 8, L.hz + j * 8));
+      for (const b of S.keep) { const p = b.p; for (let k = 0; k < p.length; k++) { if (b.eb[k] !== null) continue; const a = p[k], q = p[(k + 1) % p.length], l = Math.hypot(q[0] - a[0], q[1] - a[1]); if (l < 0.4) continue; const e = { a, l, ux: (q[0] - a[0]) / l, uz: (q[1] - a[1]) / l, h: b.h }, vu = new Set(); for (let t = 0; t < l + 2; t += 2) { const u = Math.min(t, l), kk = c8(a[0] + e.ux * u, a[1] + e.uz * u); if (!pres.has(kk) || vu.has(kk)) continue; vu.add(kk); let T = M8.get(kk); if (!T) M8.set(kk, (T = [])); T.push(e); } } }
+      for (const L of lanternes) { const F = new Set(); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const e of M8.get(c8(L.hx + i * 8, L.hz + j * 8)) || []) F.add(e);
+        for (const e of F) { const nx = e.uz, nz = -e.ux, dx = L.hx - e.a[0], dz = L.hz - e.a[1], d = dx * nx + dz * nz; if (d < 0.15 || d > 7) continue; const t = dx * e.ux + dz * e.uz, R = 3.8 + d * 0.35, t0 = Math.max(0, t - R), t1 = Math.min(e.l, t + R); if (t1 - t0 < 0.3) continue;
+          const m = Math.min(e.l, Math.max(0, t)), X = e.a[0] + e.ux * m + nx * 0.8, Z = e.a[1] + e.uz * m + nz * 0.8; if (d > 1.6 && vie.bat((X + L.hx) / 2, (Z + L.hz) / 2)) continue;   // un autre bâtiment entre les deux
+          const h = Math.min(6.6, e.h), P = (t, h) => [e.a[0] + e.ux * t + nx * 0.06, L.y + h, e.a[1] + e.uz * t + nz * 0.06], u = (q) => 0.5 + (q - t) / (2 * R); caseDe(L.hx, L.hz).s.q(P(t1, 0.02), P(t0, 0.02), P(t0, h), P(t1, h), TOUJOURS, [u(t1), 0.02, u(t0), 0.02 + 0.98 * h / 6.6]); } } }
+    for (const L of [...lampes, ...lanternes]) { const R = L.hy ? 6.5 : 12, C = caseDe(L.hx, L.hz), ep = ras([[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5], [4, 4], [-4, 4], [4, -4], [-4, -4]].map(([a, b]) => [L.hx + a, L.hz + b])), H = (a, b) => { const x = L.hx + a * R, z = L.hz + b * R; return [x, S.rh(x, z) + (!L.mur ? ep : ras([[x, z], [x + 1.6, z], [x - 1.6, z], [x, z + 1.6], [x, z - 1.6]])), z]; }; const n = lw ? 4 : 6; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = i / n, b = j / n, A = (i + 1) / n, B = (j + 1) / n, h = (u, v) => H(u * 2 - 1, v * 2 - 1); C.s.q(h(a, b), h(a, B), h(A, B), h(A, b), TOUJOURS, [b, a, B, A]); } }
     for (const C of cel.values()) { const gr = new T3.Group(); gr.name = 'vie-cellule'; const mb = C.b.maille(M.bois), mv = C.v.maille(M.vitre), me = C.e.maille(M['e_' + c.parody]), ms = C.s.maille(M.sol), mf = C.f.maille(M.face); if (mb) { mb.receiveShadow = true; mb.castShadow = !lw; } if (mf) { mf.receiveShadow = true; mf.name = 'vie-facade'; } for (const m of [mb, mv, me, ms, mf]) if (m) gr.add(m); gr.userData = { x: C.x, z: C.z, sol: ms, proche: [mb, mv, me, ms].filter(Boolean), tris: (C.b.p.length + C.f.p.length) / 9 }; if (ms) ms.renderOrder = 3; gr.visible = false; g.add(gr); vie.cellules.push(gr); }
     pose('lampadaire', lampes.map((l) => ({ x: l.x, y: l.y, z: l.z, rot: l.rot, s: 1.2 })), lw ? 95 : 260, { shadow: !lw }); pose('banc', bancs, lw ? 60 : 130); pose('poubelle', bacs, lw ? 50 : 110);
     pose('tilleul', arbres, lw ? 100 : 280, { wind: true }); pose('jardiniere', pots, 90); pose('vie-kiosque', kios, lw ? 110 : 260); pose('vie-colonne', colon, lw ? 110 : 260); pose('vie-table', tables, lw ? 40 : 90, { shadow: !lw }); paras.forEach((L, i) => pose('vie-parasol' + i, L, lw ? 70 : 160));

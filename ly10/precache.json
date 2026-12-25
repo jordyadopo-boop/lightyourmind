@@ -1,5 +1,5 @@
 {
-  "version": "lot-3-q",
+  "version": "lot-3-v",
  "files": [
   "./",
   "assets/heros/awa_cheveux.webp",
@@ -196,6 +196,8 @@
   "assets/props/v_treillis_l.glb",
   "assets/props/v_treillis_m.glb",
   "assets/rooftop/toit_m.glb",
+  "assets/rue_nuit/rue_m.glb",
+  "assets/rue_nuit/salle_m.glb",
   "assets/rooftop/toit_objets_m.glb",
   "css/ly10.css",
   "data/osm/namuse.json",
@@ -253,6 +255,7 @@
   "js/region.js",
   "js/fete.js",
   "js/rooftop.js",
+  "js/rue_nuit.js",
   "js/rue.js",
   "js/rue_dense.js",
   "js/rues.js",

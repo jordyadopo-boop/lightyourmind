@@ -370,8 +370,10 @@
   }
   function subdiv(S, a, b, l) {
     if (S.brAt(a[0], a[1]) > 0 || S.brAt(b[0], b[1]) > 0) return Math.max(1, Math.ceil(l / 4));
-    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, e = Math.abs(S.rh(mx, mz) - (S.rh(a[0], a[1]) + S.rh(b[0], b[1])) / 2);
-    return e > 0.15 ? Math.max(1, Math.ceil(l / 6)) : Math.max(1, Math.ceil(l / 40));
+    // écart au relief en quatre points : la bande dessinée doit rester à moins de 3 cm du sol, sinon elle recouvre les lumières posées dessus (bord net en travers de la rue)
+    const ya = S.rh(a[0], a[1]), yb = S.rh(b[0], b[1]); let e = 0;
+    for (const t of [0.2, 0.4, 0.6, 0.8]) e = Math.max(e, Math.abs(S.rh(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) - ya - (yb - ya) * t));
+    return Math.max(1, Math.ceil(l / 40), Math.min(Math.ceil(l / 3), Math.ceil(Math.sqrt(e / 0.03))));
   }
   function disc(B, S, x, z, r, lift, cl, n) {
     const y0 = S.rh(x, z) + lift;

@@ -343,12 +343,12 @@
     const suf = () => tel() ? '_m' : '';
     let etat = 0, vieE = 0, OBJ = null;
     function objet(nom, col) { // objet Sculta complet (un maillage par matière)
-      const g = new THREE.Group(); for (const k in OBJ) if (k.indexOf(nom) === 0) { const mt = k.slice(nom.length), t = DECOR[mt] && DECOR[mt].tr; const q = mesh(OBJ[k], decor(mt, col && col[mt]), !t); if (t) q.renderOrder = mt === 'verre' ? 5 : 4; g.add(q); } return g;
+      const g = new THREE.Group(); for (const k in OBJ) if (k.indexOf(nom) === 0) { const mt = k.slice(nom.length), t = DECOR[mt] && DECOR[mt].tr; const q = mesh(OBJ[k], decor(mt, col && col[mt]), !t); q.name = k; if (t) q.renderOrder = mt === 'verre' ? 5 : 4; g.add(q); } return g;
     }
     let toile = null, serviettes = null;
     function serie(nom, list, col) { // mobilier répété : une instance par exemplaire
       const o3 = new THREE.Object3D(); for (const k in OBJ) if (k.indexOf(nom) === 0) { const im = new THREE.InstancedMesh(OBJ[k], decor(k.slice(nom.length), col), list.length);
-        list.forEach((p, i) => { o3.position.set(p.x, D, p.z); o3.rotation.y = p.r || 0; o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); }); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; gDecor.add(im); if (nom === 'parasol' && /toile/.test(k)) toile = im; if (nom === 'transat' && /serviette/.test(k)) serviettes = im; }
+        list.forEach((p, i) => { o3.position.set(p.x, D, p.z); o3.rotation.y = p.r || 0; o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); }); im.name = k; im.castShadow = im.receiveShadow = true; im.frustumCulled = false; gDecor.add(im); if (nom === 'parasol' && /toile/.test(k)) toile = im; if (nom === 'transat' && /serviette/.test(k)) serviettes = im; }
     }
     // mobilier : rangée de transats derrière le bassin (sud-ouest), face à l'eau
     const vers = Math.PI / 4, TR = [], PA = [], TA = [], BAC = [];

@@ -981,7 +981,7 @@
       wp.set(x, y + 1.5, z).applyMatrix4(grp.matrixWorld); const d = wp.distanceTo(LY.camera.getWorldPosition(cw));
       if (d > 6 && globalThis.__lod == null && wp.sub(cw).dot(LY.camera.getWorldDirection(cf)) < 0.2 * d) return null; // derrière la caméra : non dessiné
       if (globalThis.__lod == null && LY.gfx && LY.gfx.distP && d > LY.gfx.distP(LY.gfx.vivDist, 150)) return null; // au-delà de la distance des personnages
-      const hl = G.hl(), want = globalThis.__lod != null ? globalThis.__lod : d < hl[0] ? G.l0(d) : d < hl[1] ? 1 : d < Math.max(8, hl[1]) || !L[3] ? 2 : 3; return L[want] || L[1];
+      const hl = G.hl(), want = globalThis.__lod != null ? globalThis.__lod : d < hl[0] ? G.l0(d) : d < hl[1] ? 1 : d < Math.max((LY.gfx && LY.gfx.hLoin) || 8, hl[1]) || !L[3] ? 2 : 3; return L[want] || L[1];
     }
     function col(a, j, hex) { c1.set(hex); a.setXYZ(j, c1.r, c1.g, c1.b); }
     const SO = { g: grp, t: [] }; PIED.foules.push(SO);

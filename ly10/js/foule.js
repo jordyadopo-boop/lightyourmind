@@ -214,7 +214,7 @@
 
   F.creer = function (o) {
     const P = o.P, grp = new T3.Group(); grp.name = 'foule'; o.scene.add(grp);
-    let D = null, src = null, Lc = [], cand = [], pools = [], ox = 0, oz = 0, bx = 1e9, bz = 1e9, tR = 0, tC = 0, nVu = -1, K = 0, kV = 0, attente = false, actif = false; const nf = { pres: 0, manque: 0 };
+    let D = null, src = null, Lc = [], cand = [], pools = [], ox = 0, oz = 0, bx = 1e9, bz = 1e9, tR = 0, tC = 0, tM = 0, moins = 0, nVu = -1, K = 0, kV = 0, attente = false, actif = false; const nf = { pres: 0, manque: 0 };
     const pos = { x: 0, y: 0, z: 0, fx: 1, fz: 0, s: 0 };
     function ou(a, T) {   // même calcul que la carte graphique
       if (!a.sp) { pos.x = a.ax; pos.z = a.az; pos.y = a.y[0]; pos.fx = a.bx - a.ax; pos.fz = a.bz - a.az; pos.s = 0; return pos; }
@@ -271,10 +271,12 @@
         if (saut) force = true; if (!gen && (force || (tE -= dt) <= 0)) { tE = 0.5; tenir(T, force); force = false; } const nuit = LY.uNuit ? LY.uNuit.value : 0; U.uNu.value = nuit;
         U.uT.value = T; U.uK.value = kV; U.uH.value.set(ha, hb); U.uRm.value = F.portee() + 40; U.uCam.value.set(cw.x - ox, cw.y, cw.z - oz); U.uFo.value = 0.5 - 0.2 * nuit;
         /* les plus proches devant la caméra : vrais personnages */
-        const max = F.pres(), R = 25; if ((tC -= dt) <= 0) { tC = 0.5; cand = Lc.filter((a) => { const ex = a.bx - a.ax, ez = a.bz - a.az, t = Math.max(0, Math.min(1, ((cw.x - a.ax) * ex + (cw.z - a.az) * ez) / (a.L * a.L || 1))); return Math.hypot(a.ax + ex * t - cw.x, a.az + ez * t - cw.z) < R + 9; }); }
+        /* téléphone : le nombre de vrais personnages suit la place qui reste sous le budget de triangles (10 au moins) ; au-delà, silhouettes */
+        if (LY.gfx.touch && LY.frameTris && (tM -= dt) <= 0) { tM = 0.7; const lim = 294000, t = LY.frameTris; if (t > lim) moins = Math.min(F.pres() - 10, moins + Math.max(1, Math.ceil((t - lim) / 5000))); else if (t < lim - 14000 && moins > 0) moins--; }
+        const max0 = F.pres(), max = max0 - (LY.gfx.touch ? Math.max(0, moins) : 0), R = 25; if ((tC -= dt) <= 0) { tC = 0.5; cand = Lc.filter((a) => { const ex = a.bx - a.ax, ez = a.bz - a.az, t = Math.max(0, Math.min(1, ((cw.x - a.ax) * ex + (cw.z - a.az) * ez) / (a.L * a.L || 1))); return Math.hypot(a.ax + ex * t - cw.x, a.az + ez * t - cw.z) < R + 9; }); }
         const V = []; for (const a of cand) { if (!la(a, 0)) continue; const q = ou(a, T), dx = q.x - cw.x, dy = q.y + 1 - cw.y, dz = q.z - cw.z, d = Math.hypot(dx, dy, dz); if (d < R && !(d > 6 && dx * cf.x + (dy + 0.5) * cf.y + dz * cf.z < 0.2 * d)) V.push([d, a]); }
         V.sort((a, b) => a[0] - b[0]); U.uRn.value = V.length > max ? V[max][0] : R; if (V.length > max) V.length = max;
-        if (!pools.length) pools = (max > 40 ? [40, 40, 24, 12] : [max, 24, 12]).map((n) => { const f = foulePartagee(n); o.scene.add(f.group); return { f, n, i: 0, q: new Set() }; });
+        if (!pools.length) pools = (max0 > 40 ? [40, 40, 24, 12] : [max0, 24, 12]).map((n) => { const f = foulePartagee(n); o.scene.add(f.group); return { f, n, i: 0, q: new Set() }; });
         for (const p of pools) { p.f.begin(); p.i = 0; p.q.clear(); } nf.pres = 0; nf.manque = 0;
         for (const [, a] of V) { let p = a.p % ATL.P, u = pools.find((k) => !k.q.has(p) && k.i < k.n), c = p; if (!u) { nf.manque++; u = pools[0]; c = 1000 + (a.p % 900) ; if (u.i >= u.n || u.q.has(c)) continue; } u.q.add(c); u.i++; nf.pres++; const q = ou(a, T), w = personne(p); u.f.add(c === p ? w[0] : w[0] + 12 * c, q.x, q.y, q.z, Math.atan2(-q.fz, q.fx), 1, w[2], w[3], 0, 0, 0, a.sp ? q.s * 4.3 : null); }
         for (const p of pools) p.f.end();

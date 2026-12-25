@@ -414,7 +414,8 @@
       const sw = Math.min(row.w, len - 1.4), tc = len / 2, white = C3(0xffffff);
       fquad(Bat.sign, F, tc - sw / 2, tc + sw / 2, 3.27, 3.63, 0.055, white, [row.u0, row.v0, row.u0 + (row.u1 - row.u0) * (sw / row.w), row.v1]);
       st.shop++; st.sign++; r.n++; if (st.texts.indexOf(row.t) < 0) st.texts.push(row.t);
-      if (lod >= 1) { // enseigne en potence
+      const pot = F.P(0.36, 3.8, 0.5), nue = Math.hypot(pot[0] + 17.65, pot[2] - 32.5) < 1; // Cobalt (js/rue_nuit.js) a sa propre façade : pas de potence devant
+      if (lod >= 1 && !nue) { // enseigne en potence
         const ic = atlas.icons[ICON_OF[si]], uv = [ic.u0, ic.v0, ic.u1, ic.v1];
         fbox(B, F, 0.33, 0.39, 3.4, 4.2, 0.15, 0.85, C3(0x2a1a14));
         fbox(B, F, 0.3, 0.42, 4.2, 4.26, 0.06, 0.9, C3(0x3a2a22), { bottom: true });

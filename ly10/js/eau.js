@@ -921,7 +921,7 @@
         const x = FX0 + 40 + rr() * (FX1 - FX0 - 80), z = FZ0 + 10 + rr() * (FZ1 - FZ0 - 20);
         for (let k = 0; k < 3; k++) { const h = 0.8 + rr() * 1.8; e.set((rr() - 0.5) * 0.4, rr() * 6, (rr() - 0.5) * 0.4); q.setFromEuler(e); m4.compose(new THREE.Vector3(x + (rr() - 0.5) * 0.6, seaY(x, z), z + (rr() - 0.5) * 0.6), q, new THREE.Vector3(1, h, 1)); alg.setMatrixAt(i * 3 + k, m4); }
       }
-      fondG.add(alg);
+      fondG.add(alg); fondG.userData.pres = [rock, alg];
       // poissons : corps + queue fusionnés, bancs qui tournent autour d'un centre
       const fb = new THREE.SphereGeometry(0.5, 6, 4); fb.scale(1, 0.55, 0.3); const ft = new THREE.ConeGeometry(0.28, 0.5, 4); ft.rotateZ(Math.PI / 2); ft.translate(-0.62, 0, 0);
       const fg = new THREE.BufferGeometry(); { const a = fb.toNonIndexed(), b = ft.toNonIndexed(), pos = new Float32Array(a.attributes.position.array.length + b.attributes.position.array.length); pos.set(a.attributes.position.array, 0); pos.set(b.attributes.position.array, a.attributes.position.array.length); fg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); fg.computeVertexNormals(); }
@@ -939,7 +939,7 @@
     function fondUpdate(dt, T) {
       const f = FISH.mesh, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
       const cam = ctx.camera, near = Math.abs(cam.position.y - WY) < 160, ici = Math.abs(cam.position.x) < 1600 && Math.abs(cam.position.z - QZ - 345) < 1300;   // loin de la baie de Solène (villes de la région), le fond n'est pas dessiné
-      f.visible = near && ici && !P.ly10 && !P.ship; fondG.visible = ici && !P.ly10 && !P.ship;
+      f.visible = near && ici && !P.ly10 && !P.ship; fondG.visible = ici && !P.ly10 && !P.ship; const presEau = LY.gfx.lod > 1 || Math.hypot(Math.max(Math.abs(cam.position.x) - 700, 0), Math.max(QZ + 3 - cam.position.z, 0, cam.position.z - QZ - 690)) < 14; for (const m of fondG.userData.pres || []) m.visible = presEau;  // téléphone : galets et algues seulement près du rivage
       if (f.visible) {
         for (let i = 0; i < FISH.length; i++) {
           const o = FISH[i], a = o.ph + T * o.w;

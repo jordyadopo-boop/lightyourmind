@@ -93,10 +93,10 @@
     const suf = () => tel() ? '_m' : '';
     let etat = 0, vieE = 0, OBJ = null, ville = null;
     const morceaux = (nom, f) => { for (const k in OBJ) if (k.indexOf(nom) === 0 && DECOR[k.slice(nom.length)]) f(k, k.slice(nom.length)); };
-    function objet(nom, col) { const g = new THREE.Group(); morceaux(nom, (k, mt) => { const t = DECOR[mt].tr, q = mesh(OBJ[k], decor(mt, col && col[mt]), !t); if (t) q.renderOrder = mt === 'verre' ? 5 : 4; g.add(q); }); return g; }
+    function objet(nom, col) { const g = new THREE.Group(); morceaux(nom, (k, mt) => { const t = DECOR[mt].tr, q = mesh(OBJ[k], decor(mt, col && col[mt]), !t); q.name = k; if (t) q.renderOrder = mt === 'verre' ? 5 : 4; g.add(q); }); return g; }
     function serie(nom, list, col, y0) {
       const o3 = new THREE.Object3D(); morceaux(nom, (k, mt) => { const t = DECOR[mt].tr, im = new THREE.InstancedMesh(OBJ[k], decor(mt, col && col[mt]), list.length);
-        list.forEach((p, i) => { o3.position.set(p[0], p[3] === undefined ? D : D + p[3], p[1]); o3.rotation.y = p[2] || 0; o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); }); im.castShadow = !t; im.receiveShadow = true; im.frustumCulled = false; if (t) im.renderOrder = 5; gDecor.add(im); });
+        list.forEach((p, i) => { o3.position.set(p[0], p[3] === undefined ? D : D + p[3], p[1]); o3.rotation.y = p[2] || 0; o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); }); im.name = k; im.castShadow = !t; im.receiveShadow = true; im.frustumCulled = false; if (t) im.renderOrder = 5; gDecor.add(im); });
     }
     const tab = (r, a) => [12.6 + r * Math.cos(a), -2.6 + r * Math.sin(a)];
     const PL = {
