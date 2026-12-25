@@ -1,5 +1,5 @@
 {
-  "version": "lot-3-x",
+  "version": "lot-3-z",
  "files": [
   "./",
   "assets/heros/awa_cheveux.webp",
@@ -230,6 +230,7 @@
   "js/foule.js",
   "js/habitants-solene.js",
   "js/habitants.js",
+  "js/gestes.js",
   "js/habitants-vie.js",
   "js/hors-champ.js",
   "js/gfx.js",

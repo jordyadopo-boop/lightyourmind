@@ -35,11 +35,12 @@
   /* ---------- 1. Les images : cuites depuis les personnages du jeu ---------- */
   let ATL = null;   // { tex, P, bw, bh, cyc:[{c, t}], prêt }
   /* une foule de glb.js dont les maillages partagent les données d'origine (sinon chaque foule recopie 20 Mo de sommets) */
-  function foulePartagee(max) {
-    const G = LY.Glb, f = G.foule(max, { shadow: false }), or = []; if (G.humains && f.group.name === 'glb:humains') G.humains.forEach((g1, i) => (G.humainsLod[i] || [null, g1, null]).forEach((g) => { if (g) or.push(g); }));
+  function foulePartagee(max, op) {
+    const G = LY.Glb, f = G.foule(max, Object.assign({ shadow: false }, op)), or = []; if (G.humains && f.group.name === 'glb:humains') G.humains.forEach((g1, i) => (G.humainsLod[i] || [null, g1, null]).forEach((g) => { if (g) or.push(g); }));
     if (or.length === f.group.children.length) f.group.children.forEach((im, i) => { for (const k in or[i].attributes) im.geometry.setAttribute(k, or[i].attributes[k]); if (or[i].index) im.geometry.setIndex(or[i].index); });
     return f;
   }
+  F.partagee = foulePartagee;
   function cuisson(rd) {
     const G = LY.Glb, t = tel(), b = bas(), cw = b ? 16 : t ? 32 : 56, ch = b ? 32 : t ? 64 : 128, bw = t ? 9 : 10, bh = 4, P = bw * bh, W = b ? 1024 : t ? 2048 : 4096, H = b ? 1024 : t ? 2048 : 4096;
     const rt = new T3.WebGLRenderTarget(W, H, { minFilter: T3.LinearMipmapLinearFilter, magFilter: T3.LinearFilter, format: T3.RGBAFormat, depthBuffer: true, stencilBuffer: false }); rt.texture.generateMipmaps = false; rt.texture.encoding = T3.sRGBEncoding;
@@ -293,7 +294,7 @@
   };
   /* ---------- 5. Les habitants de Solène (js/habitants-vie.js) : même atlas, une place par personne dehors, écrite seulement quand elle change de tronçon ---------- */
   F.habitants = function (o) {
-    const MAX = o.max || 4000, api = { pret: false, n: 0, proches: 0, max: MAX, cellules: 0 }; let D = null, grp = null, pools = null, sale0 = 1e9, sale1 = -1, tM = 0, moins = 0, att = 0; const tenus = new Map(), pris = new Set(), cw = new T3.Vector3(), cf = new T3.Vector3();
+    const MAX = o.max || 4000, api = { pret: false, n: 0, proches: 0, max: MAX, cellules: 0 }; let D = null, grp = null, pools = null, poolsG = null, sale0 = 1e9, sale1 = -1, tM = 0, moins = 0, att = 0; const tenus = new Map(), pris = new Set(), cw = new T3.Vector3(), cf = new T3.Vector3();
     const marque = (s) => { if (s < sale0) sale0 = s; if (s > sale1) sale1 = s; };
     api.preparer = () => { const G = LY.Glb; if (!LY.renderer || !G || !G.ready || !G.anim || !G.humains || !G.humains.length || F.non) return false;
       if (D) return true; F.recentrer(G.anim); if (!ATL) { cuisson(LY.renderer); return false; } if (ATL.pas) { ATL.pas(); return false; }
@@ -305,9 +306,9 @@
     api.marche = (s, x0, y0, z0, x1, y1, z1, d0, v, s0, L, p) => { const A = tab('aA'), B = tab('aB'), C = tab('aC'), E = tab('aD'), k = s * 4, c = ATL.cyc[p]; A[k] = x0; A[k + 1] = z0; A[k + 2] = x1; A[k + 3] = z1; B[k] = y0; B[k + 1] = y1; B[k + 2] = s0; B[k + 3] = L; C[k] = -1; C[k + 1] = d0; C[k + 2] = v; C[k + 3] = -1; E[k] = c.c; E[k + 1] = c.t; E[k + 2] = p; E[k + 3] = 0; marque(s); };
     api.copier = (de, vers) => { for (const n of ['aA', 'aB', 'aC', 'aD']) { const a = tab(n); for (let q = 0; q < 4; q++) a[vers * 4 + q] = a[de * 4 + q]; } marque(vers); };
     api.rayon = () => 25; api.apparence = (p) => personne(p);
-    api.cacher = () => { if (!D) return; grp.visible = false; if (pools) for (const p of pools) { p.f.begin(); p.f.end(); } tenus.clear(); pris.clear(); api.proches = 0; };
+    api.cacher = () => { if (!D) return; grp.visible = false; if (pools) for (const p of poolsG ? pools.concat(poolsG) : pools) { p.f.begin(); p.f.end(); } tenus.clear(); pris.clear(); api.proches = 0; };
     /* une image : t = temps depuis la base, n = places occupées, L = les proches [{id,p,x,y,z,yaw,s,d,ex}] déjà triés */
-    api.image = (dt, t, n, L) => {
+    api.image = (dt, t, n, L, A) => {   // A : assis plus loin que les proches, au corps le plus léger
       const cam = LY.camera; if (!D || !cam) return; grp.visible = true; const U = D.U; api.n = n; D.g.instanceCount = n;
       if (sale1 >= 0 && ++att >= (LY.gfx.touch ? 3 : 1)) { att = 0; const b = Math.min(sale1 + 1, MAX); for (const k of ['aA', 'aB', 'aC', 'aD']) { const a = D.g.attributes[k]; a.updateRange.offset = sale0 * 4; a.updateRange.count = Math.max(4, (b - sale0) * 4); a.needsUpdate = true; } sale0 = 1e9; sale1 = -1; }
       cam.getWorldPosition(cw); cam.getWorldDirection(cf); const nuit = LY.uNuit ? LY.uNuit.value : 0; U.uT.value = t; U.uNu.value = nuit; U.uCam.value.copy(cw); U.uFo.value = 0.5 - 0.2 * nuit; U.uRm.value = F.portee() + 40;
@@ -315,15 +316,17 @@
       if (LY.gfx.touch && LY.frameTris && (tM -= dt) <= 0) { tM = 0.7; const lim = 290000, f = LY.frameTris; if (f > lim) moins = Math.min(max0 - 6, moins + Math.max(1, Math.ceil((f - lim) / 5000))); else if (f < lim - 16000 && moins > 0) moins--; }
       const max = max0 - (LY.gfx.touch ? Math.max(0, moins) : 0), R = 25; let m = 0;
       if (!pools) pools = (max0 > 40 ? [40, 40, 24, 12] : [max0, 24, 12]).map((k) => { const f = foulePartagee(k); o.scene.add(f.group); return { f, n: k, i: 0 }; });
-      for (const p of pools) { p.f.begin(); p.i = 0; }
+      if (!poolsG && LY.Gestes && LY.Gestes.clips()) poolsG = (max0 > 40 ? [40, 40, 16] : [max0 + 8, 8]).map((k) => { const f = foulePartagee(k, { clips: LY.Gestes.clips() }); o.scene.add(f.group); return { f, n: k, i: 0 }; });
+      const tous = poolsG ? pools.concat(poolsG) : pools; for (const p of tous) { p.f.begin(); p.i = 0; }
       const lod0 = globalThis.__lod, V = []; for (const e of L) { if (e.d >= R) break; const dx = e.x - cw.x, dy = e.y + 1 - cw.y, dz = e.z - cw.z; if (e.d > 6 && dx * cf.x + dy * cf.y + dz * cf.z < 0.2 * e.d) continue; V.push(e); }
-      U.uRn.value = V.length > max ? V[max].d : R; if (V.length > max) V.length = max;
+      U.uRn.value = V.length > max ? V[max].d : R; if (V.length > max) { if (A) for (let k = V.length - 1; k >= max; k--) if (V[k].assis) A.unshift(V[k]); V.length = max; }
       for (const [id, h] of tenus) h.vu = false; for (const e of V) { const h = tenus.get(e.id); if (h) h.vu = true; } for (const [id, h] of tenus) if (!h.vu) { pris.delete(h.c); tenus.delete(id); }
       for (const e of V) { let h = tenus.get(e.id); if (!h) { let c = e.p; if (pris.has(c)) { c = 1000 + e.id % 900; while (pris.has(c)) c++; } pris.add(c); tenus.set(e.id, h = { c, u: null, vu: true }); }
-        let u = h.u && h.u.i < h.u.n ? h.u : pools.find((k) => k.i < k.n); if (!u) continue; h.u = u; u.i++; const w = personne(e.p); m++;
+        const Q = e.ex && poolsG ? poolsG : pools; let u = h.u && h.u.i < h.u.n && Q.includes(h.u) ? h.u : Q.find((k) => k.i < k.n); if (!u) continue; h.u = u; u.i++; const w = personne(e.p); m++;
         globalThis.__lod = !LY.gfx.touch || m <= (max0 > 20 ? 3 : 2) ? lod0 : m <= (max0 > 20 ? 10 : 7) ? 2 : 3;   // téléphone : seuls les tout premiers gardent le corps détaillé
-        u.f.add(h.c === e.p ? w[0] : w[0] + 12 * h.c, e.x, e.y, e.z, e.yaw - Math.PI / 2, 1, w[2], w[3], 0, 0, 0, e.s == null ? null : e.s * 4.3, e.ex || undefined); }
-      globalThis.__lod = lod0; for (const p of pools) p.f.end(); api.proches = m;
+        u.f.add(h.c === e.p ? w[0] : w[0] + 12 * h.c, e.x, e.y, e.z, e.yaw - Math.PI / 2, 1, w[2], w[3], 0, 0, 0, e.s == null ? null : e.s * 4.3, Q === poolsG ? e.ex : undefined); }
+      if (A && poolsG) { let r = LY.gfx.touch ? 14 : 40; for (const e of A) { if (r <= 0) break; const dx = e.x - cw.x, dz = e.z - cw.z; if (dx * cf.x + dz * cf.z < 0.2 * e.d) continue; const u = poolsG.find((k) => k.i < k.n); if (!u) break; u.i++; r--; const w = personne(e.p); globalThis.__lod = !LY.gfx.touch && e.d < 45 ? 2 : 3; u.f.add(w[0], e.x, e.y, e.z, e.yaw - Math.PI / 2, 1, w[2], w[3], 0, 0, 0, null, e.ex); } }
+      globalThis.__lod = lod0; for (const p of tous) p.f.end(); api.proches = m;
     };
     return api;
   };
