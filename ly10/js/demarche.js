@@ -78,16 +78,18 @@
   }
   D.pose = function (c, Gm, Hp, h, v) {
     const S = c.dem; if (!S || S.w < 0.01) return;
-    const pw = S.loc * (1 - S.run), pr = S.loc * S.run, pi = 1 - S.loc, th = [0, 0], tb = [0, 0]; let tot = 0, bas = 0;
-    const plus = (C, u, p, a, br) => { if (p < 0.004) return; const r = lire(C, u, p, tot); tot += p; for (let e = 0; e < 2; e++) { th[e] += p * (a - 1) * r.j[e]; tb[e] += p * br * r.b[e]; } bas += p * r.s; };
+    const pw = S.loc * (1 - S.run), pr = S.loc * S.run, pi = 1 - S.loc, th = [0, 0], tb = [0, 0]; let tot = 0, bas = 0, ecart = 0;
+    const plus = (C, u, p, a, br) => { if (p < 0.004) return; const r = lire(C, u, p, tot); tot += p; for (let e = 0; e < 2; e++) { th[e] += p * (a - 1) * r.j[e]; tb[e] += p * br * r.b[e]; } bas += p * r.s; ecart += p * (r.j[0] - r.j[1]); };
     plus(clip(v, 'attente', h), S.ui, pi, 1, 0);
     const M = clip(v, S.style, h), R = clip(v, 'course', h);
     plus(M, S.u + M.ph, pw, S.am || 1, S.style === 'poches' ? 0 : ((S.am || 1) - 1) * 0.9); plus(R, S.u + R.ph, pr, S.ar || 1, ((S.ar || 1) - 1) * 0.5);
     bas /= tot;
+    // marche : les épaules tournent à l'inverse du bassin et le buste passe d'une jambe à l'autre (dos moins raide)
+    const pj = clamp(ecart, -0.9, 0.9), ROT = [-0.07, 0.13, 0.03, 0, 0, 0.07];
     const av = clamp(S.acc * 0.028, -0.12, 0.16) * S.loc + pr * clamp((S.v - 2.5) * 0.02, 0, 0.09), tete = clamp(S.lac * 0.14, -0.4, 0.4), rl = clamp(-S.lac * S.v * 0.045, -0.2, 0.2);
     for (let b = 0; b < NB; b++) { const [g, s, f] = AXE[b]; let z = 0;
       if (g === 3) z = th[s] * f; else if (g === 4) z = tb[s] - av; else if (g === 1) z = -av; else if (g === 5) z = -av * 0.7; else if (g === 2) z = -av * 0.2; else z = -av * 0.4;
-      if (z) Q[b].premultiply(qa.setFromAxisAngle(Z, z)); if (g === 2 || g === 5) Q[b].premultiply(qa.setFromAxisAngle(Y, g === 2 ? tete : tete * 0.5)); }
+      if (z) Q[b].premultiply(qa.setFromAxisAngle(Z, z)); if (ROT[g] && pw > 0.01) Q[b].premultiply(qa.setFromAxisAngle(Y, ROT[g] * pj * pw)); if (g < 2 && pw > 0.01) Q[b].premultiply(qa.setFromAxisAngle(X, (g ? 0.028 : -0.03) * pj * pw)); if (g === 2 || g === 5) Q[b].premultiply(qa.setFromAxisAngle(Y, g === 2 ? tete : tete * 0.5)); }
     // mélange avec la pose d'origine (sprint, sauts, conduite…), puis articulations recalculées : longueurs des membres conservées
     const kr = 1 - S.rig * (S.loc);
     for (let b = 0; b < NB; b++) { const g = AXE[b][0], w = S.w * (g === 3 || g === 0 ? kr : g === 4 ? 1 - (1 - kr) * 0.6 : 1); if (w < 0.999) { qb.setFromRotationMatrix(Gm[b]); Q[b].copy(qb.slerp(Q[b], w)); } }

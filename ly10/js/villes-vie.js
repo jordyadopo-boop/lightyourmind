@@ -168,7 +168,7 @@
       MAT.bois.onBeforeCompile = (sh) => { sh.uniforms.uNuit = MAT.uBois; sh.fragmentShader = 'uniform float uNuit;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor * uNuit * vec3(0.42, 0.29, 0.16);'); };
       MAT.bois.customProgramCacheKey = () => 'vie-bois';
       const A = LY.RueDense.atlas(); MAT.A = A; MAT.vitre = horaire(new T3.MeshBasicMaterial({ map: A.tex }), 'vitre');
-      MAT.sol = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(255,214,150,0.9)', 'rgba(255,176,96,0.42)'), color: 0xffffff, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); horaire(MAT.sol, 'sol');
+      MAT.sol = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(255,222,172,0.9)', 'rgba(255,196,132,0.38)'), color: 0xffffff, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); horaire(MAT.sol, 'sol');
       MAT.ombre = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(0,0,0,0.8)', 'rgba(0,0,0,0.42)'), color: 0x000000, transparent: true, depthWrite: false, opacity: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       MAT.face = new T3.MeshLambertMaterial({ map: planche(), vertexColors: true, alphaTest: 0.4, side: T3.DoubleSide });
       MAT.halo = new T3.PointsMaterial({ map: LY.glowTexture('rgba(255,236,200,1)', 'rgba(255,186,104,0.4)'), size: 3.4, sizeAttenuation: true, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, opacity: 0 });
@@ -253,17 +253,18 @@
     const place = (x, z, r) => { const k = Math.round(x / 2) + ',' + Math.round(z / 2); if (pris.has(k)) return false; for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r]]) if (vie.bat(x + a, z + b) || vie.rue(x + a, z + b) === 1) return false; return true; };
     const pots = [], prend = (x, z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) pris.add((Math.round(x / 2) + a) + ',' + (Math.round(z / 2) + b)); };
     const lampe = (x, z, nx, nz) => { const y = y0(x, z); lampes.push({ x, y, z, rot: Math.atan2(nz, -nx), hx: x - nx * 1.2, hz: z - nz * 1.2 }); colle(x, z, 0.16, 0.16, y, 4.6); prend(x, z); };   // la crosse avance au-dessus de la chaussée
-    const T = G.CARS, pasL = lw ? 10 : 7;
+    const T = G.CARS, pasL = lw ? 8 : 7;
     for (const r of S.roads) {
       if (r.cls < 1 || r.cls > 4) continue; const p = r.p, hw = r.w / 2, cum = [0]; for (let k = 1; k < p.length; k++) cum.push(cum[k - 1] + Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]));
-      const L = cum[cum.length - 1]; if (L < 8) continue; let ki = 0;
+      const L = cum[cum.length - 1]; if (L < 8) continue; let ki = 0, li = 0;
       const en = (s) => { while (ki > 0 && cum[ki] > s) ki--; while (ki < p.length - 2 && cum[ki + 1] < s) ki++; const l = cum[ki + 1] - cum[ki] || 1, t = (s - cum[ki]) / l, a = p[ki], b = p[ki + 1]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, (b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
       const plante = r.cls <= 2 || hs(p[0][0], p[0][1], 5) > 0.35;
       for (const sd of [-1, 1]) {
+        li = sd > 0 ? 2 : 2 + (pasL >> 1);   // un réverbère tous les 28 m de chaque côté, en quinconce ; si la place est prise, 4 m plus loin
         for (let i = 1; i * 4 < L - 2; i++) {
           const e = en(i * 4), nx = -e[3] * sd, nz = e[2] * sd, bx = e[0] + nx * hw, bz = e[1] + nz * hw;
-          const lp = i % (pasL * 2) === (sd > 0 ? 2 : 2 + pasL); if (!ok(bx, bz)) continue; const pont = S.brAt(bx, bz) > 0.3;
-          if (lp) { const x = bx + nx * 0.6, z = bz + nz * 0.6; if (!vie.bat(x, z) && vie.rue(x, z) !== 1 && !carref(x, z, 1)) lampe(x, z, nx, nz); continue; }
+          const lp = i >= li; if (!ok(bx, bz)) continue; const pont = S.brAt(bx, bz) > 0.3;
+          if (lp) { const x = bx + nx * 0.6, z = bz + nz * 0.6; if (!vie.bat(x, z) && vie.rue(x, z) !== 1 && !carref(x, z, 1)) { lampe(x, z, nx, nz); li = i + pasL; continue; } }
           if (pont || carref(bx, bz, 5)) continue; const f = vie.libre(bx, bz, nx, nz, 8); if (f < 1.8) continue;
           const x = bx + nx * 0.7, z = bz + nz * 0.7; if (!place(x, z, 0.35)) continue;
           if (i % (pasL * 2) === (sd > 0 ? 3 : 3 + pasL)) { bacs.push({ x, y: y0(x, z), z, rot: Math.atan2(-nx, -nz) }); colle(x, z, 0.3, 0.3, y0(x, z), 1); prend(x, z); continue; }
@@ -309,7 +310,7 @@
       for (let k = 0; k < q.p.length; k++) { const a = q.p[k], b = q.p[(k + 1) % q.p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.5) continue; const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
         for (; s < l; s += 7) { i++; const X = a[0] + dx * s, Z = a[1] + dz * s; let nx = -dz, nz = dx; if (!dans(q.p, X + nx * 4, Z + nz * 4)) { nx = dz; nz = -dx; if (!dans(q.p, X + nx * 4, Z + nz * 4)) continue; }
           const x = X + nx * 4, z = Z + nz * 4; if (!ok(x, z) || !place(x, z, 1.4)) continue; const y = y0(x, z);
-          if (i % 4 === 1) lampe(x, z, -nx, -nz); else if (i % 4 === 3) { bancs.push({ x, y, z, rot: Math.atan2(nx, nz) }); colle(x, z, Math.abs(nz) * 0.85 + 0.25, Math.abs(nx) * 0.85 + 0.25, y, 0.6); prend(x, z); }
+          if (i % 3 === 1) lampe(x, z, -nx, -nz); else if (i % 4 === 3) { bancs.push({ x, y, z, rot: Math.atan2(nx, nz) }); colle(x, z, Math.abs(nz) * 0.85 + 0.25, Math.abs(nx) * 0.85 + 0.25, y, 0.6); prend(x, z); }
           else if (i % 24 === 10) { kios.push({ x, y, z, rot: Math.atan2(nx, nz) }); colle(x, z, 1.15, 1.15, y, 3.4); prend(x, z); }
           else if (!lw || i % 8 === 2) { arbres.push({ x, y, z, rot: i, s: 0.9 }); colle(x, z, 0.2, 0.2, y, 3); prend(x, z); } }
         s -= l; } }
@@ -320,7 +321,7 @@
     for (let i = 0; i * 8 < vie.N; i++) for (let j = 0; j * 8 < vie.N; j++) {
       const x = S.X0 + i * 8 + 6.4 + hs(i, j, 50) * 0.8, z = S.Z0 + j * 8 + 4 + hs(j, i, 51) * 0.8; if (vie.bat(x, z) || vie.rue(x, z) || S.cls8(x, z) !== 0 || !ok(x, z) || S.brAt(x, z) > 0.1 || S.hAt(x, z) - S.base > 3) continue;
       let m = 20; for (const e of D8) { m = Math.min(m, vie.libre(x, z, e[0], e[1], 20)); if (m < 4) break; } if (m < 4 || !place(x, z, 1.2)) continue; const y = y0(x, z), k = i + j * 2;
-      if (k % 10 === 0) { const a = Math.floor(hs(i, j, 52) * 4) * Math.PI / 2; lampe(x, z, Math.cos(a), Math.sin(a)); }
+      if (k % 5 === 0) { const a = Math.floor(hs(i, j, 52) * 4) * Math.PI / 2; lampe(x, z, Math.cos(a), Math.sin(a)); }
       else if (k % 5 === 2) { bancs.push({ x, y, z, rot: 0 }); colle(x, z, 1.1, 0.4, y, 0.6);
         if (m >= 14) for (const e of [-1.9, 1.9]) if (place(x + e, z, 0.6)) { pots.push({ x: x + e, y: y0(x + e, z), z, rot: 0, s: 1 }); colle(x + e, z, 0.55, 0.55, y0(x + e, z), 0.9); } prend(x, z); }   // milieu d'une grande place : banc entre deux jardinières
       else if (m < 11 && !(lw && k % 5 === 4) && k % 5) { arbres.push({ x, y, z, rot: hs(x, z, 6) * 6.28, s: 0.85 + hs(x, z, 4) * 0.2 }); colle(x, z, 0.2, 0.2, y, 3); prend(x, z); }
@@ -387,7 +388,7 @@
 
     /* rassemblement en maillages */
     const loin = lw ? 110 : 240, prop = (n) => G.prop && G.prop(n), pose = (n, L, f, o) => { if (!L.length) return; const m = prop(n) || n; if (G.models[m]) g.add(G.place(m, L, Object.assign({ cell: 48, far: f }, prop(n + '_l') ? { lo: prop(n + '_l') } : null, o))); };
-    for (const L of [...lampes, ...lanternes]) { const R = L.hy ? 5.5 : 8.5, C = caseDe(L.hx, L.hz), H = (a, b) => { const x = L.hx + a * R, z = L.hz + b * R; return [x, S.rh(x, z) + 0.3, z]; }; C.s.q(H(-1, -1), H(-1, 1), H(1, 1), H(1, -1), TOUJOURS, [0, 0, 1, 1]); }
+    for (const L of [...lampes, ...lanternes]) { const R = L.hy ? 6.5 : 12, C = caseDe(L.hx, L.hz), H = (a, b) => { const x = L.hx + a * R, z = L.hz + b * R; return [x, S.rh(x, z) + 0.3, z]; }; C.s.q(H(-1, -1), H(-1, 1), H(1, 1), H(1, -1), TOUJOURS, [0, 0, 1, 1]); }
     for (const C of cel.values()) { const gr = new T3.Group(); gr.name = 'vie-cellule'; const mb = C.b.maille(M.bois), mv = C.v.maille(M.vitre), me = C.e.maille(M['e_' + c.parody]), ms = C.s.maille(M.sol), mf = C.f.maille(M.face); if (mb) { mb.receiveShadow = true; mb.castShadow = !lw; } if (mf) { mf.receiveShadow = true; mf.name = 'vie-facade'; } for (const m of [mb, mv, me, ms, mf]) if (m) gr.add(m); gr.userData = { x: C.x, z: C.z, sol: ms, proche: [mb, mv, me, ms].filter(Boolean), tris: (C.b.p.length + C.f.p.length) / 9 }; if (ms) ms.renderOrder = 3; gr.visible = false; g.add(gr); vie.cellules.push(gr); }
     pose('lampadaire', lampes.map((l) => ({ x: l.x, y: l.y, z: l.z, rot: l.rot, s: 1.2 })), lw ? 95 : 260, { shadow: !lw }); pose('banc', bancs, lw ? 60 : 130); pose('poubelle', bacs, lw ? 50 : 110);
     pose('tilleul', arbres, lw ? 100 : 280, { wind: true }); pose('jardiniere', pots, 90); pose('vie-kiosque', kios, lw ? 110 : 260); pose('vie-colonne', colon, lw ? 110 : 260); pose('vie-table', tables, lw ? 40 : 90, { shadow: !lw }); paras.forEach((L, i) => pose('vie-parasol' + i, L, lw ? 70 : 160));
@@ -453,7 +454,7 @@
   }
   V.update = function (c, P, dt, T, scene) {
     const S = c.osm, vie = S && S.vie; if (!vie || !vie.cellules.length) return; const n = LY.uNuit.value, A = MAT.A;
-    if (Math.abs(n - nuitVue) > 0.01) { nuitVue = n; const t = n > 0.5 ? A.texNuit : A.tex; if (MAT.vitre.map !== t) { MAT.vitre.map = t; } MAT.vitre.color.setRGB(0.62 + 0.38 * n, 0.62 + 0.1 * n, 0.62 - 0.18 * n); MAT['e_' + c.parody].color.setScalar(0.78 - 0.06 * n); MAT.sol.opacity = 0.62 * n; MAT.ombre.opacity = 0.6 - 0.25 * n; MAT.halo.opacity = 0.75 * n; }
+    if (Math.abs(n - nuitVue) > 0.01) { nuitVue = n; const t = n > 0.5 ? A.texNuit : A.tex; if (MAT.vitre.map !== t) { MAT.vitre.map = t; } MAT.vitre.color.setRGB(0.62 + 0.38 * n, 0.62 + 0.1 * n, 0.62 - 0.18 * n); MAT['e_' + c.parody].color.setScalar(0.78 - 0.06 * n); MAT.sol.opacity = 0.5 * n; MAT.ombre.opacity = 0.6 - 0.25 * n; MAT.halo.opacity = 0.75 * n; }
     const hr = LY.heure == null ? 12 : LY.heure;
     MAT.uBois.value = n * (hr > 6.3 && hr < 18.8 ? 1 : hr >= 18.8 && hr < 20 ? 1 - 0.6 * (hr - 18.8) / 1.2 : 0.4);
     LY.uVille.value = n; if (vie.halo) vie.halo.visible = n > 0.05;

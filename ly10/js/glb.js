@@ -906,8 +906,9 @@
      u : xyz = centre de la surface, w = rayon du bassin au carré (0 : pas de bassin affiché). */
   LY.SousEau = { u: { value: new THREE.Vector4(0, -999, 0, 0) }, glsl: `
     if (uEau.w > 0.) { vec3 wE = cameraPosition - vViewPosition * mat3(viewMatrix), dE = wE - uEau.xyz; if (dE.y < 0. && dE.y > -2. && dot(dE.xz, dE.xz) < uEau.w) {
-      float cE = min(-dE.y / max(normalize(cameraPosition - wE).y, .3), 3.), nE = clamp(uNuit, 0., 1.); vec3 tE = exp(-vec3(1.5, .42, .30) * (cE + .25));
-      gl_FragColor.rgb = gl_FragColor.rgb * tE * .62 + mix(vec3(.015, .16, .22), vec3(.01, .07, .10), nE) * (1. - exp(-.8 * cE)); } }
+      float cE = min(-dE.y / max(normalize(cameraPosition - wE).y, .3), 3.), nE = clamp(uNuit, 0., 1.); // de nuit le bassin est éclairé : eau claire ; le bord monte en dégradé sous la surface, sans coupure nette
+      vec3 tE = exp(-mix(vec3(1.5, .42, .30), vec3(.85, .26, .22), nE) * cE), oE = gl_FragColor.rgb;
+      gl_FragColor.rgb = mix(oE, oE * tE * mix(.62, .78, nE) + mix(vec3(.015, .16, .22), vec3(.02, .15, .19), nE) * (1. - exp(-.8 * cE)), smoothstep(-.02, .42, cE) * .85 + .15); } }
     ` };
   function humMat(depth, tex) {
     const m = depth ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }) : new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 6, specular: 0x1a1612, side: THREE.DoubleSide });
