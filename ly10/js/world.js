@@ -307,8 +307,9 @@
     // mur de quai
     plain.box(-150, WATER_Y - 2, QUAY_Z - 0.01, 150, 0.16, QUAY_Z + 0.6, 0x6a5040, {});
     plain.box(-150, 0.16, QUAY_Z, 150, 0.32, QUAY_Z + 0.6, 0xb89878, {});
-    for (let x = -146; x < 146; x += 6) { // bittes d'amarrage
-      plain.box(x - 0.2, 0.16, QUAY_Z - 0.2 + 0.3, x + 0.2, 0.7, QUAY_Z + 0.3 + 0.2, 0x2a1c16, {});
+    { // bittes d'amarrage : pied évasé, fût cintré et tête en champignon, en fonte
+      const bitte = new THREE.LatheGeometry([[0.21, 0], [0.2, 0.05], [0.125, 0.1], [0.1, 0.24], [0.115, 0.34], [0.19, 0.39], [0.195, 0.44], [0.13, 0.49], [0, 0.505]].map((p) => new THREE.Vector2(p[0], p[1])), 10), bm = new THREE.Matrix4();
+      for (let x = -146; x < 146; x += 6) plain.geom(bitte, bm.makeTranslation(x, 0.32, QUAY_Z + 0.3), 0x2a1c16);
     }
     for (let x = -140; x < 140; x += 16) { tree(x, 48.5, true); lampPos.push([x + 8, 48, Math.PI]); }
     for (let x = -132; x < 130; x += 32) bench(x, 58, Math.PI);

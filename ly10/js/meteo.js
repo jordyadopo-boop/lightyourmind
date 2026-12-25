@@ -344,7 +344,7 @@
     function apply(dt, force) {
       const tg = STATES[M.state], c = M.cur, k = force ? 1 : 1 - Math.exp(-dt * M.speed * 1.6);
       for (const key of KEYS) c[key] += (tg[key] - c[key]) * k;
-      const mt = life.mt; mt.cloud = c.cloud; mt.storm = c.storm; mt.fog = c.fog; mt.wind = c.wind; mt.sea = c.sea;
+      const mt = life.mt; mt.cloud = c.cloud; mt.storm = c.storm; mt.fog = c.fog; mt.wind = c.wind; mt.sea = LY.mer = c.sea;
       M.active = c.storm > 0.01 || c.rain > 0.01 || c.fog > 0.01 || M.state !== 'clear';
       const was = life.mtDrive; life.mtDrive = M.active; if (M.active) life.driveRain(c.rain); else if (was) { life.driveRain(0); life.mtDrive = false; }
       if (W.wetU) W.wetU.uWind.value = c.wind;

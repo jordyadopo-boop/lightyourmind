@@ -183,7 +183,7 @@
       vagues.forEach((v) => { v.t0 = null; });
     }
     /** La nuit : parasols repliés autour du mât, plus d’ombre portée de plein soleil. */
-    let fermes = false;
+    let fermes = false, grosTemps = false; // mer forte : on replie les parasols, on rentre serviettes et planches
     function nuitMaj(nuit) { if (nuit === fermes) return; fermes = nuit; installer(); for (const k in I) { I[k].castShadow = !nuit; I[k].userData.sansOmbre = nuit; if (k === 'serviette' || k === 'planche') I[k].visible = !nuit; } }
     function parasol(u, s, col) { const p = S.pt(u, s), y = S.g(p[0], p[1]), a = [0.07 * Math.sin(u), 0.06 * Math.cos(u * 2)], w = yawAt(u); poser('mat', p[0], y, p[1], w, null, a); poser('coupole0', p[0], y, p[1], w, col, a); poser('coupole1', p[0], y, p[1], w, null, a); }
 
@@ -274,14 +274,19 @@
       const me = new THREE.Mesh(g, m); me.name = 'vague'; me.renderOrder = 2; me.frustumCulled = false; root.add(me);
       const v = { me, U, t0: null, n: vagues.length }; vagues.push(v); return v;
     }
+    // la météo commande la mer : beau temps 1,5 m, mer formée 3 m, ouragan 5 m ; plus larges, plus rapprochées, elles naissent plus au large
+    let houle = 0, phase = 0; const PH = [0, 0.5, 0.25, 0.75, 0.62], DU = [0, 0, 24, -20, 6];
+    const lis = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     function vaguesMaj(dt, T) {
-      const n = tel() ? 1 : 2; while (vagues.length < n) vague();
+      const mer = LY.mer || 0; houle += (mer - houle) * Math.min(1, dt * 0.4); phase += dt / DUR * (1 + 0.35 * houle);
+      const base = tel() ? 1 : 2, n = base + (houle > 0.3 ? (tel() ? 2 : 3) : 0); while (vagues.length < n) vague();
       for (const v of vagues) {
-        const k = ((T / DUR + v.n * 0.5) % 1), u0 = S.solene ? -15 : -14, s1 = S.fond(u0, 0.5) - 3, s0 = s1 - 34, s = s0 + (s1 - s0) * k, p = S.pt(u0, 0), ok = !S.lac;
-        v.me.visible = ok; if (!ok) continue; v.k = k; v.a = AMP * Math.min(1, k / 0.22) * Math.min(1, (1 - k) / 0.16); const c = k > 0.94 ? (1 - k) / 0.06 : 1;
+        const gros = Math.pow(Math.max(0, Math.min(1, (houle - 0.3) / 0.7)), 2.5), sup = v.n < base ? 1 : lis(0.3, 0.6, houle), large = 34 + 46 * gros;
+        const k = ((phase + PH[tel() ? [0, 2, 4][v.n] : v.n]) % 1), u0 = (S.solene ? -15 : -14) + (v.n < base ? 0 : DU[v.n]), s1 = S.fond(u0, 0.5) - 3 + 2.5 * gros, s0 = s1 - large, s = s0 + (s1 - s0) * k, p = S.pt(u0, 0), ok = !S.lac && sup > 0.01;
+        v.me.visible = ok; if (!ok) continue; v.k = k; v.a = AMP * (1 + 2.3 * gros) * sup * Math.min(1, k / 0.22) * Math.min(1, (1 - k) / 0.16); const c = k > 0.94 ? (1 - k) / 0.06 : 1;
         v.b = -VL / 2 + 2 + (VL - 9) * Math.max(0, (k - 0.16) / 0.8); v.x = p[0] - S.nx * s; v.z = p[1] - S.nz * s; v.yaw = S.yaw + PI; // +z local = vers la terre
-        v.me.position.set(v.x, S.sea - 0.02, v.z); v.me.rotation.y = v.yaw; v.me.scale.y = Math.max(0.02, v.a); v.U.uB.value = v.b; v.U.uK.value = Math.min(1, k / 0.1) * c; v.U.uT.value = T;
-        if (k > 0.2 && k < 0.95 && Math.random() < dt * (tel() ? 8 : 22)) { const w = v.b - 0.6 - Math.random() * 3, q = v.me.localToWorld(D4.position.set(w, 0.8, 0.8)); emit(q.x, q.y, q.z, -S.nx * 2, 1.2 + Math.random(), -S.nz * 2, 0.04 + Math.random() * 0.07, 0.6, false); }
+        v.me.position.set(v.x, S.sea - 0.02, v.z); v.me.rotation.y = v.yaw; v.me.scale.set(1 + 1.1 * gros, Math.max(0.02, v.a), 1 + 1.3 * gros); v.U.uB.value = v.b; v.U.uK.value = Math.min(1, k / 0.1) * c * Math.min(1, sup * 2); v.U.uT.value = T;
+        if (k > 0.2 && k < 0.95 && Math.random() < dt * (tel() ? 8 : 22) * (1 + 2 * gros)) { const w = v.b - 0.6 - Math.random() * 3, q = v.me.localToWorld(D4.position.set(w, 0.8, 0.8)); emit(q.x, q.y, q.z, -S.nx * 2, 1.2 + Math.random(), -S.nz * 2, 0.04 + Math.random() * 0.07, 0.6, false); }
       }
     }
     const eul = new THREE.Euler(0, 0, 0, 'YXZ'), q4 = new THREE.Quaternion(), vq = new V3();
@@ -319,7 +324,13 @@
     }
 
     /* ---------- Mise à jour ---------- */
-    const NUIT = { sol: 1, cause: 1, course: 1 };
+    const NUIT = { sol: 1, cause: 1, course: 1 }, dv = new V3();
+    // mer formée : chacun plie bagage, hors du regard du joueur ; tout le monde revient quand elle se calme
+    const rentre = (q) => {
+      const veut = houle > 0.35 ? true : houle < 0.25 ? false : !!q.parti; if (veut === !!q.parti) return q.parti;
+      const r = q.c.root.position; dv.set(r.x, r.y, r.z).sub(camera.position); const l = dv.length(), dehors = l > 90 || dv.dot(camera.getWorldDirection(D4.position)) < l * 0.35;
+      if (dehors || q.parti === undefined) q.parti = veut; return q.parti;
+    };
     function update(dt, T) {
       if (!LY.Postures || !LY.animate) return;
       const c = camera.position; tSite -= dt;
@@ -330,13 +341,13 @@
       root.visible = !!S; api.actif = !!S;
       if (!S) { for (const q of people) q.c.root.visible = false; return; }
       if (people.length < Math.min(effectif(), ROLES.length) && (cree -= dt) < 0) { cree = 0.03; creer(); }
-      const nuit = o.WU.uNight.value > 0.55, d = Math.min(dt, 0.1); if (frange) frange.material.uniforms.uT.value = T; vaguesMaj(d, T); nuitMaj(nuit); let veille = 0;
+      const nuit = o.WU.uNight.value > 0.55, d = Math.min(dt, 0.1); if (frange) frange.material.uniforms.uT.value = T; vaguesMaj(d, T); grosTemps = houle > (grosTemps ? 0.25 : 0.35); nuitMaj(nuit || grosTemps); let veille = 0;
       for (const q of people) {
-        const vu = q.i < effectif() && !(nuit && (!NUIT[q.role] || veille++ > 2)); if (!!q.nuit !== nuit) { q.nuit = nuit; q.c.root.traverse((m) => { if (m.isMesh) { if (m.userData.ombJ === undefined) m.userData.ombJ = m.castShadow; m.castShadow = !nuit && m.userData.ombJ; } }); } q.c.root.visible = vu; if (q.pl) q.pl.visible = vu; if (q.js) q.js.root.visible = vu; if (!vu) continue;
+        const vu = q.i < effectif() && !rentre(q) && !(nuit && (!NUIT[q.role] || veille++ > 2)); if (!!q.nuit !== nuit) { q.nuit = nuit; q.c.root.traverse((m) => { if (m.isMesh) { if (m.userData.ombJ === undefined) m.userData.ombJ = m.castShadow; m.castShadow = !nuit && m.userData.ombJ; } }); } q.c.root.visible = vu; if (q.pl) q.pl.visible = vu; if (q.js) q.js.root.visible = vu; if (!vu) continue;
         const viv = q.c.gltf && q.c.gltf.viv; if (viv && q.suit !== viv) { q.suit = viv; LY.maillot(q.c, q.col, q.bain); } else if (!viv && q.c.gltf && !q.suit0) { q.suit0 = 1; LY.maillot(q.c, q.col, q.bain); }
         PAS[q.role](q, d, T);
       }
-      S0.ballon.visible = !nuit && people.length > 12;
+      S0.ballon.visible = !nuit && houle < 0.35 && people.length > 12;
     }
     const api = { update, people, vagues, actif: false, get S() { return S; }, reset() { S = null; tried.x = 1e9; tSite = 0; } };
     return api;

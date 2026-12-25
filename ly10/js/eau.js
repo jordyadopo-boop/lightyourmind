@@ -312,11 +312,13 @@
     const DESSOUS = `
           { float up = clamp(-wV.y, 0.0, 1.0), rid = sin(vWp.x * 0.7 + uT) * sin(vWp.z * 0.6 - uT * 0.8), fil = pow(1.0 - abs(sin(vWp.x * 0.9 + sin(vWp.z * 0.7 + uT) * 1.4 + uT * 0.6)), 6.0);
             vec3 uc = mix(vec3(0.05, 0.30, 0.38), vec3(0.50, 0.86, 0.90), smoothstep(0.35, 0.95, up)) + vec3(0.05, 0.09, 0.09) * rid + vec3(0.20, 0.26, 0.24) * fil * up; `;
+    // tempête : l'eau du port perd son turquoise et devient gris-vert, plus sombre
+    { const M = W.water.material, r = ' float qd = vW.z - 63.,'; if (M.fragmentShader && M.fragmentShader.includes(r)) { M.fragmentShader = M.fragmentShader.replace(r, ' { float tm = smoothstep(0.3, 0.9, uSwell); c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * vec3(0.72, 0.92, 0.96), tm * 0.62) * (1. - 0.3 * tm); }\n' + r); M.needsUpdate = true; } }
     function swell(m, rect) {
       m.onBeforeCompile = (sh) => {
-        sh.uniforms.uT = swellT; sh.uniforms.uNightW = WU.uNight; sh.uniforms.uSkA = WU.uSkyA; sh.uniforms.uSkB = WU.uSkyB; sh.uniforms.uSunW = WU.uSun; sh.uniforms.uSunK = WU.uSunK; sh.uniforms.uRect = { value: rect || new THREE.Vector4(1, 1, -1, -1) }; sh.uniforms.tFo = fonds.u; sh.uniforms.uFoO = fonds.o;
+        sh.uniforms.uT = swellT; sh.uniforms.uNightW = WU.uNight; sh.uniforms.uMer = WU.uSwell; sh.uniforms.uSkA = WU.uSkyA; sh.uniforms.uSkB = WU.uSkyB; sh.uniforms.uSunW = WU.uSun; sh.uniforms.uSunK = WU.uSunK; sh.uniforms.uRect = { value: rect || new THREE.Vector4(1, 1, -1, -1) }; sh.uniforms.tFo = fonds.u; sh.uniforms.uFoO = fonds.o;
         sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = 'uniform float uT, uNightW, uSunK; uniform vec3 uSkA, uSkB, uSunW; uniform vec4 uRect; uniform sampler2D tFo; uniform vec3 uFoO; varying vec3 vWp;\n' + LY.RIDES + sh.fragmentShader.replace('#include <fog_fragment>', `{
+        sh.fragmentShader = 'uniform float uT, uNightW, uSunK, uMer; uniform vec3 uSkA, uSkB, uSunW; uniform vec4 uRect; uniform sampler2D tFo; uniform vec3 uFoO; varying vec3 vWp;\n' + LY.RIDES + sh.fragmentShader.replace('#include <fog_fragment>', `{
           vec3 wV = normalize(cameraPosition - vWp); float nk = 1.0 - uNightW * 0.85, dW = length(cameraPosition - vWp), al = 0.97;
           vec3 cW;
           if (cameraPosition.y < vWp.y) {${DESSOUS} cW = uc * (1.0 - uNightW * 0.78); }
@@ -331,6 +333,7 @@
             float pr = 9.0; if (uRect.z > uRect.x) pr = 0.12 * length(max(max(uRect.xy - vWp.xz, vWp.xz - uRect.zw), 0.0)) - 0.47;
             else if (uFoO.z > 0.0) { vec2 fu = (vWp.xz - uFoO.xy) / uFoO.z; vec2 fb = min(fu, 1.0 - fu); if (min(fb.x, fb.y) > 0.0) pr = mix(9.0, texture2D(tFo, fu).r * 4.0 - 0.5, smoothstep(0.0, 0.08, min(fb.x, fb.y))); }
             pr += rd.z * 0.12; cW = mix(cW, vec3(0.20, 0.60, 0.70) * (0.25 + 0.75 * nk), (1.0 - smoothstep(0.1, 2.2, pr)) * 0.45 * (1.0 - fr)); al = mix(al, 1.0, smoothstep(1.6, 3.2, pr)) * smoothstep(0.0, 0.75, pr); } // au large, opaque : le bord du terrain ne se devine plus dessous
+          cW = mix(cW, vec3(dot(cW, vec3(0.3, 0.5, 0.2))) * vec3(0.72, 0.92, 0.96), smoothstep(0.3, 0.9, uMer) * 0.62) * (1.0 - 0.3 * smoothstep(0.3, 0.9, uMer)); // mer grise de tempête
           gl_FragColor = vec4(cW, al); }
           #include <fog_fragment>`).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
           if (vWp.x > uRect.x && vWp.x < uRect.z && vWp.z > uRect.y && vWp.z < uRect.w) discard;
