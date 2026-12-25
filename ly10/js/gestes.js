@@ -21,6 +21,9 @@
     seche: { f(S, u, p) { const m = 0.09 * sn(6 * p); S.racine(0, 0, 0.012 * sn(p), 0, 0.02 * sn(p)); S.tete(-0.34, 0.12 * sn(6 * p), 0.10 * sn(p)); S.bras('R', [0.42, 0.30 + m, 0.62], [-0.02, 0.62, -0.72]); S.bras('L', [0.42, 0.30 - m, 0.62], [-0.02, 0.62, -0.72]); } },
     peche: { m: 'R', f(S, u, p) { const b = cloche(u, 0.55, 0.62, 0.66, 0.78); S.racine(0, 0, 0.012 * sn(p), 0, 0.012 * sn(p)); S.buste(0.05 * b, 0, 0); S.tete(-0.14, 0.10 * sn(p), 0); S.bras('R', [0.16, -0.96, 0.18], [0.90, 0.12 + 0.24 * b, -0.30]); S.bras('L', [0.42, -0.84, 0.02], [0.84, 0.16 + 0.24 * b, -0.46]); } },
     rambarde: { f(S, u, p) { S.racine(-0.10, 0, 0.012 * sn(p), 0, 0.02 * sn(p)); S.buste(-0.30, 0, 0); S.tete(0.18, 0.30 * sn(p), 0); for (const c of 'RL') S.bras(c, [0.60, -0.78, 0.14], [0.86, -0.30, -0.36]); } },
+    /* parapluie dans la main droite : à l'arrêt, et en marchant (jambes et bras gauche du pas ordinaire) */
+    abri: { m: 'R', f(S, u, p) { S.racine(0, 0, 0.012 * sn(p), 0, 0.012 * sn(p)); S.tete(0, 0.16 * sn(p), 0); S.bras('R', [0.34, -0.92, 0.16], [0.80, 0.52, -0.14]); } },
+    abrite: { m: 'R', base: 'neutre', f(S, u, p) { S.bras('R', [0.32, -0.93, 0.16], [0.82, 0.50 + 0.03 * sn(2 * p), -0.14]); } },
     salut: { f(S, u, p) { const b = cloche(u, 0.05, 0.18, 0.50, 0.66); S.racine(0, 0, 0.012 * sn(p), 0, 0); S.tete(0.04 * b, 0.05 * b, 0); S.bras('R', mix([0.05, -0.98, 0.16], [0.30, 0.10, 0.90], b), mix([0.18, -0.97, 0.05], [0.20, 0.95, 0.15 + 0.28 * sn(6 * p)], b)); } }
   };
   const REPRIS = ['parle', 'ecoute', 'rit', 'assis', 'assis2', 'danse1', 'danse2', 'danse3', 'danse4'];
@@ -31,7 +34,7 @@
     const F = LY.Fete, M = LY.Glb.anim.meta, noms = Object.keys(POSES).concat(REPRIS), vars = M.variants.map((_, i) => i), W = M.width, Hm = 2040, N = 40, bl = Math.ceil(vars.length * noms.length * N / Hm), lg = W * bl * 4, out = new Uint16Array(lg * Hm), de = [], main = []; let R = 0;
     for (const v of vars) { de[v] = {}; main[v] = {}; for (const nom of noms) {
       const P = F.POSES, garde = Object.assign({}, P), po = POSES[nom] || garde[nom]; if (!po) continue; for (const k in P) delete P[k]; P[nom] = po;
-      const liste = [v]; liste.join = () => 'gestes' + v + nom; let r; try { r = F.poses(liste); } finally { delete P[nom]; Object.assign(P, garde); }
+      const liste = [v]; liste.join = () => 'gestes' + v + nom; let r; const cl = M.variants[v].clips, att = cl.attente; try { if (po.base && cl[po.base]) cl.attente = cl[po.base]; r = F.poses(liste); } finally { cl.attente = att; delete P[nom]; Object.assign(P, garde); }
       const d = r.tex.image.data; for (let i = 0; i < N; i++, R++) out.set(d.subarray(i * W * 4, (i + 1) * W * 4), (R % Hm) * lg + Math.floor(R / Hm) * W * 4);
       r.tex.image = { data: null, width: 1, height: 1 }; de[v][nom] = { row: R - N, n: N, fps: 10 }; main[v][nom] = r.main[v][nom]; yield; } }
     const tex = new T3.DataTexture(out, W * bl, Hm, T3.RGBAFormat, T3.HalfFloatType); tex.magFilter = tex.minFilter = T3.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true; C = { tex, de, main };

@@ -1,13 +1,20 @@
 # Installables ordinateur de LY10 (Windows .exe, macOS .dmg, Linux AppImage) — lancement manuel uniquement.
+# Chaque système publie son paquet dès qu'il est prêt : si une machine Mac manque chez GitHub, Windows et Linux sortent quand même.
 name: ly10-desktop
 on: workflow_dispatch
 permissions: { contents: write, actions: write }
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - { os: windows-latest, fichier: LY10-Setup.exe }
+          - { os: ubuntu-latest, fichier: LY10.AppImage }
+          - { os: macos-latest, fichier: LY10.dmg }
     runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,25 +23,7 @@ jobs:
         working-directory: ly10/desktop
       - run: npx electron-builder --publish never
         working-directory: ly10/desktop
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ly10-${{ matrix.os }}
-          path: |
-            build/ly10-desktop/LY10.AppImage
-            build/ly10-desktop/LY10-Setup.exe
-            build/ly10-desktop/LY10.dmg
-  release:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { path: art, merge-multiple: true }
       - name: Publier dans la release « desktop »
-        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
-        run: |
-          ls -la art
-          gh release view desktop >/dev/null 2>&1 || gh release create desktop --title "LY10 installables" --notes "Windows, macOS, Linux"
-          gh release upload desktop art/* --clobber
+        run: gh release upload desktop "build/ly10-desktop/${{ matrix.fichier }}" --clobber
       - name: Relancer la publication du site
-        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
         run: gh workflow run ly10-pages.yml --ref main

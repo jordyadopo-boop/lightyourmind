@@ -844,7 +844,7 @@
       const wanted = (LY.wanted && LY.wanted.level) || 0;
       peds.forEach((p, i) => {
         if (!p || !p.c) return;
-        if (p.id === -1) return; const um = (p.id === undefined ? i : p.id) % 5 < 3;   // le parapluie appartient à la personne
+        if (p.id === -1) return; const um = p.id === undefined && i % 5 < 3;   // les habitants tiennent le leur (js/habitants-vie.js)
         if (rain > 0.3 && um && !p.umb) { p.umb = new THREE.Mesh(umbG, umbMats[i % 4]); p.c.root.add(p.umb); }
         if (p.umb) p.umb.visible = rain > 0.3 && um;
         p.mul = rush ? 1.25 : lunch ? 0.85 : 1;

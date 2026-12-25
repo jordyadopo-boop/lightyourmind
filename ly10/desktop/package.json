@@ -1,7 +1,7 @@
 {
   "name": "ly10",
   "productName": "LY10",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "LY10 — monde ouvert 3D (version ordinateur)",
   "main": "main.js",
   "author": "LY10",
@@ -19,6 +19,7 @@
     },
     "files": [
       "main.js",
+      "maj.js",
       "preload.js",
       "icon.png",
       {
@@ -32,17 +33,15 @@
           "!site/**",
           "!captures/**",
           "!promo/**",
-          "!DESIGN.md",
-          "!bande-annonce.mp4"
+          "!tools/**",
+          "!*.md",
+          "!bande-annonce.mp4",
+          "!ship_mobile.png",
+          "!.gitignore"
         ]
       }
     ],
-    "publish": [
-      {
-        "provider": "generic",
-        "url": "https://ly10-game.workers.dev/mises-a-jour/"
-      }
-    ],
+    "publish": null,
     "linux": {
       "target": [
         "AppImage"
@@ -76,8 +75,5 @@
   "devDependencies": {
     "electron": "33.4.11",
     "electron-builder": "25.1.8"
-  },
-  "dependencies": {
-    "electron-updater": "^6.3.9"
   }
 }
