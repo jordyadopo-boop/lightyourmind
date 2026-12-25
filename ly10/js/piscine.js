@@ -22,33 +22,14 @@
       float s = max(dot(d, L), 0.); j += vec3(1., .86, .62) * (pow(s, 24.) * .35 + pow(s, 420.) * 2.5);
       return mix(j, vec3(.02, .035, .08) + vec3(.10, .07, .05) * pow(1. - clamp(y, 0., 1.), 6.), nuit); }`;
 
-  LY.makePiscine = function (o) {
-    const { scene, W, P, camera, renderer, sun, life, fade, toast } = o;
-    const H = LY.HOTEL.H; if (!H) return null;
-    const C = new THREE.Vector3(-112.5, H, -112.5), SOL = H + D;
-    const root = new THREE.Group(); root.name = 'piscine'; root.position.copy(C); root.visible = false; scene.add(root);
-    const gDecor = new THREE.Group(), gVie = new THREE.Group(); gVie.name = 'piscine-vie'; root.add(gDecor, gVie);
-    const tel = () => (LY.gfx.lod | 0) < 2;
-    const U = { uT: { value: 0 }, uC: { value: C }, uNuit: { value: 0 }, uIbl: { value: 0.55 }, uL: { value: new THREE.Vector3(0, 1, 0) }, uGout: { value: null },
-      uCorps: { value: [0, 1, 2].map(() => new THREE.Vector3(0, 0, -1)) } };
-    const TL = new THREE.TextureLoader();
-    const img = (f, rep) => { const t = TL.load(f); if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = tel() ? 4 : 8; return t; };
-
-    /* ---------- Environnement (reflets) : ciel bleu, terrasse claire, bassin ---------- */
-    let env = null;
-    function faitEnv() {
-      const es = new THREE.Scene(), m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { L: { value: LY.SUN_DIR.clone() } },
-        vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-        fragmentShader: `varying vec3 v; uniform vec3 L; ${G_CIEL}
-          void main(){ vec3 d = normalize(v), c = cielP(d, L, 0.); float a = atan(d.z, d.x);
-            float tour = step(d.y, .10 + .16 * fract(sin(floor(a * 5.) * 91.7) * 437.5)) * step(.0, d.y); c = mix(c, vec3(.62, .60, .58), tour * .75);
-            if (d.y < 0.) { c = mix(vec3(.74, .67, .56), vec3(.50, .45, .38), smoothstep(0., -1., d.y)); c = mix(c, vec3(.12, .46, .60), smoothstep(.2, .7, dot(normalize(d.xz + 1e-4), vec2(-.7, .7))) * .8); }
-            gl_FragColor = linearToOutputTexel(vec4(c, 1.)); }` });
-      es.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 20), m));
-      const pm = new THREE.PMREMGenerator(renderer); env = pm.fromScene(es, 0.01).texture; pm.dispose(); m.dispose();
-    }
-
-    /* ---------- Gouttelettes d'eau : relief tuilable (rg = pente, b = présence) ---------- */
+  /* ---------- Personnages complets (partagés entre les lieux) : peau, cheveux, tissus, regard, lampes de nuit ----------
+     o : { U (uNuit, uIbl, uL…), env() (reflets), img, tel() } ; U.uLa / U.uLc : lampes (xyz monde + portée, couleur). */
+  const NL = 6;
+  LY.Heros = function (o) {
+    const { U, env, img, tel } = o, CH = THREE.ShaderChunk, mats = [], gens = [];
+    U.uGout = U.uGout || { value: null }; U.uPore = { value: null };
+    U.uLa = { value: Array.from({ length: NL }, () => new THREE.Vector4(0, -999, 0, 1)) }; U.uLc = { value: Array.from({ length: NL }, () => new THREE.Vector3()) };
+    /* Gouttelettes d'eau : relief tuilable (rg = pente, b = présence) */
     function gouttes() {
       const N = 256, h = new Float32Array(N * N), d = new Uint8Array(N * N * 4); let s = 77; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
       for (let k = 0; k < 120; k++) { const x = r() * N, y = r() * N, R = 1.6 + Math.pow(r(), 3) * 6, e = 1 + r() * 0.5;
@@ -57,30 +38,49 @@
         d[p * 4] = Math.max(0, Math.min(255, 128 - gx * 45)); d[p * 4 + 1] = Math.max(0, Math.min(255, 128 - gy * 45)); d[p * 4 + 2] = h[p] > 0 ? 255 : 0; d[p * 4 + 3] = 255; }
       const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
     }
+    function pores() { // grain de peau tuilable : pores et fines rides croisées (rg = pente, b = creux)
+      const N = 256, h = new Float32Array(N * N).fill(9), d = new Uint8Array(N * N * 4); let s = 4242; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, K = 26, e = N / K, px = [];
+      for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) px.push([(i + r()) * e, (j + r()) * e, 0.6 + r() * 0.8]);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const ci = Math.floor(x / e), cj = Math.floor(y / e); let a = 99, b = 99, w = 1;
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const q = px[((cj + j + K) % K) * K + (ci + i + K) % K]; let dx = Math.abs(q[0] - x), dy = Math.abs(q[1] - y); dx = Math.min(dx, N - dx); dy = Math.min(dy, N - dy); const l = Math.hypot(dx, dy); if (l < a) { b = a; a = l; w = q[2]; } else if (l < b) b = l; }
+        h[y * N + x] = Math.min(1, (b - a) / 3.2) * 0.55 - Math.exp(-a * a / (1.5 * w * w)) * 0.9 * w; }
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const p = y * N + x, gx = h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N], gy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x], c = (v) => Math.max(0, Math.min(255, v));
+        d[p * 4] = c(128 - gx * 90); d[p * 4 + 1] = c(128 - gy * 90); d[p * 4 + 2] = c(150 + h[p] * 130); d[p * 4 + 3] = 255; }
+      const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+    }
 
-    /* ---------- Matières ---------- */
-    const CH = THREE.ShaderChunk, mats = [];
-    const lie = (m, cle, f) => { m.envMap = env; m.onBeforeCompile = (s) => { Object.assign(s.uniforms, U, m.userData.u || {});
-      s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n iblIrradiance *= uIbl;').replace('#include <common>', '#include <common>\nuniform float uIbl;\n'); f(s); }; m.customProgramCacheKey = () => 'piscine-' + cle; mats.push(m); return m; };
+    /* Lampes de nuit calculées dans la matière : aucune vraie lumière ajoutée à la scène, donc aucune recompilation du reste de la ville. */
+    const LAMPES = `
+      if (uNuit > .02) for (int i = 0; i < ${NL}; i++) { vec3 vl = (viewMatrix * vec4(uLa[i].xyz, 1.)).xyz + vViewPosition; float dl = length(vl), po = uLa[i].w; if (dl < po) {
+        IncidentLight lm; lm.direction = vl / dl; lm.visible = true; float at = 1. - pow(dl / po, 4.); lm.color = uLc[i] * uNuit * at * at / (1. + dl * dl * .35); RE_Direct(lm, geometry, material, reflectedLight); } }`;
+    const lie = (m, cle, f) => { m.envMap = env(); m.onBeforeCompile = (s) => { Object.assign(s.uniforms, U, m.userData.u || {});
+      s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n iblIrradiance *= uIbl;' + LAMPES).replace('#include <common>', `#include <common>\nuniform float uIbl; uniform vec4 uLa[${NL}]; uniform vec3 uLc[${NL}];\n` + (m.userData.sansNuit ? '' : 'uniform float uNuit;\n')); f(s); }; m.customProgramCacheKey = () => 'piscine-' + cle; mats.push(m); return m; };
 
-    /* Corps : respiration, tête mobile, occlusion précalculée. */
-    const CORPS_V = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 _ly; varying vec3 vLy; uniform float uResp; uniform vec3 uCou; uniform mat3 uTete;')
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = mix(objectNormal, uTete * objectNormal, _ly.y); vLy = _ly;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normal * _ly.x * uResp * .006; transformed = mix(transformed, uCou + uTete * (transformed - uCou), _ly.y);'); };
+    /* Corps : respiration, tête mobile, occlusion précalculée ; visage : paupières (_cli) et sourire (_sou) ; yeux : rotation autour du centre du globe. */
+    const CORPS_V = (s, g) => { const vis = g === 'yeux' ? 'transformed = _cli + uOeil * (transformed - _cli);' : g === 'visage' ? 'transformed += _cli * uFace.x + _sou * uFace.y;' : '';
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 _ly, _cli, _sou; varying vec3 vLy; uniform float uResp; uniform vec3 uCou; uniform mat3 uTete, uOeil; uniform vec2 uFace;' + (g === 'poils' ? ' varying vec3 vTg, vCo; varying vec2 vMe;' : ''))
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = mix(objectNormal, uTete * objectNormal, _ly.y); vLy = _ly;' + (g === 'yeux' ? ' objectNormal = uOeil * objectNormal;' : '') + (g === 'poils' ? ' vTg = normalMatrix * mix(_cli, uTete * _cli, _ly.y); vCo = _sou; vMe = uv;' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vis + ' transformed += normal * _ly.x * uResp * .006; transformed = mix(transformed, uCou + uTete * (transformed - uCou), _ly.y);'); };
     const AO_F = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', 'float aoL = clamp(vLy.z, 0., 1.); reflectedLight.indirectDiffuse *= pow(vec3(aoL), vec3(.7, 1., 1.1)); reflectedLight.indirectSpecular *= clamp(aoL * aoL * 1.2, 0., 1.);'); };
     const PEAU_L = CH.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += ( 1.0 - clearcoatDHR ) * irradiance * BRDF_Diffuse_Lambert( material.diffuseColor );',
-      `vec3 wS = vec3(.32, .13, .07); vec3 dS = max((dot(geometry.normal, directLight.direction) + wS) / (1. + wS), 0.);
+      `vec3 wS = vec3(.21, .12, .08); vec3 dS = max((dot(geometry.normal, directLight.direction) + wS) / (1. + wS), 0.);
        reflectedLight.directDiffuse += ( 1.0 - clearcoatDHR ) * dS * directLight.color * PI * BRDF_Diffuse_Lambert( material.diffuseColor );`);
     const PEAU_B = CH.lights_fragment_begin.replace(/directLight\.color \*= (all\( bvec2\( directLight\.visible, receiveShadow \) \) \? getShadow\( directionalShadowMap[^;]*: 1\.0);/, 'directLight.color *= pow(vec3(max($1, 1e-4)), vec3(.62, 1., 1.12));');
+    const SOMBRE = /directLight\.color \*= (all\( bvec2\( directLight\.visible, receiveShadow \) \) \? getShadow\( directionalShadowMap[^;]*: 1\.0);/;
+    const BRUIT = 'float hP(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } float nP(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hP(i), hP(i + vec2(1, 0)), f.x), mix(hP(i + vec2(0, 1)), hP(i + vec2(1, 1)), f.x), f.y); }';
+    /* Peau : pores, zones grasses et mouillées distinctes (le vernis n'est posé que là où il y a de l'eau ou du gras). */
     function peau(n, h) {
-      const m = new THREE.MeshPhysicalMaterial({ map: img('assets/heros/' + n + '_peau' + (tel() ? '_m' : '') + '.jpg'), normalMap: img('assets/heros/' + n + '_relief.jpg'), roughness: h.rug || 0.5, clearcoat: h.eau, clearcoatRoughness: 0.2, envMapIntensity: 0.8 });
+      const m = new THREE.MeshPhysicalMaterial({ map: img('assets/heros/' + n + '_peau' + (tel() ? '_m' : '') + '.jpg'), normalMap: img('assets/heros/' + n + '_relief.jpg'), roughness: h.rug || 0.5, clearcoat: 1, clearcoatRoughness: 0.3, envMapIntensity: 0.7 });
       m.map.flipY = m.normalMap.flipY = false; m.normalScale.set(0.9, 0.9); m.color.set(h.peau || 0xffffff); m.userData.u = h.u;
-      return lie(m, 'peau' + (tel() ? 'm' : ''), (s) => { CORPS_V(s); AO_F(s);
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLy; uniform sampler2D uGout; uniform float uMouille; vec4 rlP; vec4 gtP;')
-          .replace('#include <map_fragment>', `#include <map_fragment>\n rlP = texture2D(normalMap, vUv); gtP = texture2D(uGout, vUv * 27.); gtP.z *= uMouille * (1. - vLy.y * .85);`)
-          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + (rlP.b - .5) * .5, .2, .9); roughnessFactor = mix(roughnessFactor, .12, gtP.z * .7);')
-          .replace('#include <normal_fragment_maps>', `vec3 mapN; mapN.xy = (rlP.xy * 2. - 1.) * normalScale + (gtP.xy * 2. - 1.) * gtP.z * .5; mapN.z = sqrt(max(1. - dot(mapN.xy, mapN.xy), .05)); normal = perturbNormal2Arb(-vViewPosition, normal, mapN, faceDirection);`)
-          .replace('#include <clearcoat_normal_fragment_maps>', 'clearcoatNormal = normalize(mix(geometryNormal, normal, .75));')
+      return lie(m, 'peau' + (tel() ? 'm' : ''), (s) => { CORPS_V(s, 'visage'); AO_F(s);
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLy; uniform sampler2D uGout, uPore; uniform float uMouille; vec4 rlP, gtP, poP; float eauP, graP;' + BRUIT)
+          .replace('#include <map_fragment>', `#include <map_fragment>\n rlP = texture2D(normalMap, vUv); gtP = texture2D(uGout, vUv * 27.); poP = texture2D(uPore, vUv * 46.);
+            eauP = uMouille * (1. - vLy.y * .9) * smoothstep(.34, .62, nP(vUv * 17.) * .65 + nP(vUv * 53.) * .35); graP = smoothstep(.50, .18, rlP.b); gtP.z *= smoothstep(.15, .6, eauP);
+            diffuseColor.rgb *= (.90 + .17 * poP.b) * (1. - .10 * eauP); diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), diffuseColor.rgb, .74) * vec3(1.02, 1.05, 1.07);`)
+          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + .06 + (rlP.b - .5) * .55 + (.6 - poP.b) * .16 - eauP * .10, .22, .92); roughnessFactor = mix(roughnessFactor, .12, gtP.z * .7);')
+          .replace('#include <normal_fragment_maps>', `vec3 mapN; mapN.xy = (rlP.xy * 2. - 1.) * normalScale + (poP.xy * 2. - 1.) * .34 * (1. - eauP * .5) + (gtP.xy * 2. - 1.) * gtP.z * .5; mapN.z = sqrt(max(1. - dot(mapN.xy, mapN.xy), .05)); normal = perturbNormal2Arb(-vViewPosition, normal, mapN, faceDirection);`)
+          .replace('#include <clearcoat_normal_fragment_maps>', 'clearcoatNormal = normalize(mix(geometryNormal, normal, .8));')
+          .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.clearcoat = clamp(eauP * .5 + graP * .16 + gtP.z * .4, 0., .85); material.clearcoatRoughness = mix(.42, .13, clamp(eauP + gtP.z, 0., 1.));')
           .replace('#include <lights_physical_pars_fragment>', PEAU_L).replace('#include <lights_fragment_begin>', PEAU_B); });
     }
     function fleurs() { // imprimé de short : fleurs claires et feuilles sur fond bleu nuit
@@ -100,14 +100,94 @@
       else if (p === 'lunettes') m = new THREE.MeshPhysicalMaterial({ color: h.lunettes || 0x0c0a09, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.2, side: THREE.DoubleSide });
       else if (/^maillot/.test(p)) m = new THREE.MeshPhysicalMaterial({ color: h.maillot || 0xffffff, map: h.fleurs ? fleurs() : null, roughness: h.sec ? 0.72 : 0.5, clearcoat: h.sec ? 0 : 0.25, clearcoatRoughness: 0.4, side: THREE.DoubleSide, envMapIntensity: 0.6 });
       else m = new THREE.MeshPhysicalMaterial({ color: h.casquette || 0x2a5fa8, roughness: 0.82, side: THREE.DoubleSide, envMapIntensity: 0.5 });
-      m.userData.u = u; return lie(m, p === 'yeux' ? 'yeux' : 'tissu', (s) => { CORPS_V(s); AO_F(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLy;'); });
+      m.userData.u = u; return lie(m, p === 'yeux' ? 'yeux' : 'tissu', (s) => { CORPS_V(s, p); AO_F(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLy;'); });
     }
-    function poils(n, p, h, bord) { // cheveux, sourcils, cils : une passe nette, puis les bords fondus
-      const m = new THREE.MeshStandardMaterial({ map: img('assets/heros/' + n + '_' + p + '.webp'), roughness: 0.42, side: THREE.DoubleSide, envMapIntensity: 0.55 });
-      m.map.flipY = false; m.color.set(p === 'cheveux' ? h.cheveux : h.sourcils || 0x8a7a70); m.userData.u = h.u;
+    /* Cheveux, sourcils, cils : une passe nette, puis les bords fondus. Cheveux et mèches : deux reflets étirés le long du cheveu, racine sombre, pointe claire et effilée. */
+    function poils(n, p, h, bord) {
+      const mec = p === 'meches', che = mec || p === 'cheveux';
+      const m = new THREE.MeshStandardMaterial({ map: img('assets/heros/' + n + '_' + (mec ? 'cheveux' : p) + '.webp'), roughness: che ? 0.68 : 0.42, side: THREE.DoubleSide, envMapIntensity: che ? 0.35 : 0.55 });
+      m.map.flipY = false; m.color.set(che ? h.cheveux : h.sourcils || 0x8a7a70); m.userData.u = h.u;
       if (bord) { m.transparent = true; m.depthWrite = false; m.depthFunc = THREE.LessDepth; m.alphaTest = 0.03; } else m.alphaTest = p === 'cheveux' ? 0.5 : 0.35;
-      return lie(m, 'poils', (s) => { CORPS_V(s); AO_F(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLy;'); });
+      return lie(m, mec ? 'meches' : che ? 'cheveux' : p === 'cils' ? 'cils' : 'poils', (s) => { CORPS_V(s, che ? 'poils' : p === 'cils' ? 'visage' : ''); AO_F(s);
+        let q = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLy;' + (che ? ' varying vec3 vTg, vCo; varying vec2 vMe; vec3 soD = vec3(0., 1., 0.), soC = vec3(0.); float grP = .5;' + BRUIT : ''));
+        if (mec) q = q.replace('#include <map_fragment>', `float id = floor(vMe.x), fx = fract(vMe.x), ty = vMe.y, nb = 5. + floor(hP(vec2(id, 3.)) * 4.), xs = fx + sin(ty * 5. + id) * .05 * ty, br = floor(xs * nb), bx = fract(xs * nb) - .5, al = hP(vec2(br, id));
+            float larg = .46 * (1. - smoothstep(.55 + al * .25, .82 + al * .18, ty)) * smoothstep(0., .06, ty + al * .05), aa = max(fwidth(xs * nb), .05); grP = al;
+            float coP = smoothstep(larg + aa * .5, larg - aa * .5, abs(bx)); coP = mix(coP, larg * 1.7, smoothstep(.5, 1.1, aa)); coP *= step(.001, larg) * smoothstep(0., .04, fx) * smoothstep(1., .96, fx);
+            diffuseColor.rgb *= vCo * (.55 + .75 * smoothstep(0., .8, ty)) * (.72 + .6 * al); diffuseColor.a = coP;`);
+        else if (che) q = q.replace('#include <map_fragment>', '#include <map_fragment>\n grP = nP(vMe * 420.); diffuseColor.rgb *= .82 + .36 * grP;');
+        if (che) q = q.replace('#include <lights_fragment_begin>', CH.lights_fragment_begin.replace(SOMBRE, 'directLight.color *= $1; if (UNROLLED_LOOP_INDEX == 0) { soD = directLight.direction; soC = directLight.color; }'))
+          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+            { vec3 tH = normalize(vTg + 1e-5), nH = geometry.normal, hH = normalize(soD + geometry.viewDir); float jt = (grP - .5) * .22; vec3 t1 = normalize(tH + nH * (.10 + jt)), t2 = normalize(tH + nH * (-.14 + jt));
+              float a1 = dot(t1, hH), a2 = dot(t2, hH), fa = smoothstep(-.15, .5, dot(nH, soD)); reflectedLight.directSpecular += soC * fa * (vec3(1., .93, .84) * .085 * pow(max(1. - a1 * a1, 0.), 70.) + diffuseColor.rgb * 1.1 * pow(max(1. - a2 * a2, 0.), 16.)); }`);
+        s.fragmentShader = q; });
     }
+
+    /* ---------- Montage et vie ---------- */
+    const mesh = (g, m, om) => { const q = new THREE.Mesh(g, m); q.castShadow = om !== false; q.receiveShadow = true; return q; };
+    const eul = new THREE.Euler(), m4 = new THREE.Matrix4(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), qt = new THREE.Quaternion(), ha = (n) => { const x = Math.sin(n * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); };
+    /* geos : pièces du GLB (+ cou) ; h : apparence (peau, eau, mouille, rug, cheveux, maillot…) */
+    function monte(n, geos, h, parent) {
+      if (!U.uGout.value) U.uGout.value = gouttes(); if (!U.uPore.value) U.uPore.value = pores();
+      const g = new THREE.Group(), tete = new THREE.Group(); g.name = 'heros-' + n; g.rotation.order = 'YXZ'; tete.position.copy(geos.cou); g.add(tete);
+      const u = h.u = { uResp: { value: 0 }, uCou: { value: geos.cou }, uTete: { value: new THREE.Matrix3() }, uOeil: { value: new THREE.Matrix3() }, uFace: { value: new THREE.Vector2() }, uMouille: { value: h.mouille || 0 } };
+      for (const k in geos) { if (k === 'cou') continue; const geo = geos[k];
+        if (/^(cheveux|meches|sourcils|cils)$/.test(k)) {
+          const q = mesh(geo, poils(n, k, h, false), k === 'cheveux'); if (k === 'cheveux') q.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: q.material.map, alphaTest: 0.5, side: THREE.DoubleSide }); g.add(q);
+          if (!tel() || k === 'sourcils' || k === 'cils') { const f = mesh(geo, poils(n, k, h, true), false); f.renderOrder = k === 'meches' ? 4 : 3; g.add(f); }
+        } else g.add(mesh(geo, k === 'peau' ? peau(n, h) : piece(n, k, h), k !== 'yeux')); }
+      g.traverse((q) => { if (q.isMesh) q.frustumCulled = false; });
+      const p = { n, g, tete, u, ph: gens.length * 1.9, av: new THREE.Vector3(0, 0, 1), oe: new THREE.Vector3().copy(geos.cou), y: 0, x: 0, ry: 0, rx: 0 };
+      if (geos.yeux && geos.yeux.attributes._cli) { // regard au repos : sommet de la cornée, le point le plus loin du centre du globe
+        const a = geos.yeux.attributes.position, c = geos.yeux.attributes._cli; let mx = 0; p.oe.set(0, 0, 0);
+        for (let i = 0; i < a.count; i++) { v1.fromBufferAttribute(a, i).sub(v2.fromBufferAttribute(c, i)); p.oe.add(v2); mx = Math.max(mx, v1.length()); } p.oe.divideScalar(a.count); p.av.set(0, 0, 0);
+        for (let i = 0; i < a.count; i++) { v1.fromBufferAttribute(a, i).sub(v2.fromBufferAttribute(c, i)); if (v1.length() > mx * 0.985) p.av.add(v1); } p.av.normalize(); }
+      parent.add(g); gens.push(p); return p;
+    }
+    /* Respiration, petits mouvements de tête, clignements irréguliers, regard qui se pose, sourire qui va et vient ; de près, on vous regarde. */
+    function anime(dt, T, cam) {
+      const e = 1 - Math.exp(-dt * 3), e2 = 1 - Math.exp(-dt * 26);
+      for (const q of gens) { const t = T + q.ph * 3, u = q.u; u.uResp.value = Math.sin(t * 1.5) * 0.5 + 0.5;
+        const k = Math.floor(t / 3.7), t0 = (k + 0.15 + ha(k + q.ph) * 0.6) * 3.7, cl = (d) => d < 0 || d > 0.26 ? 0 : d < 0.09 ? d / 0.09 : 1 - (d - 0.09) / 0.17; u.uFace.value.set(Math.max(cl(t - t0), ha(k + 9) > 0.75 ? cl(t - t0 - 0.34) : 0) * 0.96, Math.max(0, Math.sin(t * 0.37) * 0.6 + Math.sin(t * 0.23 + 2) * 0.5) * 0.42);
+        // vers où regarder, dans le repère du corps
+        v1.copy(cam); q.g.worldToLocal(v1); v1.sub(q.oe); const d = v1.length(); v1.divideScalar(d || 1); const ay = Math.atan2(q.av.x, q.av.z), ax = Math.asin(q.av.y); let dy = Math.atan2(v1.x, v1.z) - ay, dx = Math.asin(v1.y) - ax; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        const j = Math.floor(t / 1.9), vu = d < 5 && Math.abs(dy) < 0.75 && Math.abs(dx) < 0.6 && ha(Math.floor(t / 6.1) + q.ph) < 0.8, ry = vu ? Math.max(-0.28, Math.min(0.28, dy * 0.55)) : 0, rx = vu ? Math.max(-0.14, Math.min(0.14, dx * 0.4)) : 0;
+        q.ry += (ry - q.ry) * e * 0.5; q.rx += (rx - q.rx) * e * 0.5;
+        eul.set(Math.sin(t * 0.43) * 0.030 - q.rx, Math.sin(t * 0.31) * 0.06 + Math.sin(t * 0.13) * 0.045 + q.ry, Math.sin(t * 0.19 + 1) * 0.025, 'YXZ'); q.tete.rotation.copy(eul); m4.makeRotationFromEuler(eul); u.uTete.value.setFromMatrix4(m4);
+        const jy = vu ? dy - eul.y : (ha(j * 3 + q.ph) - 0.5) * 0.42, jx = vu ? dx + eul.x : (ha(j * 5 + q.ph) - 0.5) * 0.16; q.y += (Math.max(-0.42, Math.min(0.42, jy)) - q.y) * e2; q.x += (Math.max(-0.22, Math.min(0.22, jx)) - q.x) * e2;
+        // rotation de l'œil : de l'axe au repos vers l'axe voulu
+        v2.set(Math.sin(ay + q.y) * Math.cos(ax + q.x), Math.sin(ax + q.x), Math.cos(ay + q.y) * Math.cos(ax + q.x)); qt.setFromUnitVectors(q.av, v2); u.uOeil.value.setFromMatrix4(m4.makeRotationFromQuaternion(qt)); }
+    }
+    return { mats, gens, lie, monte, anime, mesh, vider() { for (const m of mats) m.dispose(); mats.length = 0; gens.length = 0; } };
+  };
+
+  LY.makePiscine = function (o) {
+    const { scene, W, P, camera, renderer, sun, life, fade, toast } = o;
+    const H = LY.HOTEL.H; if (!H) return null;
+    const C = new THREE.Vector3(-112.5, H, -112.5), SOL = H + D;
+    const root = new THREE.Group(); root.name = 'piscine'; root.position.copy(C); root.visible = false; scene.add(root);
+    const gDecor = new THREE.Group(), gVie = new THREE.Group(); gVie.name = 'piscine-vie'; root.add(gDecor, gVie);
+    const tel = () => (LY.gfx.lod | 0) < 2;
+    const U = { uT: { value: 0 }, uC: { value: C }, uNuit: { value: 0 }, uIbl: { value: 0.55 }, uL: { value: new THREE.Vector3(0, 1, 0) }, uGout: { value: null },
+      uCorps: { value: [0, 1, 2].map(() => new THREE.Vector3(0, 0, -1)) } };
+    const TL = new THREE.TextureLoader();
+    let attend = 0; const fini = () => { attend--; }; // images en route : les personnages n'apparaissent qu'une fois leur peau chargée
+    const img = (f, rep) => { attend++; const t = TL.load(f, fini, undefined, fini); if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = tel() ? 4 : 8; return t; };
+
+    /* ---------- Environnement (reflets) : ciel bleu, terrasse claire, bassin ---------- */
+    let env = null;
+    function faitEnv() {
+      const es = new THREE.Scene(), m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { L: { value: LY.SUN_DIR.clone() } },
+        vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+        fragmentShader: `varying vec3 v; uniform vec3 L; ${G_CIEL}
+          void main(){ vec3 d = normalize(v), c = cielP(d, L, 0.); float a = atan(d.z, d.x);
+            float tour = step(d.y, .10 + .16 * fract(sin(floor(a * 5.) * 91.7) * 437.5)) * step(.0, d.y); c = mix(c, vec3(.62, .60, .58), tour * .75);
+            if (d.y < 0.) { c = mix(vec3(.74, .67, .56), vec3(.50, .45, .38), smoothstep(0., -1., d.y)); c = mix(c, vec3(.12, .46, .60), smoothstep(.2, .7, dot(normalize(d.xz + 1e-4), vec2(-.7, .7))) * .8); }
+            gl_FragColor = linearToOutputTexel(vec4(c, 1.)); }` });
+      es.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 20), m));
+      const pm = new THREE.PMREMGenerator(renderer); env = pm.fromScene(es, 0.01).texture; pm.dispose(); m.dispose();
+    }
+
+    const HR = LY.Heros({ U, env: () => env, img, tel }), { mats, gens, lie, mesh } = HR;
 
     /* Décor fixe : textures posées selon la position dans le monde. */
     const MONDE_V = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW, vNw, vLo;')
@@ -145,6 +225,7 @@
       fraise: { rug: 0.35, cc: 0.7, f: `vec2 k = vec2(atan(vLo.z, vLo.x - .045) * 5., vLo.y * 190.); k.x += step(1., mod(k.y, 2.)) * .5; vec2 f = fract(k) - .5; float g = smoothstep(.2, .1, length(f * vec2(1.4, 1.))); diffuseColor.rgb = mix(vec3(.80, .05, .05), vec3(.95, .75, .35), g); rugD = .35; relD = -g * .0006;` },
       menthe: { rug: 0.5, ds: 1, f: `diffuseColor.rgb = vec3(.20, .47, .16) * (.8 + .4 * n2(vLo.xy * 300.)); totalEmissiveRadiance += vec3(.03, .09, .02) * (1. - uNuit); rugD = .5; relD = 0.;` },
       paille: { rug: 0.4, f: `diffuseColor.rgb = mix(vec3(.95), vec3(.80, .12, .12), step(.5, fract(vLo.y * 60. + atan(vLo.z, vLo.x) * .16))); rugD = .4; relD = 0.;` },
+      lueur: { rug: 0.4, cc: 0.4, f: `diffuseColor.rgb = vec3(.94, .91, .85); rugD = .4; relD = 0.; totalEmissiveRadiance += vec3(1.5, 1.02, .58) * uNuit;` },
       glace: { rug: 0.05, c: 0xeaf4f6, tr: 0.45 }, verre: { rug: 0.02, c: 0xdfeef0, tr: 0.2, cc: 1 }, pied: { rug: 0.12, c: 0x9fb4ba }
     };
     const decM = {};
@@ -156,7 +237,7 @@
       m.userData.u = { uTex: { value: k === 'bois' ? tBois : tDalle }, uCol: { value: new THREE.Color(col || 0xffffff) } };
       m.extensions = { derivatives: true };
       decM[id] = lie(m, 'dec-' + k, (s) => { MONDE_V(s);
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW, vNw, vLo; uniform float uT, uNuit; uniform vec3 uC, uCol; uniform sampler2D uTex; float rugD = ${d.rug.toFixed(3)}, relD = 0.; ${G_BASSIN}`)
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW, vNw, vLo; uniform float uT; uniform vec3 uC, uCol; uniform sampler2D uTex; float rugD = ${d.rug.toFixed(3)}, relD = 0.; ${G_BASSIN}`)
           .replace('#include <map_fragment>', (d.f || '') + (d.cc || d.metal || k === 'noir' || k === 'vitre' ? '' : k === 'carreau' ? ' diffuseColor.rgb *= .62;' : ' diffuseColor.rgb *= vec3(.55, .53, .50);')).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rugD;')
           .replace('#include <normal_fragment_maps>', d.f ? `{ vec3 X = dFdx(vViewPosition), Y = dFdy(vViewPosition); vec3 rA = cross(Y, normal), rB = cross(normal, X); float dt = dot(X, rA); vec3 g = sign(dt) * (dFdx(relD) * rA + dFdy(relD) * rB); normal = normalize(abs(dt) * normal + clamp(g, -abs(dt) * .6, abs(dt) * .6)); }` : ''); });
       return decM[id];
@@ -183,7 +264,6 @@
 
     /* ---------- Chargement ---------- */
     const ch = (f) => new Promise((res, rej) => new THREE.GLTFLoader().load(f, (g) => { const m = {}; g.scene.updateMatrixWorld(true); g.scene.traverse((q) => { if (q.isMesh) m[q.name] = q.geometry; else if (q.name === 'cou') m.cou = q.position.clone(); }); res(m); }, undefined, rej));
-    const mesh = (g, m, om) => { const q = new THREE.Mesh(g, m); q.castShadow = om !== false; q.receiveShadow = true; return q; };
     const suf = () => tel() ? '_m' : '';
     let etat = 0, vieE = 0, OBJ = null;
     function objet(nom, col) { // objet Sculta complet (un maillage par matière)
@@ -199,13 +279,15 @@
     [-4.0, 0, 4.0].forEach((a) => { const p = loc(a, -6.9), q = loc(a, -6.0); PA.push({ x: p[0], z: p[1], r: vers }); TA.push({ x: q[0], z: q[1], r: vers }); });
     [[-7.0, -6.2], [-2.0, -7.6], [2.0, -7.6], [7.0, -6.2]].forEach(([a, b], i) => { const p = loc(a, b); BAC.push({ x: p[0], z: p[1], r: i * 1.7 }); });
     [[-12.6, -12.6], [12.6, -12.6], [-12.6, 4], [12.6, 3]].forEach(([x, z], i) => BAC.push({ x, z, r: i * 2.1 }));
+    // six lampes à globe autour de la terrasse : éteintes le jour, chaudes la nuit (éclairage calculé dans les matières, sans lumière three)
+    const LAMP = [[-8.9, -3.2], [8.9, -3.2], [-8.9, 4.2], [8.9, 4.2], [-4.9, 7.0], [4.9, 7.0]].map(([a, b], i) => { const p = loc(a, b); U.uLa.value[i].set(C.x + p[0], SOL + 1.32, C.z + p[1], 8.5); U.uLc.value[i].set(1.9, 1.22, 0.66); return { x: p[0], z: p[1], r: i }; });
 
     function charge() {
-      etat = 1; if (!env) faitEnv(); if (!U.uGout.value) U.uGout.value = gouttes();
+      etat = 1; if (!env) faitEnv(); 
       const s = suf();
       Promise.all([ch('assets/piscine/piscine' + s + '.glb'), ch('assets/piscine/piscine_objets' + s + '.glb')]).then(([p, ob]) => {
         OBJ = ob; for (const k in p) { const q = mesh(p[k], decor(k), k !== 'vitre' && k !== 'carreau'); q.name = 'piscine-' + k; gDecor.add(q); }
-        faitEau(); serie('transat', TR, 0x9fb7bd); serie('parasol', PA); serie('table', TA); serie('bac', BAC);
+        faitEau(); serie('transat', TR, 0x9fb7bd); serie('parasol', PA); serie('table', TA); serie('bac', BAC); serie('lampe', LAMP);
         etat = 2; palmes(); if (vieE === 1) vieE = 0;
       }).catch((e) => { etat = -1; console.warn('LY10 : terrasse de l\'hôtel indisponible.', e && e.message); });
     }
@@ -220,27 +302,15 @@
     const HEROS = {
       ines: { p: pI, y: D + 0.036 - 1.112, r: Math.PI * 0.75, peau: 0xd6c2b6, eau: 0.55, mouille: 1, rug: 0.46, cheveux: 0xc8a890, maillot: 0x9c2036, rond: 0.24 },
       awa: { p: pA, y: D + 0.01, r: Math.PI * 0.75 + 0.35, eau: 0.32, mouille: 0.25, rug: 0.44, cheveux: 0xb0a8a4, maillot: 0xf0a81c, sec: 1 },
-      marco: { p: pM, y: D + 0.036 - 0.86, r: vers, eau: 0.4, mouille: 0.7, rug: 0.5, peau: 0xaa9384, cheveux: 0xb8a89c, maillot: 0x2a66b8 },
+      marco: { p: pM, y: D + 0.036 - 0.90, r: vers, eau: 0.4, mouille: 0.7, rug: 0.5, peau: 0xaa9384, cheveux: 0xb8a89c, maillot: 0x2a66b8 },
       teo: { p: pT, y: EAU - 0.95, r: Math.PI * 0.75 - 0.15, eau: 0.45, mouille: 0.9, rug: 0.48, peau: 0xc6aa9a, cheveux: 0xc0a890, fleurs: 1, rond: 0.62, casquette: 0xd9d4c8 }
     };
-    const gens = [];
     function chargeVie() {
       vieE = 1; const s = suf();
-      Promise.all(Object.keys(HEROS).map((n) => ch('assets/heros/' + n + s + '.glb').then((m) => monte(n, m)))).then(() => { accessoires(); vieE = 2; })
+      Promise.all(Object.keys(HEROS).map((n) => ch('assets/heros/' + n + s + '.glb').then((m) => monte(n, m)))).then(() => { accessoires(); const pret = () => { if (vieE !== 1) return; if (attend > 0) setTimeout(pret, 120); else vieE = 2; }; pret(); })
         .catch((e) => { vieE = -1; console.warn('LY10 : personnages de la piscine indisponibles.', e && e.message); });
     }
-    function monte(n, m) {
-      const h = Object.assign({}, HEROS[n]), g = new THREE.Group(), tete = new THREE.Group(); g.name = 'heros-' + n; g.position.set(h.p[0], h.y, h.p[1]); g.rotation.order = 'YXZ'; g.rotation.y = h.r; if (n === 'marco') g.rotation.x = -0.05;
-      tete.position.copy(m.cou); g.add(tete);
-      h.u = { uResp: { value: 0 }, uCou: { value: m.cou }, uTete: { value: new THREE.Matrix3() }, uMouille: { value: h.mouille } };
-      for (const k in m) { if (k === 'cou') continue; const geo = m[k];
-        if (k === 'cheveux' || k === 'sourcils' || k === 'cils') {
-          const q = mesh(geo, poils(n, k, h, false), k === 'cheveux'); if (k === 'cheveux') q.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: q.material.map, alphaTest: 0.5, side: THREE.DoubleSide }); g.add(q);
-          if (!tel() || k !== 'cheveux') { const f = mesh(geo, poils(n, k, h, true), false); f.renderOrder = 3; g.add(f); }
-        } else g.add(mesh(geo, k === 'peau' ? peau(n, h) : piece(n, k, h), k !== 'yeux')); }
-      g.traverse((q) => { if (q.isMesh) q.frustumCulled = false; });
-      gVie.add(g); gens.push({ n, g, tete, u: h.u, ph: gens.length * 1.9 });
-    }
+    function monte(n, m) { const h = Object.assign({}, HEROS[n]), q = HR.monte(n, m, h, gVie); q.g.position.set(h.p[0], h.y, h.p[1]); q.g.rotation.y = h.r; q.g.rotation.x = h.rx || 0; }
     const qui = (n) => gens.find((q) => q.n === n);
     function accessoires() {
       const pose = (o3, a, b, y, r) => { const p = loc(a, b); o3.position.set(p[0], y, p[1]); o3.rotation.y = r || 0; gVie.add(o3); return o3; };
@@ -255,6 +325,29 @@
       gVie.traverse((q) => { if (q.isMesh) q.frustumCulled = false; });
     }
 
+    /* ---------- Deux personnes marchent autour du bassin (même sens, un demi-tour d'écart ; corps vivant et démarche captée) ---------- */
+    const gMarche = new THREE.Group(); gMarche.name = 'piscine-marche'; root.add(gMarche); let marche = null;
+    const MA = 7.5, MB0 = -4.4, MB1 = 6.0, MR = 1.7, ML = MA * 2 - 2 * MR, MH = MB1 - MB0 - 2 * MR, MQ = MR * Math.PI / 2, MT = 2 * ML + 2 * MH + 4 * MQ;
+    function chemin(s, out) { // rectangle arrondi (a, b) + direction
+      s = ((s % MT) + MT) % MT; const cot = [ML, MH, ML, MH], co = [[-MA + MR, MB0, 1, 0], [MA, MB0 + MR, 0, 1], [MA - MR, MB1, -1, 0], [-MA, MB1 - MR, 0, -1]];
+      for (let i = 0; i < 4; i++) { const c = co[i]; if (s < cot[i]) { out.a = c[0] + c[2] * s; out.b = c[1] + c[3] * s; out.da = c[2]; out.db = c[3]; return out; } s -= cot[i];
+        if (s < MQ) { const t = s / MR, ex = c[0] + c[2] * cot[i], ez = c[1] + c[3] * cot[i], nx = -c[3], nz = c[2]; out.a = ex + c[2] * MR * Math.sin(t) + nx * MR * (1 - Math.cos(t)); out.b = ez + c[3] * MR * Math.sin(t) + nz * MR * (1 - Math.cos(t)); out.da = c[2] * Math.cos(t) + nx * Math.sin(t); out.db = c[3] * Math.cos(t) + nz * Math.sin(t); return out; } s -= MQ; }
+      return out;
+    }
+    function creeMarche() {
+      marche = [{ female: true, skin: 0x8a5a3a, hair: 0x1e120c, col: 0x1fa392, t: 2, style: 'flaneur' }, { female: false, skin: 0xbd8762, hair: 0x2a1a12, col: 0x1c3f66, t: 4, style: 'neutre' }].map((q, i) => {
+        const c = LY.makeCharacter({ female: q.female, top: q.col, pants: q.col, skin: q.skin, hair: q.hair, shadow: true, shoes: q.skin }); c.root.visible = false; gMarche.add(c.root); return { c, q, s: MT * (0.12 + i * 0.5), v: 1.12, ok: false }; });
+    }
+    const pas0 = {};
+    function promene(dt, T) {
+      if (!marche) creeMarche();
+      for (const m of marche) { const c = m.c; if (!m.ok) { m.ok = LY.maillot(c, m.q.col, m.q.t); if (m.ok) c.root.visible = true; }
+        chemin(m.s, pas0); const p = loc(pas0.a, pas0.b), d = loc(pas0.da, pas0.db), o0 = loc(0, 0); d[0] -= o0[0]; d[1] -= o0[1];
+        const jx = P.pos.x - C.x - p[0], jz = P.pos.z - C.z - p[1], gene = Math.abs(P.pos.y - SOL) < 1.5 && Math.hypot(jx, jz) < 1.3 && jx * d[0] + jz * d[1] > 0; // le joueur est devant : on attend
+        m.v += ((gene ? 0 : 1.12) - m.v) * Math.min(1, dt * 5); if (m.v < 0.03) m.v = 0; m.s += m.v * dt;
+        c.root.position.set(p[0], D, p[1]); c.root.rotation.y = Math.atan2(d[0], d[1]); LY.animate(c, dt, m.v > 0.05 ? 'move' : 'idle', m.v, T); if (c.dem) c.dem.style = m.q.style; }
+    }
+
     /* ---------- Collisions et accès ---------- */
     (function sols() {
       const y1 = SOL, y0 = H - 1, add = (x0, z0, x1, z1, a, b) => W.addCollider({ x0: C.x + x0, x1: C.x + x1, z0: C.z + z0, z1: C.z + z1, y0: a, y1: b, on: true, tag: 'piscine' });
@@ -263,7 +356,7 @@
         if (a === null) add(-14.5, z, 14.5, z + pas, y0, y1); else { add(-14.5, z, a, z + pas, y0, y1); add(b, z, 14.5, z + pas, y0, y1); add(a, z, b, z + pas, y0, SOL + 3); } }
       const g = 14.22, e = 0.08, h = SOL + 1.2; add(-g - e, -g, -g + e, g, y1, h); add(g - e, -g, g + e, g, y1, h); add(-g, -g - e, g, -g + e, y1, h); add(-g, g - e, g, g + e, y1, h);
       add(9.5, 9.7, 14.3, 14.3, y1, SOL + 2.8);
-      TR.forEach((t) => add(t.x - 0.75, t.z - 0.75, t.x + 0.75, t.z + 0.75, y1, SOL + 0.7)); BAC.forEach((t) => add(t.x - 0.42, t.z - 0.42, t.x + 0.42, t.z + 0.42, y1, SOL + 3)); PA.forEach((t) => add(t.x - 0.1, t.z - 0.1, t.x + 0.1, t.z + 0.1, y1, SOL + 2.6));
+      TR.forEach((t) => add(t.x - 0.75, t.z - 0.75, t.x + 0.75, t.z + 0.75, y1, SOL + 0.7)); LAMP.forEach((t) => add(t.x - 0.12, t.z - 0.12, t.x + 0.12, t.z + 0.12, y1, SOL + 1.5)); BAC.forEach((t) => add(t.x - 0.42, t.z - 0.42, t.x + 0.42, t.z + 0.42, y1, SOL + 3)); PA.forEach((t) => add(t.x - 0.1, t.z - 0.1, t.x + 0.1, t.z + 0.1, y1, SOL + 2.6));
       add(pA[0] - 0.28, pA[1] - 0.28, pA[0] + 0.28, pA[1] + 0.28, y1, SOL + 1.75);
     })();
     const BASP = { x: C.x + 11.2, y: 0.16, z: LY.HOTEL[3] + 1.3 }, HAUT = { x: C.x + 11.2, y: SOL + 0.02, z: C.z + 8.6 };
@@ -272,7 +365,7 @@
     W.interactions.push({ x: HAUT.x, z: HAUT.z, r: 1.6, y: HAUT.y, label: 'Redescendre dans la rue', act: () => va(BASP, Math.PI) });
 
     /* ---------- Vie ---------- */
-    const eul = new THREE.Euler(), m4 = new THREE.Matrix4(); let tier = tel();
+    let tier = tel();
     const api = { root, C, D, SOL, gens, U, loc, get etat() { return [etat, vieE]; }, dessus: false,
       update(dt, T) {
         const c = camera.position, d = Math.hypot(c.x - C.x, c.z - C.z), vue = d < (tel() ? 150 : 240) && c.y > -5 && !P.room && !P.ly10;
@@ -280,10 +373,10 @@
         if (etat === 2 && tier !== tel()) { vider(); return; }
         root.visible = vue && etat === 2; if (!root.visible) return;
         const pres = d < (tel() ? 45 : 60) && c.y > H - 2; if (pres && vieE === 0) chargeVie();
-        gVie.visible = pres && vieE === 2;
+        gVie.visible = pres && vieE === 2; gMarche.visible = pres; if (pres) promene(dt, T);
         const n = life.night || 0; U.uT.value = T; U.uNuit.value = n; U.uIbl.value = 0.55 * (1 - n * 0.85); U.uL.value.copy(LY.SUN_DIR); if (eau) eau.material.uniforms.uSun.value = Math.min(1, sun.intensity / 1.2);
         const k = 1 - n * 0.88; for (const m of mats) { if (m.userData.e0 === undefined) m.userData.e0 = m.envMapIntensity; m.envMapIntensity = m.userData.e0 * k; }
-        if (gVie.visible) for (const q of gens) { const t = T + q.ph * 3; q.u.uResp.value = Math.sin(t * 1.5) * 0.5 + 0.5; eul.set(Math.sin(t * 0.43) * 0.035, Math.sin(t * 0.31) * 0.07 + Math.sin(t * 0.13) * 0.05, 0); q.tete.rotation.copy(eul); q.u.uTete.value.setFromMatrix4(m4.makeRotationFromEuler(eul));
+        if (gVie.visible) { HR.anime(dt, T, c); for (const q of gens)
           if (q.n === 'teo') { q.g.position.y = HEROS.teo.y + Math.sin(T * 1.1) * 0.012; q.g.rotation.z = Math.sin(T * 0.8) * 0.012; q.g.rotation.x = Math.sin(T * 0.67 + 1) * 0.01; } }
       },
       /* Sur la terrasse, juste avant le rendu : la rue (cachée par la dalle) n'est pas dessinée et l'ombre du soleil se resserre. Tout est rétabli par apres(). */
@@ -311,7 +404,7 @@
     }
     function vider() { // changement de palier de qualité : tout est repris au bon niveau
       tier = tel(); for (const g of [gDecor, gVie]) { g.traverse((q) => { if (q.geometry) q.geometry.dispose(); if (q.isInstancedMesh) q.dispose(); }); g.clear(); }
-      for (const m of mats) m.dispose(); mats.length = 0; for (const k in decM) delete decM[k]; gens.length = 0; eau = null; etat = vieE = 0; root.visible = false;
+      HR.vider(); for (const k in decM) delete decM[k]; eau = null; etat = vieE = 0; root.visible = false;
     }
     return api;
   };

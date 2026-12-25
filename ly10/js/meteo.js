@@ -418,7 +418,7 @@
         }
       }
       M.inside = !!(P && P.room);
-      if (rocks) rocks.visible = !(P && (P.ly10 || P.ship));
+      if (rocks) rocks.visible = !(P && (P.ly10 || P.ship || Math.hypot(P.pos.x, P.pos.z) > 4000));
       stepDebris(t, dt); stepSplash(dt);
       stepCables(t);
     };

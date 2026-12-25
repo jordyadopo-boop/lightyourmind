@@ -121,7 +121,7 @@
     if (out.stalls.length) {
       const ms = Bs.mesh(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 0, specular: 0 })); ms.castShadow = false; ms.receiveShadow = true; scene.add(ms);
       // étal Sculta (bâche inclinée, montants fins, cageots) dès que le mobilier est chargé ; LOD lointain « etal_l »
-      if (LY.Glb && LY.Glb.promise) LY.Glb.promise.then(() => { const Gb = LY.Glb, n = Gb.ready && Gb.prop && Gb.prop('etal'); if (!n) return; scene.add(Gb.place(n, etals, { lo: Gb.prop('etal_l') })); ms.visible = false; }).catch(() => {});
+      if (LY.Glb && LY.Glb.promise) LY.Glb.promise.then(() => { const Gb = LY.Glb, n = Gb.ready && Gb.prop && Gb.prop('etal'); if (!n) return; scene.add(out.etals = Gb.place(n, etals, { lo: Gb.prop('etal_l') })); ms.visible = false; }).catch(() => {});
     }
     if (out.stalls.length) { const m = B.mesh(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 0, specular: 0 })); m.castShadow = false; m.receiveShadow = true; scene.add(m); }
     // foule : promeneurs sur les allées (4 tronçons autour de la fontaine) + clients devant les étals
@@ -148,6 +148,7 @@
     out.update = (dt, T) => {
       const dx = P.pos.x - cx, dz = P.pos.z - cz, d2 = dx * dx + dz * dz, h = getHour ? getHour() : 12;
       out.active = d2 < 140 * 140 && !P.room;
+      if (out.etals) out.etals.visible = d2 < 500 * 500;
       if (out.crowd) { out.crowd.root.visible = out.active && h >= 7.5 && h < 20; if (out.crowd.root.visible) out.crowd.update(T); }
       near = null;
       if (out.active && d2 < 30 * 30) { let bd = 3.2; for (const s of out.stalls) { const d = Math.hypot(P.pos.x - (s.x + s.fx * 1.4), P.pos.z - (s.z + s.fz * 1.4)); if (d < bd) { bd = d; near = s; } } }

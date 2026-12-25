@@ -609,7 +609,9 @@
       vec4 r0 = texture2D(uAnim, vec2(x, y)), r1 = texture2D(uAnim, vec2(x + dx, y)), r2 = texture2D(uAnim, vec2(x + 2.0 * dx, y));
       return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
     }
-    mat4 hBoneT(float b) { return hBone(b, aAnim.x) * (1.0 - aAnim.z) + hBone(b, aAnim.y) * aAnim.z; }
+    // pendant un fondu (attente ↔ marche, changement de style, demi-tour), la partie décimale de x / y interpole aussi entre deux images de chaque clip : plus d'à-coups
+    mat4 hLig(float b, float r) { float f = fract(r), i = floor(r); return f > 0.004 ? hBone(b, i) * (1.0 - f) + hBone(b, i + 1.0) * f : hBone(b, i); }
+    mat4 hBoneT(float b) { return hLig(b, aAnim.x) * (1.0 - aAnim.z) + hLig(b, aAnim.y) * aAnim.z; }
     mat4 hSkin() { vec4 j = floor(aJ), w = (aJ - j) / 0.99; return hBoneT(j.x) * w.x + hBoneT(j.y) * w.y + hBoneT(j.z) * w.z + hBoneT(j.w) * w.w; }
     vec3 hHex(float f) { float r = floor(f / 65536.0), g = floor((f - r * 65536.0) / 256.0); return vec3(r, g, f - r * 65536.0 - g * 256.0) / 255.0; }
     float hTy() { return mod(aSh.x, 8.0); }
@@ -935,7 +937,7 @@
         // état propre à chaque passant : vitesse mesurée, style de marche, fondus (~0,35 s) entre attente, marche, course et demi-tour
         let st = ETAT.get(id0);
         if (!st) { st = { w: mar ? 1 : 0, wf: 0, t: now, ph: ph || 0, v: -1, rot, cl: null, x: 1, prev: null, dt: null }; ETAT.set(id0, st); }
-        const dt = Math.min(0.1, now - st.t);
+        const trou = now - st.t, dt = Math.min(0.1, trou);
         if (mar && dt > 1e-3) { const vi = Math.abs(ph - st.ph) / 4.3 / dt; st.v = st.v < 0 ? vi : st.v + (Math.min(vi, 8) - st.v) * Math.min(1, dt * 3); }
         st.w = Math.max(0, Math.min(1, st.w + (mar ? 1 : -1) * dt / 0.35)); st.t = now; st.ph = ph || 0;
         const CL = mv.clips, ech = s * H, vn = (q) => q.stride * ech * q.fps / q.n;
@@ -960,21 +962,25 @@
           // demi-tour : la direction bascule d'un coup → le clip de demi-tour joue la rotation, le passant garde son ancienne orientation
           let da = rot - st.rot; da = Math.atan2(Math.sin(da), Math.cos(da));
           if (mar && CL.demitour && Math.abs(da) > 2.4 && !st.dt) st.dt = { t: now, r: st.rot, fin: rot };
-          if (!st.dt) st.rot = rot;
+          if (!st.dt) { st.rot = rot;  // virages : le corps tourne en douceur au lieu de pivoter d'un bloc à chaque angle de trottoir
+            if (st.rl === undefined || trou > 0.4) st.rl = rot; else { const e = rot - st.rl; st.rl += Math.atan2(Math.sin(e), Math.cos(e)) * (1 - Math.exp(-dt * 7)); }
+            rot = st.rl; }
           const fr = (n) => { const q = CL[n]; const f = (((ph / 4.3 / (q.stride * ech) + t0) % 1) + 1) % 1 * q.n; return [q.row + Math.floor(f) % q.n, q.row + (Math.floor(f) + 1) % q.n, f - Math.floor(f)]; };
           const ia = CL.attente, fi = ((now * ia.fps + t0 * ia.n) % ia.n + ia.n) % ia.n, idl = [ia.row + Math.floor(fi) % ia.n, ia.row + (Math.floor(fi) + 1) % ia.n, fi - Math.floor(fi)];
+          const fin = (p) => p[1] === p[0] + 1 ? p[0] + Math.min(0.99, p[2]) : p[0];  // rangée + fraction (voir hLig)
           let wk = mar || st.w > 0 ? fr(st.cl) : idl;
-          if (st.x < 1 && st.prev && mar) { const a = fr(st.prev); wk = [a[0], wk[0], st.x * st.x * (3 - 2 * st.x)]; }
+          if (st.x < 1 && st.prev && mar) { const a = fr(st.prev); wk = [fin(a), fin(wk), st.x * st.x * (3 - 2 * st.x)]; }
           if (st.dt) { const q = CL.demitour, e = (now - st.dt.t) * q.fps;
             if (e >= q.n - 1 + 0.35 * q.fps) { st.rot = st.dt.fin; st.dt = null; }
             else { const i0 = Math.min(q.n - 1, Math.floor(e)), u = Math.min(1, e / (q.n - 1)); let rr = st.dt.fin - (st.dt.r + q.lacet); rr = Math.atan2(Math.sin(rr), Math.cos(rr));
               rot = st.dt.r + rr * u * u * (3 - 2 * u);
               const dtp = e < q.n - 1 ? [q.row + i0, q.row + Math.min(q.n - 1, i0 + 1), e - i0] : null;
-              if (dtp) wk = dtp; else { const k2 = (e - (q.n - 1)) / (0.35 * q.fps); rot = st.dt.fin; wk = [q.row + q.n - 1, wk[0], k2 * k2 * (3 - 2 * k2)]; } } }
+              if (dtp) wk = dtp; else { const k2 = (e - (q.n - 1)) / (0.35 * q.fps); rot = st.dt.fin; wk = [q.row + q.n - 1, wk[2] > 0 && wk[0] % 1 === 0 && wk[1] === wk[0] + 1 ? fin(wk) : wk[0], k2 * k2 * (3 - 2 * k2)]; } } }
           if (st.dt || st.w >= 1) pose = wk;
           else if (st.w <= 0) pose = idl;
-          else pose = [idl[0], wk[0], st.w * st.w * (3 - 2 * st.w)];
+          else pose = [fin(idl), wk[0] % 1 ? wk[1] : fin(wk), st.w * st.w * (3 - 2 * st.w)];
         }
+        if (st.dt) st.rl = rot;
         A.aAnim.setXYZ(j, pose[0], pose[1], pose[2]);
         { const ex = camL.x - x, ey = camL.y - y - 1.6 * s * H, ez = camL.z - z, cr = Math.cos(rot), sr2 = Math.sin(rot);
           if (st.tr == null) st.tr = SEXE.h.includes(c) && ((id0 >>> 7) % 100) < 55;  // barbe de trois jours chez certains hommes

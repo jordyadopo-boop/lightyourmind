@@ -938,8 +938,8 @@
     const wasUnder = { v: false }, fogKeep = new THREE.Color(), fogUw = new THREE.Color(), fogUp = new THREE.Color(0.03, 0.25, 0.36);
     function fondUpdate(dt, T) {
       const f = FISH.mesh, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
-      const cam = ctx.camera, near = Math.abs(cam.position.y - WY) < 160;
-      f.visible = near && !P.ly10 && !P.ship; fondG.visible = !P.ly10 && !P.ship;
+      const cam = ctx.camera, near = Math.abs(cam.position.y - WY) < 160, ici = Math.abs(cam.position.x) < 1600 && Math.abs(cam.position.z - QZ - 345) < 1300;   // loin de la baie de Solène (villes de la région), le fond n'est pas dessiné
+      f.visible = near && ici && !P.ly10 && !P.ship; fondG.visible = ici && !P.ly10 && !P.ship;
       if (f.visible) {
         for (let i = 0; i < FISH.length; i++) {
           const o = FISH[i], a = o.ph + T * o.w;
