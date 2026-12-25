@@ -85,7 +85,7 @@
     const DE = LY.Decor({ lie, U, DECOR, glsl: G_BRUIT, cle: 'toit-', repli: 'pierre', tex: (k) => /^(pont|noyer|bois)$/.test(k) ? tBois : tDalle }), decor = DE.mat;
 
     /* ---------- Lampes calculées : bleu (lits), rose (banquette), ambre (bar), violet (guirlandes), orange (brasero), rose (piste) ---------- */
-    [[-6.4, 2.15, -3.6, 10, 0.55, 1.05, 3.1], [-5.0, 0.75, 4.1, 6.5, 3.4, 0.45, 1.25], [10.3, 2.35, -2.6, 8.5, 3.1, 1.75, 0.8], [0.6, 3.1, 0.2, 13, 1.55, 0.85, 2.3], [2.5, 0.75, 4.2, 6, 3.3, 1.35, 0.35], [7.6, 2.9, 3.4, 10, 2.5, 0.55, 1.5]]
+    [[-6.4, 2.15, -3.6, 10, 0.55, 1.05, 3.1], [-5.0, 0.75, 4.1, 6.5, 3.4, 0.45, 1.25], [10.3, 2.35, -2.6, 8.5, 2.0, 1.1, 0.5], [0.6, 3.1, 0.2, 13, 1.55, 0.85, 2.3], [2.5, 0.75, 4.2, 6, 3.3, 1.35, 0.35], [7.6, 2.9, 3.4, 10, 2.5, 0.55, 1.5]]
       .forEach((l, i) => { U.uLa.value[i].set(C.x + l[0], SOL + l[1], C.z + l[2], l[3]); U.uLc.value[i].set(l[4], l[5], l[6]); });
 
     /* ---------- Chargement du décor ---------- */
@@ -140,8 +140,8 @@
     /* ---------- Quatre personnes en gros plan ---------- */
     const vers = (x, z, a, b) => Math.atan2(a - x, b - z);
     const HEROS = {
-      maya: { p: [9.62, -2.62], y: D + 0.005, r: vers(9.62, -2.62, 5.4, 0.6), eau: 0, rug: 0.5, cheveux: 0xa89080, maillot: 0x15161c, sec: 0, chaussures: 0x3a3438 },
-      dana: { debout: 1, p: [0.15, 0.95], y: D + 0.026, r: vers(0.15, 0.95, -0.9, 3.4) , rug: 0.46, cheveux: 0x8a8088, maillot: 0x9a1230, jupe: 0x9a1230, sec: 1, chaussures: 0x3a3438 },
+      maya: { p: [9.62, -2.62], y: D + 0.005, r: vers(9.62, -2.62, 5.4, 0.6), eau: 0, rug: 0.5, cheveux: 0xa89080, maillot: 0x15161c, sec: 0, verni: 0x100e10 },
+      dana: { debout: 1, p: [0.15, 0.95], y: D + 0.026, r: vers(0.15, 0.95, -0.9, 3.4) , rug: 0.46, cheveux: 0x8a8088, maillot: 0x9a1230, jupe: 0x9a1230, sec: 1, verni: 0x100e10 },
       karim: { debout: 1, p: [1.25, 1.95], y: D + 0.004, r: vers(1.25, 1.95, -0.7, 1.9), rug: 0.5, peau: 0xe0cfc4, cheveux: 0x8a7c74, chaussures: 0x4a3a34, relief: ['haut', 'chaussures'] },
       boris: { debout: 1, p: [3.2, -4.12], y: D + 0.016, r: Math.PI, rug: 0.5, relief: ['haut', 'chaussures'] }
     };
@@ -172,16 +172,18 @@
       const libre = (x, z) => Math.abs(x) < 13.7 && Math.abs(z) < 6.3 && obst.every((o) => Math.hypot(o[0] - x, o[1] - z) > o[2]) && L.every((o) => Math.hypot(o.x - x, o.z - z) > 0.66), jeux = ['toast', 'film', 'rire', 'danse', 'cause'];
       for (let e = 0, k = 0; e < 1400 && L.length < 72; e++) { const x = (r() * 2 - 1) * 13.4, z = (r() * 2 - 1) * 6.2, n = 2 + Math.floor(r() * 3), q = FE.groupe(x, z, n, x > 3 && z > 0.5 ? 'danse' : jeux[k % 5], r); if (q.every((p) => libre(p.x, p.z))) { L.push(...q); k++; } }
       return L; })();
-    const JOUR = (() => { const r = () => 0.37, T0 = [[4, 0xe8dcc8, 0x8a7a62], [0, 0x9ab4c4, 0x4a4a44], [10, 0xc87a5a, 0xe6dfd0], [2, 0xf0ece4, 0x3a4a60], [5, 0x7a9a7c, 0xd8cdb8], [1, 0x34486a, 0xb8a888], [11, 0xd8b45a, 0xf0e8da]]; // l'après-midi : quelques clients en tenue de ville
+    const JOUR = (() => { const r = () => 0.37, T0 = [[4, 0xe8dcc8, 0x8a7a62], [0, 0x9ab4c4, 0x4a4a44], [10, 0x2f7480, 0x27324a], [2, 0xf0ece4, 0x3a4a60], [5, 0x7a9a7c, 0xd8cdb8], [1, 0x34486a, 0xb8a888], [11, 0xd8b45a, 0xf0e8da]]; // l'après-midi : quelques clients en tenue de ville
       return [[-5.85, 5.42, 0, 'assis2', 0.465], [-4.35, 5.52, 0, 'assis', 0.465], [6.18, 1.02, 2, 'parle'], [7.22, 0.70, 2, 'verre'], [-7.0, -4.15, -1.9, 'assis', 0.50], [-1.9, -0.4, 9, 'ecoute'], [-1.25, -1.0, 9, 'selfie']].map((p, i) => { const c = p[2] === 0 ? PL.banquette[0] : p[2] === 2 ? PL.haute[2] : null, t = T0[i];
         return FE.gens({ x: p[0], z: p[1], yaw: c ? de(p[0], p[1], c[0], c[1]) : p[2] === 9 ? (i === 5 ? de(p[0], p[1], -1.25, -1.0) : de(p[0], p[1], -13, -4)) : p[2], clip: p[3], h: p[4], v: t[0], haut: t[1], bas: t[2], femme: t[0] > 3 }); }); })();
     let SO = null, JO = null; const colGens = [];   // collisions des personnes : seulement quand elles sont là
     function scenes() { const pie = (nom, col) => { const L = []; objet(nom, col).children.forEach((q) => L.push([q.geometry, q.material, q.renderOrder])); return L; };
       const tel1 = OBJ.telMain || null, ob = { v: pie('coupe', { jus: 0xf0a02a }), s: pie('court', { jus: 0xc8741c }) }; if (tel1) ob.t = [[tel1, matTel, 0]];
-      SO = FE.scene(LISTE, { nom: 'rooftop-soir', soir: true, y: D, objets: ob }); JO = FE.scene(JOUR, { nom: 'rooftop-jour', y: D, objets: ob }); gFoule.add(SO.group, JO.group); }
+      SO = FE.scene(LISTE, { nom: 'rooftop-soir', soir: true, y: D, objets: ob, libre: (p) => !JO.pris(p) }); JO = FE.scene(JOUR, { nom: 'rooftop-jour', y: D, objets: ob }); gFoule.add(SO.group, JO.group); }
     const matTel = new THREE.MeshBasicMaterial({ color: 0x1b1d24 });
-    function animeFoule(pres) { if (!SO) scenes(); const gx = LY.gfx, h0 = gx.hLod, l = gx.lod, a = pres ? SO : JO, b = pres ? JO : SO; if (tel()) gx.hLod = l < 1 ? [1.8, 4] : [2, 4.5];   // téléphone : silhouettes légères de près, pour cette foule seulement
-      b.group.visible = false; a.group.visible = true; a.anime(pres ? (l < 1 ? 20 : l < 2 ? 28 : l < 3 ? 56 : 72) : 99); if (tel()) gx.hLod = h0; }
+    /* Vie réelle : quelques clients l'après-midi, le toit se remplit dès 18 h, plein de 20 h à 1 h, vide ensuite. */
+    const T_JOUR = [[12, 0], [14, 0.6], [15.5, 1], [18, 1], [19, 0], [36, 0]], T_SOIR = [[17.9, 0], [18, 0.12], [20, 1], [24.8, 1], [25.4, 0.25], [25.7, 0], [41, 0]];
+    function animeFoule() { if (!SO) scenes(); const gx = LY.gfx, h0 = gx.hLod, l = gx.lod, tj = FE.taux(T_JOUR), ts = FE.taux(T_SOIR); if (tel()) gx.hLod = l < 1 ? [1.8, 4] : [2, 4.5];   // téléphone : silhouettes légères de près, pour cette foule seulement
+      if (tj > 0 || JO.n) JO.anime(tj * JOUR.length); if (ts > 0 || SO.n) SO.anime(ts ? Math.max(2, ts * (l < 1 ? 20 : l < 2 ? 28 : l < 3 ? 56 : 72)) : 0); if (tel()) gx.hLod = h0; }
 
     /* ---------- Collisions et accès ---------- */
     (function sols() {
@@ -204,18 +206,19 @@
     dit('karim', ['Belle soirée, hein ? On reste jusqu’à la dernière chanson.', 'Le DJ joue mieux quand il y a du monde sur la piste.']); dit('boris', ['Je surveille les verres. Quelqu’un doit bien le faire.', 'Regarde cette tour : elle change de couleur toute la nuit.']);
 
     /* ---------- Vie ---------- */
-    let tier = tel();
-    const TO = LY.SurToit({ scene, sun, root, camera, C, SOL, cible: [0, 0], actif: () => gVie.visible, petit: () => tier });
+    let tier = tel(), hAv = 0;
+    const TO = LY.SurToit({ scene, sun, root, camera, C, SOL, cible: [0, 0], actif: () => gFoule.visible, petit: () => tier, lune: () => 1 - 0.6 * (life.night || 0) });
+    const vD = new THREE.Vector3(), vE = new THREE.Vector3(), devant = (c) => { camera.getWorldDirection(vE); return gens.some((q) => { const k = HEROS[q.n].p; vD.set(k[0] + C.x, c.y, k[1] + C.z).sub(c); const l = vD.length(); return l < 1 || vD.dot(vE) / l > 0.55; }); }; // un personnage principal est peut-être à l'écran : il ne part pas sous les yeux
     const api = { root, C, D, SOL, gens, U, get foule() { return SO; }, get jour() { return JO; }, get etat() { return [etat, vieE]; }, get dessus() { return TO.dessus; }, avant: TO.avant, apres: TO.apres,
       update(dt, T) {
         const c = camera.position, d = Math.hypot(c.x - C.x, c.z - C.z), vue = d < (tel() ? 140 : 220) && c.y > -5 && !P.room && !P.ly10;
         if (vue && etat === 0) charge();
         if (etat === 2 && tier !== tel()) { vider(); return; }
-        root.visible = vue && etat === 2; if (!root.visible) return;
-        const n = life.night || 0, haut = d < (tel() ? 40 : 55) && c.y > H - 2, pres = haut && n > 0.3; if (pres && vieE === 0) chargeVie();
-        gVie.visible = pres && vieE === 2; gFoule.visible = haut; if (haut) animeFoule(pres);
-        colGens.forEach((b, i) => { const k = i - 4; b.on = haut && (pres ? k < 0 || k < SO.n : k >= LISTE.length && JO.etat === 2); });
-        U.uT.value = T; U.uNuit.value = n; U.uL.value.copy(LY.SUN_DIR); U.uIbl.value = 0.55 + 0.35 * n;
+        root.visible = vue && etat === 2; if (!root.visible) { LY.Glb.lampes.rend(U); return; }
+        const n = life.night || 0, haut = d < (tel() ? 40 : 55) && c.y > H - 2, hr = LY.heure || 0, pres = haut && (hr >= 19 || hr < 1.25); if (pres && vieE === 0) chargeVie();
+        const saut = Math.abs(((hr - hAv + 36) % 24) - 12) > 0.15; hAv = hr; if (!haut || !gVie.visible || pres || saut || !devant(c)) gVie.visible = pres && vieE === 2; gFoule.visible = haut; if (haut) animeFoule();
+        colGens.forEach((b, i) => { const k = i - 4; b.on = haut && !!SO && (k < 0 ? gVie.visible : k < LISTE.length ? SO.etat === 2 && SO.present(k) : JO.etat === 2 && JO.present(k - LISTE.length)); });
+        LY.Glb.lampes[haut ? 'donne' : 'rend'](U); U.uT.value = T; U.uNuit.value = n; U.uL.value.copy(LY.SUN_DIR); U.uIbl.value = 0.55 + 0.35 * n;
         const ne = n > 0.5 ? 1 : 0; if (ne !== nuitE) { nuitE = ne; for (const m of mats) m.envMap = envs[ne]; }
         ville.visible = haut && n > 0.2; if (ville.visible) { ville.position.copy(c).sub(C); ville.scale.setScalar(camera.far * 0.9); ville.userData.pt.material.uniforms.uPx.value = renderer.domElement.height * 0.035; }
         if (gVie.visible) HR.anime(dt, T, c);

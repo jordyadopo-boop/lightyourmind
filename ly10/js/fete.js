@@ -84,6 +84,9 @@
     return (cuits[cle] = { tex, de, main });
   };
 
+  /** Courbe de monde selon l'heure : F.taux([[heure, part], …]) avec des heures croissantes, au-delà de 24 pour la nuit (25 = 1 h du matin). */
+  F.taux = function (C, h) { h = h == null ? LY.heure || 0 : h; if (h < C[0][0]) h += 24; if (h >= C[C.length - 1][0]) return C[C.length - 1][1]; let i = 0; while (h >= C[i + 1][0]) i++; const a = C[i], b = C[i + 1]; return lerp(a[1], b[1], (h - a[0]) / (b[0] - a[0])); };
+
   /* ---------- Groupes ---------- */
   const JEUX = { // gestes possibles autour d'un centre ; le premier mène
     toast: ['trinque', 'trinque', 'trinque', 'rit'], rire: ['parle', 'rit', 'ecoute', 'verre'], danse: ['danse1', 'danse3', 'danse2', 'danse4'], film: ['filme', 'danse3', 'danse1', 'pose'], cause: ['verre', 'parle', 'rit', 'ecoute']
@@ -108,16 +111,26 @@
     function charge() { etat = 1; const suite = () => { C = F.poses(vars); FD = G.foule(liste.length, { soir: !!o.soir, clips: C, variantes: vars, shadow: false }); grp.add(FD.group); etat = 2; };
       if (o.soir) G.chargeSoiree(vars).then((ok) => { if (ok && etat === 1) suite(); else if (!ok) etat = -1; }); else suite(); }
     function objets() { OB = {}; for (const k in o.objets) OB[k] = o.objets[k].map(([g, mt, ordre]) => { const im = new THREE.InstancedMesh(g, mt, liste.length); im.count = 0; im.frustumCulled = false; if (ordre) im.renderOrder = ordre; grp.add(im); return im; }); }
-    const api = { group: grp, liste, get etat() { return etat; }, n: 0,
+    /* Arrivées et départs : la présence de chacun ne change que hors du champ de la caméra (ou au premier passage, ou si l'heure a sauté). */
+    let la = null, h0 = -1; const fr = new THREE.Frustum(), bo = new THREE.Sphere(new V3(), 1.2);
+    function presence(n) {
+      const h = LY.heure || 0, saut = !la || Math.abs(((h - h0 + 36) % 24) - 12) > 0.15; h0 = h; if (!la) la = new Uint8Array(liste.length);
+      let c = 0, change = saut; if (!saut) for (let i = 0; i < la.length; i++) if (la[i] !== (i < n ? 1 : 0)) { change = true; break; }
+      if (change) { if (!saut) { const k = LY.camera; fr.setFromProjectionMatrix(m.multiplyMatrices(k.projectionMatrix, k.matrixWorldInverse)); }
+        for (let i = 0; i < la.length; i++) { const v = i < n ? 1 : 0, p = liste[i]; if (la[i] === v) continue;
+          if (!saut) { bo.center.set(p.x, (o.y || 0) + 0.9, p.z).applyMatrix4(grp.matrixWorld); if (fr.intersectsSphere(bo)) continue; } if (v && o.libre && !o.libre(p)) continue; la[i] = v; } }
+      for (let i = 0; i < la.length; i++) c += la[i]; return c; }
+    const api = { group: grp, liste, get etat() { return etat; }, n: 0, present: (i) => !!la && la[i] === 1,
+      pris: (p) => !!la && liste.some((q, i) => la[i] && Math.hypot(q.x - p.x, q.z - p.z) < 0.6),
       anime(n) { if (!etat) { if (G && G.ready && !G.failed && G.anim && G.humains.length && LY.Glb.chargeSoiree) charge(); return; } if (etat !== 2) return; if (!OB && o.objets) objets();
-        n = Math.min(n, liste.length); api.n = n; const now = performance.now() / 1000, nb = {}; FD.begin(); LY.camera.getWorldPosition(cw); grp.worldToLocal(cw); const pres = LY.gfx.lod < 2 ? 7 : 16;
-        for (let i = 0; i < n; i++) { const p = liste[i], P = POSES[p.clip], dh = (p.h || P.h || 0) - (P.h || 0), y = o.y + dh; FD.add(p.v, p.x, y, p.z, p.yaw, p.s, p.haut, p.bas, 0, 0, 0, null, { id: p.id, clip: p.clip, t: p.t, vit: p.clip === 'trinque' ? 1 : p.vit, hum: HUM[p.clip], uni: !!o.soir });
+        n = api.n = presence(Math.round(Math.min(n, liste.length))); grp.visible = n > 0; if (!n) return; const now = performance.now() / 1000, nb = {}; FD.begin(); LY.camera.getWorldPosition(cw); grp.worldToLocal(cw); const pres = LY.gfx.lod < 2 ? 7 : 16;
+        for (let i = 0; i < liste.length; i++) { if (!la[i]) continue; const p = liste[i], P = POSES[p.clip], dh = (p.h || P.h || 0) - (P.h || 0), y = o.y + dh; FD.add(p.v, p.x, y, p.z, p.yaw, p.s, p.haut, p.bas, 0, 0, 0, null, { id: p.id, clip: p.clip, t: p.t, vit: p.clip === 'trinque' ? 1 : p.vit, hum: HUM[p.clip], uni: !!o.soir });
           const k = P.m && !p.vide ? P.o || 'v' : null; if (!k || !OB || !OB[k] || Math.hypot(p.x - cw.x, p.z - cw.z) > pres) continue;
           const mn = C.main[p.v][p.clip], f = (((now * FPS * (p.clip === 'trinque' ? 1 : p.vit) + p.t * N) % N) + N) % N, i0 = Math.floor(f) * 3, i1 = (Math.floor(f) + 1) % N * 3, e = f - Math.floor(f), s = 0.97 + (p.s - 1) * 0.5, lv = o.soir && G.SOIREE.f.includes(p.v) ? LY.Mode.LEVE : 0;
           p3.set(lerp(mn[i0], mn[i1], e) * s, lerp(mn[i0 + 1], mn[i1 + 1], e) * s + lv, lerp(mn[i0 + 2], mn[i1 + 2], e) * s).applyAxisAngle(Y1, p.yaw); p3.x += p.x; p3.y += y; p3.z += p.z;
           if (k === 't') ey.set(-0.12, p.yaw - Math.PI / 2, 0); else { ey.set(0, p.yaw, 0); p3.y -= 0.055; } q.setFromEuler(ey); m.compose(p3, q, un); const c = nb[k] = (nb[k] || 0) + 1; for (const im of OB[k]) im.setMatrixAt(c - 1, m); }
         FD.end(); for (const k in OB || {}) for (const im of OB[k]) { im.count = nb[k] || 0; im.instanceMatrix.needsUpdate = true; } },
-      vider() { etat = 0; if (OB) for (const k in OB) OB[k].forEach((im) => im.dispose()); OB = null; grp.traverse((x) => { if (x.isInstancedMesh) { if (x.name !== 'obj' && x.parent !== grp) x.geometry.dispose(); x.dispose(); } }); grp.clear(); FD = null; } };
+      vider() { etat = 0; la = null; api.n = 0; if (OB) for (const k in OB) OB[k].forEach((im) => im.dispose()); OB = null; grp.traverse((x) => { if (x.isInstancedMesh) { if (x.name !== 'obj' && x.parent !== grp) x.geometry.dispose(); x.dispose(); } }); grp.clear(); FD = null; } };
     return api;
   };
   const Y1 = new V3(0, 1, 0);

@@ -1,5 +1,5 @@
 {
-  "version": "lot-3-m",
+  "version": "lot-3-o",
  "files": [
   "./",
   "assets/heros/awa_cheveux.webp",
@@ -19,7 +19,6 @@
   "assets/heros/boris_relief.jpg",
   "assets/heros/boris_sourcils.webp",
   "assets/heros/boris_yeux.jpg",
-  "assets/heros/dana_chaussures.jpg",
   "assets/heros/dana_cheveux.webp",
   "assets/heros/dana_cils.webp",
   "assets/heros/dana_m.glb",
@@ -52,7 +51,6 @@
   "assets/heros/marco_relief.jpg",
   "assets/heros/marco_sourcils.webp",
   "assets/heros/marco_yeux.jpg",
-  "assets/heros/maya_chaussures.jpg",
   "assets/heros/maya_cheveux.webp",
   "assets/heros/maya_cils.webp",
   "assets/heros/maya_m.glb",

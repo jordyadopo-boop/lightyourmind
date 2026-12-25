@@ -123,6 +123,7 @@
       const u = h.u; let m;
       if (p === 'yeux') { m = new THREE.MeshPhysicalMaterial({ map: img('assets/heros/' + n + '_yeux.jpg'), roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.04 }); m.map.flipY = false; m.color.set(0xd8d4d0); }
       else if (p === 'lunettes') m = new THREE.MeshPhysicalMaterial({ color: h.lunettes || 0x0c0a09, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.2, side: THREE.DoubleSide });
+      else if (p === 'chaussures' && h.verni != null) m = new THREE.MeshPhysicalMaterial({ color: h.verni, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1, side: THREE.DoubleSide });   // escarpins vernis
       else if (/^(haut|bas|chaussures)$/.test(p)) { // vêtement cousu : couleur et plis en texture
         const ch = p === 'chaussures', f = 'assets/heros/' + n + '_' + p, rel = h.relief && h.relief.indexOf(p) >= 0;
         m = new THREE.MeshPhysicalMaterial({ map: img(f + '.jpg'), normalMap: rel ? img(f + '_n.jpg') : null, roughness: ch ? 0.38 : 0.8, side: THREE.DoubleSide, envMapIntensity: ch ? 0.8 : 0.5 }); m.map.flipY = false; if (rel) m.normalMap.flipY = false; m.color.set(h[p] || 0xffffff); }
@@ -221,11 +222,11 @@
         for (const q of scene.children) if (RUE.test(q.name) && q.visible) { q.visible = false; cache.push(q); }
         for (const nm of ['ville', 'rues']) { const g = scene.getObjectByName(nm); if (g) g.traverse((q) => { if (q.castShadow) { q.castShadow = false; ombr.push(q); } }); }
         const L = LY.SUN_DIR, s = sun.shadow.camera, sx = C.x + o.cible[0], sz = C.z + o.cible[1]; Object.assign(s, { left: -15, right: 15, top: 15, bottom: -15, near: 60, far: 230 }); s.updateProjectionMatrix();
-        sun.target.position.set(sx, SOL, sz); sun.position.set(sx + L.x * 120, SOL + L.y * 120 + 40, sz + L.z * 120); sun.target.updateMatrixWorld(); sun.updateMatrixWorld(); sauveB = [sun.shadow.bias, sun.shadow.normalBias]; sun.shadow.bias = -0.00008; sun.shadow.normalBias = 0.012;
+        sun.target.position.set(sx, SOL, sz); sun.position.set(sx + L.x * 120, SOL + L.y * 120 + 40, sz + L.z * 120); sun.target.updateMatrixWorld(); sun.updateMatrixWorld(); sauveB = [sun.shadow.bias, sun.shadow.normalBias]; sun.shadow.bias = -0.00008; sun.shadow.normalBias = 0.012; sauveB[2] = sun.intensity; if (o.lune) sun.intensity *= o.lune(); // la lune reste douce sous les lampes
       },
       apres() {
         if (!api.dessus) return; while (cache.length) cache.pop().visible = true; while (ombr.length) ombr.pop().castShadow = true;
-        const s = sun.shadow.camera; Object.assign(s, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 260 }); s.updateProjectionMatrix(); sun.shadow.bias = sauveB[0]; sun.shadow.normalBias = sauveB[1];
+        const s = sun.shadow.camera; Object.assign(s, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 260 }); s.updateProjectionMatrix(); sun.shadow.bias = sauveB[0]; sun.shadow.normalBias = sauveB[1]; sun.intensity = sauveB[2];
       }
     };
     const RUE = /^(rueDense|ruesMobilierGlb|ruesArbresGlb|glb-ville|glb:p:etal)$/, cache = [], ombr = []; let sauveB = null;
@@ -470,11 +471,11 @@
         const c = camera.position, d = Math.hypot(c.x - C.x, c.z - C.z), vue = d < (tel() ? 150 : 240) && c.y > -5 && !P.room && !P.ly10;
         if (vue && etat === 0) charge();
         if (etat === 2 && tier !== tel()) { vider(); return; }
-        root.visible = vue && etat === 2; LY.SousEau.u.value.set(uEauC.x, uEauC.y, uEauC.z, root.visible ? 49 : 0); if (!root.visible) { gBain.visible = false; return; }
+        root.visible = vue && etat === 2; LY.SousEau.u.value.set(uEauC.x, uEauC.y, uEauC.z, root.visible ? 49 : 0); if (!root.visible) { gBain.visible = false; LY.Glb.lampes.rend(U); return; }
         const pres = d < (tel() ? 45 : 60) && c.y > H - 2; if (pres && vieE === 0) chargeVie();
         gVie.visible = pres && vieE === 2; gMarche.visible = pres; gBain.visible = pres; if (pres) { promene(dt, T); animeBain(dt, T); }
         if (baie) { baie.visible = c.y > H; baie.position.copy(c).sub(C); baie.scale.setScalar(camera.far * 0.9); }
-        const n = life.night || 0; U.uT.value = T; U.uNuit.value = n; U.uIbl.value = 0.55 * (1 - n * 0.85); U.uL.value.copy(LY.SUN_DIR); if (eau) eau.material.uniforms.uSun.value = Math.min(1, sun.intensity / 1.2);
+        const n = life.night || 0; LY.Glb.lampes[pres ? 'donne' : 'rend'](U); U.uT.value = T; U.uNuit.value = n; U.uIbl.value = 0.55 * (1 - n * 0.85); U.uL.value.copy(LY.SUN_DIR); if (eau) eau.material.uniforms.uSun.value = Math.min(1, sun.intensity / 1.2);
         const k = 1 - n * 0.88; for (const m of mats) { if (m.userData.e0 === undefined) m.userData.e0 = m.envMapIntensity; m.envMapIntensity = m.userData.e0 * k; }
         if (gVie.visible) { HR.anime(dt, T, c); for (const q of gens)
           if (q.n === 'teo') { q.g.position.y = HEROS.teo.y + Math.sin(T * 1.1) * 0.012; q.g.rotation.z = Math.sin(T * 0.8) * 0.012; q.g.rotation.x = Math.sin(T * 0.67 + 1) * 0.01; } }

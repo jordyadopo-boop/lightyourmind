@@ -156,7 +156,12 @@
       if (halos || !LY.carPools) return halos;
       const mk = (w, l, dx, m) => { const g = new THREE_.PlaneGeometry(w, l); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI / 2); g.translate(dx, 0.08, 0);
         const im = new THREE_.InstancedMesh(g, m, pool.nCar); im.count = 0; im.frustumCulled = false; im.renderOrder = 2; im.instanceMatrix.setUsage(THREE_.DynamicDrawUsage); G.add(im); return im; };
-      return (halos = [mk(6, 14, 9.2, LY.carPools.head), mk(3, 2.2, -3.1, LY.carPools.tail)]);
+      const feu = (x, y, r, sens, c0, c1) => {   // la lampe elle-même, vue de face : deux ronds lumineux par voiture
+        const p = [], u = [], ix = []; for (const s of [-1, 1]) { const o = p.length / 3; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(x, y + b * r, s * 0.64 - a * r * sens); u.push((a + 1) / 2, (b + 1) / 2); } ix.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+        const g = new THREE_.BufferGeometry(); g.setAttribute('position', new THREE_.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE_.Float32BufferAttribute(u, 2)); g.setIndex(ix);
+        const m = new THREE_.MeshBasicMaterial({ map: LY.glowTexture(c0, c1), transparent: true, opacity: 0, depthWrite: false, blending: THREE_.AdditiveBlending }); m.userData.feu = true;
+        const im = new THREE_.InstancedMesh(g, m, pool.nCar); im.count = 0; im.frustumCulled = false; im.renderOrder = 5; im.instanceMatrix.setUsage(THREE_.DynamicDrawUsage); G.add(im); return im; };
+      return (halos = [mk(6, 14, 9.2, LY.carPools.head), mk(3, 2.2, -3.1, LY.carPools.tail), feu(2.28, 0.66, 0.42, 1, 'rgba(255,250,236,1)', 'rgba(255,226,170,0.5)'), feu(-2.32, 0.78, 0.3, -1, 'rgba(255,90,60,1)', 'rgba(255,30,16,0.5)')]);
     }
 
     function ensurePools() {
@@ -345,11 +350,12 @@
     function popUpdate(R, c, dt, T) {
       ensurePools(); if (!foule && LY.Foule) foule = LY.Foule.creer({ scene, P });
       const fo = foule && (c.osm && c.osm.vie ? foule.maj(LY.Foule.sourceOsm(c), dt, T) : foule.off());
-      const tl = LY.gfx.touch || LY.gfx.lod < 2, nPed = Math.min(pool.nPed, c.osm ? (tl ? 25 : 60) : Math.max(8, Math.round((LY.gfx.peds || 14) * 3))), nCar = Math.min(pool.nCar, c.osm ? (tl ? 10 : 25) : Math.max(4, Math.round((LY.gfx.cars || 10) * 1.6)));   // villes au plan réel : 25 passants et 10 voitures autour du joueur sur téléphone, 60 et 25 sur ordinateur
+      const tl = LY.gfx.touch || LY.gfx.lod < 2, nPed = Math.max(1, Math.round(LY.rythme('foule', LY.heure) * Math.min(pool.nPed, c.osm ? (tl ? 25 : 60) : Math.max(8, Math.round((LY.gfx.peds || 14) * 3))))), rt = LY.rythme('trafic', LY.heure), nCar = Math.max(1, Math.round(rt * Math.min(pool.nCar, c.osm ? (tl ? 10 : 25) : Math.max(4, Math.round((LY.gfx.cars || 10) * 1.6)))));   // villes au plan réel : 25 passants et 10 voitures autour du joueur sur téléphone, 60 et 25 sur ordinateur
       if (popR !== c) { walkers.length = 0; drivers.length = 0; popR = c; }
       if (fo) walkers.length = 0; else while (walkers.length < nPed) walkers.push(spawn(R, c, {}, false));
       while (drivers.length < nCar) drivers.push(spawn(R, c, {}, true));
-      while (walkers.length > nPed) walkers.pop(); while (drivers.length > nCar) drivers.pop();
+      const partir = (L, max, d) => { for (let i = L.length - 1; i >= 0 && L.length > max; i--) { const w = L[i], x = c.osm ? w.x : w.ax === 'x' ? w.lane : w.s, z = c.osm ? w.z : w.ax === 'x' ? w.s : w.lane; if (w.vide || w.gone || !(Math.hypot(x - P.pos.x, z - P.pos.z) < d)) L.splice(i, 1); } };   // le soir, on rentre chez soi : personne ne disparaît sous les yeux
+      partir(walkers, nPed, 45); partir(drivers, nCar, 110);
       const vj = o.getDrive && o.getDrive(), arret = vj ? 5 : 3.2;   // les voitures freinent devant le joueur, à pied ou au volant, et l'une derrière l'autre
       const allure = (w) => { let lib = 99; const px = w.ax === 'x' ? P.pos.x : P.pos.z, ps = w.ax === 'x' ? P.pos.z : P.pos.x, dj = (ps - w.s) * w.dir;
         if (dj > 0 && Math.abs(px - w.lane) < 1.9 && Math.abs(P.pos.y - c.base) < 3) lib = dj - arret;
@@ -394,14 +400,14 @@
         const dj = Math.hypot(x - P.pos.x, z - P.pos.z), jv = GL && jeuVoiture(mod, dj < cl0[0] * ck ? 0 : dj < cl0[1] * ck ? 1 : 2);
         if (jv) {
           if (jv.n < pool.nCar) jv.set(jv.n++, x, y, z, yaw - Math.PI / 2, 1, teinte, pente);
-          if (hal && dj < 90 && nh < pool.nCar) { HQ.setFromAxisAngle(HU, yaw - Math.PI / 2); HM.compose(HV.set(x, y, z), HQ, HS); for (const h of hal) h.setMatrixAt(nh, HM); nh++; }
+          if (hal && dj < (LY.gfx.touch ? 140 : 260) && nh < pool.nCar) { HQ.setFromAxisAngle(HU, yaw - Math.PI / 2); HM.compose(HV.set(x, y, z), HQ, HS); for (const h of hal) h.setMatrixAt(nh, HM); nh++; }
           continue;
         }
         D.position.set(x, y, z); D.rotation.set(0, yaw - Math.PI / 2, pente); D.scale.setScalar(1); D.updateMatrix();
         pool.cars.setMatrixAt(n, D.matrix); pool.cars.setColorAt(n, col.setHex(teinte)); n++;
       }
       for (const d of jeux.values()) if (d) { d.count(d.n); d.flush(); }
-      if (hal) for (const h of hal) { h.count = nh; h.visible = nh > 0 && h.material.opacity > 0.01; h.instanceMatrix.needsUpdate = true; }
+      if (hal) for (const h of hal) { if (h.material.userData.feu) h.material.opacity = LY.uNuit.value; h.count = nh; h.visible = nh > 0 && h.material.opacity > 0.01; h.instanceMatrix.needsUpdate = true; }
       pool.cars.count = n; pool.cars.instanceMatrix.needsUpdate = true; pool.cars.instanceColor.needsUpdate = true;
     }
     let vieC = null;   // ville au plan réel animée par villes-vie.js

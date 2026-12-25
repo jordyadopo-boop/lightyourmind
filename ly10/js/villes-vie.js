@@ -147,19 +147,33 @@
     g.setAttribute('position', new T3.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new T3.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new T3.Float32BufferAttribute(this.c, 3));
     if (this.u.length) g.setAttribute('uv', new T3.Float32BufferAttribute(this.u, 2)); g.computeBoundingSphere(); return new T3.Mesh(g, mat);
   };
-  const MAT = {};
+  const MAT = { uBois: { value: 0 } };
+  /* horaires dans l'attribut color : r ouverture/24, g fermeture/24 (dépasse 1 après minuit), b rideau de fer. Fermé : vitrine sombre
+     avec une veilleuse, ou rideau baissé ; plus de lumière au sol ; enseigne éteinte. */
+  const TOUJOURS = { r: 0, g: 2, b: 0 };
+  const FERME = {
+    vitre: 'vec3 som = diffuseColor.rgb * mix(vec3(0.5), vec3(0.10, 0.075, 0.05), uNuit); float la = 0.5 + 0.5 * sin(vHy * 70.0); vec3 rid = mix(vec3(0.30, 0.31, 0.32), vec3(0.030, 0.027, 0.026), uNuit) * (0.62 + 0.38 * la); diffuseColor.rgb = mix(mix(som, rid, step(0.5, vHo.z)), diffuseColor.rgb, ouv);',
+    sol: 'diffuseColor.a *= ouv; diffuseColor.rgb *= ouv;',
+    enseigne: 'diffuseColor.rgb *= mix(1.0 - 0.72 * uNuit, 1.0, ouv);'
+  };
+  function horaire(m, quoi) {
+    m.onBeforeCompile = (sh) => { sh.uniforms.uNuit = LY.uNuit; sh.uniforms.uHeure = LY.uHeure;
+      sh.vertexShader = 'attribute vec3 color; varying vec3 vHo; varying float vHy;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHo = color; vHy = position.y;');
+      sh.fragmentShader = 'uniform float uNuit, uHeure; varying vec3 vHo; varying float vHy;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n { vec2 ho = vHo.xy * 24.0; float ouv = max(smoothstep(ho.x - 0.05, ho.x + 0.05, uHeure) * (1.0 - smoothstep(ho.y - 0.05, ho.y + 0.05, uHeure)), 1.0 - smoothstep(ho.y - 24.05, ho.y - 23.95, uHeure)); ' + FERME[quoi] + ' }'); };
+    m.customProgramCacheKey = () => 'horaire-' + quoi; return m;
+  }
   function matieres(nom) {
     if (!MAT.bois) {
       MAT.bois = new T3.MeshLambertMaterial({ vertexColors: true, side: T3.DoubleSide });   // bois peint ; la nuit, éclairé par la vitrine
-      MAT.bois.onBeforeCompile = (sh) => { sh.uniforms.uNuit = LY.uNuit; sh.fragmentShader = 'uniform float uNuit;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor * uNuit * vec3(0.42, 0.29, 0.16);'); };
+      MAT.bois.onBeforeCompile = (sh) => { sh.uniforms.uNuit = MAT.uBois; sh.fragmentShader = 'uniform float uNuit;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor * uNuit * vec3(0.42, 0.29, 0.16);'); };
       MAT.bois.customProgramCacheKey = () => 'vie-bois';
-      const A = LY.RueDense.atlas(); MAT.A = A; MAT.vitre = new T3.MeshBasicMaterial({ map: A.tex });
-      MAT.sol = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(255,214,150,0.9)', 'rgba(255,176,96,0.42)'), color: 0xffffff, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      const A = LY.RueDense.atlas(); MAT.A = A; MAT.vitre = horaire(new T3.MeshBasicMaterial({ map: A.tex }), 'vitre');
+      MAT.sol = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(255,214,150,0.9)', 'rgba(255,176,96,0.42)'), color: 0xffffff, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); horaire(MAT.sol, 'sol');
       MAT.ombre = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(0,0,0,0.8)', 'rgba(0,0,0,0.42)'), color: 0x000000, transparent: true, depthWrite: false, opacity: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       MAT.face = new T3.MeshLambertMaterial({ map: planche(), vertexColors: true, alphaTest: 0.4, side: T3.DoubleSide });
       MAT.halo = new T3.PointsMaterial({ map: LY.glowTexture('rgba(255,236,200,1)', 'rgba(255,186,104,0.4)'), size: 3.4, sizeAttenuation: true, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, opacity: 0 });
     }
-    const k = 'e_' + nom; if (!MAT[k]) MAT[k] = new T3.MeshBasicMaterial({ map: enseignes(nom).tex });
+    const k = 'e_' + nom; if (!MAT[k]) MAT[k] = horaire(new T3.MeshBasicMaterial({ map: enseignes(nom).tex }), 'enseigne');
     return MAT;
   }
 
@@ -271,6 +285,24 @@
         }
       }
     }
+    /* rues piétonnes, passages et ruelles : un lampadaire quand il y a la place, sinon une lanterne au mur */
+    const cel = new Map(), caseDe = (x, z) => { const k = Math.floor(x / 64) + ',' + Math.floor(z / 64); let q = cel.get(k); if (!q) cel.set(k, (q = { b: new Tas(), v: new Tas(), e: new Tas(), s: new Tas(), f: new Tas(), x: (Math.floor(x / 64) + 0.5) * 64, z: (Math.floor(z / 64) + 0.5) * 64 })); return q; };
+    const lanternes = [], FERL = col(0x24262a);
+    const lanterne = (x, z, nx, nz) => {   // x, z au ras du mur ; n va du mur vers la rue
+      const y = y0(x, z), C = caseDe(x, z), hx = x + nx * 0.75, hz = z + nz * 0.75, tx = -nz, tz = nx, Q = (o, t, h) => [x + nx * o + tx * t, y + h, z + nz * o + tz * t];
+      C.b.q(Q(-0.9, 0, 3.92), Q(0.75, 0, 3.92), Q(0.75, 0, 3.98), Q(-0.9, 0, 3.98), FERL); C.b.q(Q(-0.9, -0.03, 3.98), Q(0.75, -0.03, 3.98), Q(0.75, 0.03, 3.98), Q(-0.9, 0.03, 3.98), FERL);
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, b = a + Math.PI / 3, p = (g, r, h) => Q(0.75 + Math.cos(g) * r, Math.sin(g) * r, h); C.b.q(p(a, 0.17, 3.84), p(b, 0.17, 3.84), p(b, 0.03, 3.98), p(a, 0.03, 3.98), FERL); C.b.q(p(a, 0.1, 3.42), p(b, 0.1, 3.42), p(b, 0.15, 3.84), p(a, 0.15, 3.84), LUML); }
+      lanternes.push({ x, y, z, hx, hz, hy: y + 3.66 });
+    }, LUML = col(0xffe2b0);
+    for (const r of S.roads) {
+      if (r.cls !== 5 && r.cls !== 6) continue; const p = r.p; let s = 7, i = Math.floor(hs(p[0][0], p[0][1], 90) * 2);
+      for (let k = 1; k < p.length; k++) { const a = p[k - 1], b = p[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.3) continue; const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
+        for (; s < l; s += lw ? 22 : 16) { const x = a[0] + dx * s, z = a[1] + dz * s; if (!ok(x, z) || S.brAt(x, z) > 0.3 || S.isW(x, z) || vie.bat(x, z) || vie.rue(x, z) === 1) continue; const sd = i++ % 2 ? 1 : -1;
+          if (lampes.some((q) => Math.abs(q.x - x) < 11 && Math.abs(q.z - z) < 11) || lanternes.some((q) => Math.abs(q.x - x) < 9 && Math.abs(q.z - z) < 9)) continue;
+          let fait = false; for (const g of [sd, -sd]) { const nx = -dz * g, nz = dx * g, f = vie.libre(x, z, nx, nz, 7); if (f < 5.5 && vie.bat(x + nx * (f + 0.3), z + nz * (f + 0.3))) { let e = f - 0.4; while (e < f + 0.6 && !vie.bat(x + nx * e, z + nz * e)) e += 0.1; lanterne(x + nx * e, z + nz * e, -nx, -nz); fait = true; break; } }
+          if (!fait) { const nx = -dz * sd, nz = dx * sd, e = r.w / 2 + 0.3, X = x + nx * e, Z = z + nz * e; if (r.cls === 5 && place(X, Z, 0.5)) lampe(X, Z, nx, nz); } }
+        s -= l; } }
+
     /* places : bancs, réverbères et arbres sur le pourtour */
     const dans = (P, x, z) => { let d = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) d = !d; return d; };
     for (const q of S.parks) { if (q.k !== 4) continue; let s = 0, i = 0;
@@ -302,7 +334,6 @@
     for (const a of fl.values()) if (a.n.length > 1) for (const b of a.n) if (b.n.length > 1 && (a.p[0] < b.p[0] || a.p[0] === b.p[0] && a.p[1] < b.p[1])) { const q = Math.floor(a.p[0] / 64) + ',' + Math.floor(a.p[1] / 64); let L = FL.get(q); if (!L) FL.set(q, (L = [])); L.push({ cls: 5, w: 4, fl: 1, p: [a.p, b.p] }); }
 
     /* devantures : façade libre à moins de 12 m d'une rue, pas sur les maisons ni les entrepôts */
-    const cel = new Map(), caseDe = (x, z) => { const k = Math.floor(x / 64) + ',' + Math.floor(z / 64); let q = cel.get(k); if (!q) cel.set(k, (q = { b: new Tas(), v: new Tas(), e: new Tas(), s: new Tas(), f: new Tas(), x: (Math.floor(x / 64) + 0.5) * 64, z: (Math.floor(z / 64) + 0.5) * 64 })); return q; };
     const tables = [], paras = [[], [], []], BL = col(0xffffff); let nb = 0;
     for (const b of S.keep) {
       if (b.h < 5.5 || !(b.ty === 0 || b.ty === 2 || b.ty === 4) || b.A < 30) continue; const p = b.p, n = p.length;
@@ -322,30 +353,32 @@
     function boutique(b, ox, oz, ux, uz, nx, nz, w, d, cd) {   // repère : t vers la droite vu de la rue, y depuis le sol, o vers la rue
       const cx = ox + ux * w / 2, cz = oz + uz * w / 2, h0 = S.hAt(ox + nx, oz + nz), h1 = S.hAt(ox + ux * w + nx, oz + uz * w + nz); if (Math.abs(h0 - h1) > 0.9) return;
       const Y = Math.max(b.yb, h0, h1, S.hAt(cx + nx * 0.8, cz + nz * 0.8)) + 0.1, C = caseDe(cx, cz), h = (n) => hs(Math.round(cx * 3), Math.round(cz * 3), n), id = Math.floor(h(1) * F.n), bo = F.F.bois[id % F.F.bois.length];
-      const K = col(bo[0]).convertSRGBToLinear(), K2 = K.clone().lerp(BL, 0.12), K3 = K.clone().multiplyScalar(0.55), OR = col(0xb89a50), P = (t, y, o) => [ox + ux * t + nx * o, Y + y, oz + uz * t + nz * o]; nb++;
+      const jh = (h(6) - 0.5) * 0.6, tard = id < 8 && h(7) < 0.45, hor = id < 8 ? tard ? [7.5 + jh, 26 + jh] : [11 + jh, 23.2 + jh] : id === 8 ? [6.5, 19.5 + jh] : id === 11 ? h(7) < 0.2 ? [0, 48] : [8.7 + jh, 20 + jh] : [9.2 + jh, 19.2 + jh], HO = { r: hor[0] / 24, g: hor[1] / 24, b: h(8) < 0.45 ? 1 : 0 };
+      if (id < 8) (vie.ouverts = vie.ouverts || []).push([cx + nx * 2, cz + nz * 2, tard ? 1 : 0.7]);   // lieux du soir : bars jusqu'à 2 h, restaurants jusqu'à 23 h
+      const K = col(bo[0]).convertSRGBToLinear(), K2 = K.clone().lerp(BL, 0.12), K3 = K.clone().multiplyScalar(0.55), OR = col(0xb89a50), P = (t, y, o) => [ox + ux * t + nx * o, Y + y, oz + uz * t + nz * o]; nb++; (vie.vitrines = vie.vitrines || []).push([cx, cz, nx, nz, w, d]);
       const face = (t0, y0, t1, y1, o, k, T, uv) => (T || C.b).q(P(t0, y0, o), P(t1, y0, o), P(t1, y1, o), P(t0, y1, o), k, uv);
       const boite = (t0, y0, t1, y1, o0, o1, k, dess) => { face(t0, y0, t1, y1, o1, k); C.b.q(P(t0, y0, o0), P(t0, y0, o1), P(t0, y1, o1), P(t0, y1, o0), k); C.b.q(P(t1, y0, o1), P(t1, y0, o0), P(t1, y1, o0), P(t1, y1, o1), k); if (dess !== 1) C.b.q(P(t0, y1, o1), P(t1, y1, o1), P(t1, y1, o0), P(t0, y1, o0), k); if (dess) C.b.q(P(t0, y0, o0), P(t1, y0, o0), P(t1, y0, o1), P(t0, y0, o1), k); };
       face(0, -0.9, w, 3.6, 0.05, K3); boite(0, -0.9, 0.2, 2.9, 0.05, 0.2, K, 1); boite(w - 0.2, -0.9, w, 2.9, 0.05, 0.2, K, 1);   // fond et piliers
       boite(0, 2.9, w, 3.52, 0.05, 0.26, K, 1); boite(-0.03, 3.52, w + 0.03, 3.62, 0.05, 0.4, K2, 2);   // bandeau et corniche
       const dr = h(2) < 0.5, dt = dr ? w - 1.24 : 0.24, v0 = dr ? 0.24 : 1.36, v1 = dr ? w - 1.36 : w - 0.24, wi = M.A.win(Math.floor(h(3) * 16)), lu = wi[2] - wi[0], lv = wi[3] - wi[1];
-      const vitre = (t0, y0, t1, y1, o, f0) => { const la = Math.min(1, (t1 - t0) / 4.4), u0 = wi[0] + lu * Math.min(1 - la, f0); face(t0, y0, t1, y1, o, BL, C.v, [u0 + 0.002, wi[1] + lv * Math.max(0.01, (y0 - 0.45) / 2.2), u0 + lu * la - 0.002, wi[1] + lv * Math.min(0.99, (y1 - 0.45) / 2.2)]); };
+      const vitre = (t0, y0, t1, y1, o, f0) => { const la = Math.min(1, (t1 - t0) / 4.4), u0 = wi[0] + lu * Math.min(1 - la, f0); face(t0, y0, t1, y1, o, HO, C.v, [u0 + 0.002, wi[1] + lv * Math.max(0.01, (y0 - 0.45) / 2.2), u0 + lu * la - 0.002, wi[1] + lv * Math.min(0.99, (y1 - 0.45) / 2.2)]); };
       boite(v0, -0.9, v1, 0.45, 0.05, 0.17, K, 0); vitre(v0, 0.45, v1, 2.65, 0.1, 0); boite(v0, 2.6, v1, 2.72, 0.05, 0.17, K2, 1);   // allège, vitrine, traverse
       const mu = Math.max(1, Math.round((v1 - v0) / 1.7)); for (let i = 1; i < mu; i++) { const t = v0 + (v1 - v0) * i / mu; boite(t - 0.035, 0.45, t + 0.035, 2.62, 0.1, 0.16, K2, 0); }
       boite(dt - 0.02, -0.9, dt + 1.02, 0.06, 0.05, 0.3, col(0x6a665e), 0); vitre(dt + 0.12, 0.45, dt + 0.88, 2.2, 0.12, 0.35); vitre(dt + 0.04, 2.42, dt + 0.96, 2.8, 0.1, 0.5);   // seuil, porte vitrée, imposte
       boite(dt + 0.02, 0.06, dt + 0.12, 2.32, 0.05, 0.15, K2, 0); boite(dt + 0.88, 0.06, dt + 0.98, 2.32, 0.05, 0.15, K2, 0); boite(dt + 0.12, 0.06, dt + 0.88, 0.47, 0.05, 0.15, K2, 0); boite(dt + 0.12, 2.2, dt + 0.88, 2.32, 0.05, 0.15, K2, 1); boite(dt + (dr ? 0.8 : 0.13), 0.95, dt + (dr ? 0.86 : 0.19), 1.45, 0.15, 0.2, OR, 0);
-      const sw = Math.min(w - 0.3, 4.2), sh = Math.min(0.56, sw * 0.156), ym = 3.21; face(w / 2 - sw / 2, ym - sh / 2, w / 2 + sw / 2, ym + sh / 2, 0.275, BL, C.e, F.uv(id));   // enseigne
+      const sw = Math.min(w - 0.3, 4.2), sh = Math.min(0.56, sw * 0.156), ym = 3.21; face(w / 2 - sw / 2, ym - sh / 2, w / 2 + sw / 2, ym + sh / 2, 0.275, HO, C.e, F.uv(id));   // enseigne
       const cafe = id < 8, prof = cd === 2 ? 1.1 : Math.min(1.35, d - 1.0), store = prof > 0.7 && (cafe ? h(4) < 0.85 : h(4) < 0.45);
       if (store) { const s2 = F.F.stores[Math.floor(h(5) * F.F.stores.length)], n = Math.round((v1 - v0) / (lw ? 0.8 : 0.45)), z = lw ? 2 : 5, t0 = cafe ? 0.1 : v0, t1 = cafe ? w - 0.1 : v1, D = prof + (cafe ? 0.35 : 0), cou = s2.map((q) => col(q).convertSRGBToLinear());   // toile cintrée à rayures et lambrequin
         const pr = (i) => { const a = i / z * Math.PI / 2; return [0.27 + D * Math.sin(a), 2.9 - 0.62 * (1 - Math.cos(a))]; };
         for (let i = 0; i < n; i++) { const a = t0 + (t1 - t0) * i / n, e = t0 + (t1 - t0) * (i + 1) / n, k = cou[i & 1]; for (let j = 0; j < z; j++) { const A = pr(j), B = pr(j + 1); C.b.q(P(a, B[1], B[0]), P(e, B[1], B[0]), P(e, A[1], A[0]), P(a, A[1], A[0]), k); } const q = pr(z); face(a, q[1] - 0.2, e, q[1], q[0], k); } }
-      { const e = 1.5, R = (t, o) => { const x = ox + ux * t + nx * o, z = oz + uz * t + nz * o; return [x, Math.max(S.hAt(x, z) + 0.05, S.rh(x, z) + 0.2), z]; }; C.s.q(R(-0.4, 0.1), R(-0.4, 0.1 + e * 2), R(w + 0.4, 0.1 + e * 2), R(w + 0.4, 0.1), BL, [0, 0.5, 1, 1]); }   // lumière de la vitrine au sol
+      { const e = 2.6, R = (t, o) => { const x = ox + ux * t + nx * o, z = oz + uz * t + nz * o; return [x, Math.max(S.hAt(x, z) + 0.05, S.rh(x, z) + 0.3), z]; }; C.s.q(R(-1.6, 0.1), R(-1.6, 0.1 + e * 2), R(w + 1.6, 0.1 + e * 2), R(w + 1.6, 0.1), HO, [0, 0.5, 1, 1]); }   // lumière de la vitrine au sol
       /* terrasse */
       const large = cd === 2 ? (d + 2.4 >= 3 ? 3.4 : 0) : d; if (!cafe || large < 3.3) return;
       const rangs = large >= 6.5 && !lw ? 2 : 1, nt = Math.floor((w - 0.5) / 2.05), yt = (x, z) => Math.max(S.hAt(x, z) + 0.02, y0(x, z));
       for (let j = 0; j < rangs; j++) for (let i = 0; i < nt; i++) { const t = (w - (nt - 1) * 2.05) / 2 + i * 2.05, o = 0.95 + j * 1.5; if (j === 0 && Math.abs(t - dt - 0.5) < 1.1) continue;
         const x = ox + ux * t + nx * o, z = oz + uz * t + nz * o; if (vie.bat(x + nx * 0.5, z + nz * 0.5) || vie.rue(x + nx * 0.6, z + nz * 0.6) === 1 || !place(x, z, 0.4)) continue; const y = yt(x, z);
         tables.push({ x, y, z, rot: Math.atan2(-uz, ux) }); colle(x, z, Math.abs(ux) * 0.85 + 0.25, Math.abs(uz) * 0.85 + 0.25, y, 0.95);
-        for (const s of [-1, 1]) if (hs(x, z, 30 + s) < 0.7) vie.sieges.push({ x: x + ux * 0.72 * s, y, z: z + uz * 0.72 * s, yaw: Math.atan2(-ux * s, -uz * s), g: Math.floor(hs(z, x, 40 + s) * 997) });
+        for (const s of [-1, 1]) if (hs(x, z, 30 + s) < 0.7) vie.sieges.push({ x: x + ux * 0.72 * s, y, z: z + uz * 0.72 * s, yaw: Math.atan2(-ux * s, -uz * s), g: Math.floor(hs(z, x, 40 + s) * 997), hor });
         if (j === rangs - 1 && (!store || j) && i % 2 === 0) paras[id % 3].push({ x: x + nx * 0.45, y, z: z + nz * 0.45, rot: 0 }); }
       if (nt > 1 && !lw) for (const t of [0.45, w - 0.45]) { const x = ox + ux * t + nx * (1 + rangs * 0.9), z = oz + uz * t + nz * (1 + rangs * 0.9); if (vie.rue(x + nx * 0.5, z + nz * 0.5) !== 1 && !vie.bat(x, z)) { pots.push({ x, y: yt(x, z), z, rot: Math.atan2(nx, nz), s: 0.8 }); colle(x, z, 0.5, 0.5, yt(x, z), 0.9); } }
     }
@@ -354,7 +387,7 @@
 
     /* rassemblement en maillages */
     const loin = lw ? 110 : 240, prop = (n) => G.prop && G.prop(n), pose = (n, L, f, o) => { if (!L.length) return; const m = prop(n) || n; if (G.models[m]) g.add(G.place(m, L, Object.assign({ cell: 48, far: f }, prop(n + '_l') ? { lo: prop(n + '_l') } : null, o))); };
-    for (const L of lampes) { const q = new Tas(), R = 5.2, C = caseDe(L.hx, L.hz), H = (a, b) => { const x = L.hx + a * R, z = L.hz + b * R; return [x, S.rh(x, z) + 0.3, z]; }; C.s.q(H(-1, -1), H(-1, 1), H(1, 1), H(1, -1), BL, [0, 0, 1, 1]); }
+    for (const L of [...lampes, ...lanternes]) { const R = L.hy ? 5.5 : 8.5, C = caseDe(L.hx, L.hz), H = (a, b) => { const x = L.hx + a * R, z = L.hz + b * R; return [x, S.rh(x, z) + 0.3, z]; }; C.s.q(H(-1, -1), H(-1, 1), H(1, 1), H(1, -1), TOUJOURS, [0, 0, 1, 1]); }
     for (const C of cel.values()) { const gr = new T3.Group(); gr.name = 'vie-cellule'; const mb = C.b.maille(M.bois), mv = C.v.maille(M.vitre), me = C.e.maille(M['e_' + c.parody]), ms = C.s.maille(M.sol), mf = C.f.maille(M.face); if (mb) { mb.receiveShadow = true; mb.castShadow = !lw; } if (mf) { mf.receiveShadow = true; mf.name = 'vie-facade'; } for (const m of [mb, mv, me, ms, mf]) if (m) gr.add(m); gr.userData = { x: C.x, z: C.z, sol: ms, proche: [mb, mv, me, ms].filter(Boolean), tris: (C.b.p.length + C.f.p.length) / 9 }; if (ms) ms.renderOrder = 3; gr.visible = false; g.add(gr); vie.cellules.push(gr); }
     pose('lampadaire', lampes.map((l) => ({ x: l.x, y: l.y, z: l.z, rot: l.rot, s: 1.2 })), lw ? 95 : 260, { shadow: !lw }); pose('banc', bancs, lw ? 60 : 130); pose('poubelle', bacs, lw ? 50 : 110);
     pose('tilleul', arbres, lw ? 100 : 280, { wind: true }); pose('jardiniere', pots, 90); pose('vie-kiosque', kios, lw ? 110 : 260); pose('vie-colonne', colon, lw ? 110 : 260); pose('vie-table', tables, lw ? 40 : 90, { shadow: !lw }); paras.forEach((L, i) => pose('vie-parasol' + i, L, lw ? 70 : 160));
@@ -362,13 +395,13 @@
     for (const [t, L] of autos) { const a = G.place(G.car(t, lw ? 2 : 1), L, { cell: 48, far: lw ? 55 : 220, shiny: true, lo: G.car(t, 2), shadow: !lw }); g.add(a);
       a.traverse((im) => { if (im.isInstancedMesh) for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, mp); const k = mp.elements[12] + '|' + mp.elements[14]; let u = parc.get(k); if (!u) parc.set(k, (u = [])); u.push({ im, i }); } });
       for (const it of L) vie.parc.L.push({ it, t, im: parc.get(Math.fround(it.x) + '|' + Math.fround(it.z)) || [] }); }
-    if (lampes.length) { const q = new T3.BufferGeometry(); q.setAttribute('position', new T3.Float32BufferAttribute(lampes.flatMap((l) => [l.hx, l.y + 4.72, l.hz]), 3)); q.computeBoundingSphere(); vie.halo = new T3.Points(q, M.halo); vie.halo.renderOrder = 4; g.add(vie.halo); }
+    if (lampes.length) { const q = new T3.BufferGeometry(); q.setAttribute('position', new T3.Float32BufferAttribute([...lampes.map((l) => [l.hx, l.y + 4.72, l.hz]), ...lanternes.map((l) => [l.hx, l.hy, l.hz])].flat(), 3)); q.computeBoundingSphere(); vie.halo = new T3.Points(q, M.halo); vie.halo.renderOrder = 4; g.add(vie.halo); }
     /* ombre de contact : une tache douce posée sous chaque meuble, toute la ville en un seul dessin (le téléphone n'a pas d'ombres portées ici) */
     { const P = [], U = [], I = [], tache = (o, a, b) => { const c0 = Math.cos(o.rot || 0), s0 = Math.sin(o.rot || 0), n = P.length / 3; for (const [u, v] of [[-1, -1], [-1, 1], [1, 1], [1, -1]]) { P.push(o.x + u * a * c0 + v * b * s0, o.y + 0.025, o.z - u * a * s0 + v * b * c0); U.push((u + 1) / 2, (v + 1) / 2); } I.push(n, n + 1, n + 2, n, n + 2, n + 3); };
       for (const [L, a, b] of [[bancs, 1.25, 0.62], [pots, 0.95, 0.95], [bacs, 0.5, 0.5], [arbres, 0.75, 0.75], [lampes, 0.42, 0.42], [kios, 1.9, 1.9], [colon, 1.05, 1.05], [tables, 1.35, 0.75]]) for (const o of L) tache(o, a, b);
       if (P.length) { const q = new T3.BufferGeometry(); q.setAttribute('position', new T3.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new T3.Float32BufferAttribute(U, 2)); q.setIndex(I); q.index.setUsage(T3.DynamicDrawUsage); q.setDrawRange(0, 0); const m = new T3.Mesh(q, M.ombre); vie.ombres = { q, P, x: 1e9, z: 0 }; m.name = 'vie-ombres'; m.renderOrder = 2; m.frustumCulled = false; g.add(m); } }
     S.lamps = lampes; vie.autos = bouts; vie.poses = { bancs, pots, bacs, arbres, lampes, kios, colon, tables };
-    Object.assign(st, { boutiques: nb, tables: tables.length, sieges: vie.sieges.length, arbres: arbres.length, bancs: bancs.length, lampes: lampes.length, corbeilles: bacs.length, kiosques: kios.length, colonnes: colon.length, garees: bouts.length });
+    Object.assign(st, { boutiques: nb, tables: tables.length, sieges: vie.sieges.length, arbres: arbres.length, bancs: bancs.length, lampes: lampes.length, lanternes: lanternes.length, corbeilles: bacs.length, kiosques: kios.length, colonnes: colon.length, garees: bouts.length });
   };
 
   /* ---------- 5. À chaque image : jour et nuit, portée, clients assis près du joueur ---------- */
@@ -420,8 +453,10 @@
   }
   V.update = function (c, P, dt, T, scene) {
     const S = c.osm, vie = S && S.vie; if (!vie || !vie.cellules.length) return; const n = LY.uNuit.value, A = MAT.A;
-    if (Math.abs(n - nuitVue) > 0.01) { nuitVue = n; const t = n > 0.5 ? A.texNuit : A.tex; if (MAT.vitre.map !== t) { MAT.vitre.map = t; } MAT.vitre.color.setRGB(0.62 + 0.38 * n, 0.62 + 0.1 * n, 0.62 - 0.18 * n); MAT['e_' + c.parody].color.setScalar(0.78 - 0.06 * n); MAT.sol.opacity = 0.5 * n; MAT.ombre.opacity = 0.6 - 0.25 * n; MAT.halo.opacity = 0.75 * n; }
-    if (vie.halo) vie.halo.visible = n > 0.05;
+    if (Math.abs(n - nuitVue) > 0.01) { nuitVue = n; const t = n > 0.5 ? A.texNuit : A.tex; if (MAT.vitre.map !== t) { MAT.vitre.map = t; } MAT.vitre.color.setRGB(0.62 + 0.38 * n, 0.62 + 0.1 * n, 0.62 - 0.18 * n); MAT['e_' + c.parody].color.setScalar(0.78 - 0.06 * n); MAT.sol.opacity = 0.62 * n; MAT.ombre.opacity = 0.6 - 0.25 * n; MAT.halo.opacity = 0.75 * n; }
+    const hr = LY.heure == null ? 12 : LY.heure;
+    MAT.uBois.value = n * (hr > 6.3 && hr < 18.8 ? 1 : hr >= 18.8 && hr < 20 ? 1 - 0.6 * (hr - 18.8) / 1.2 : 0.4);
+    LY.uVille.value = n; if (vie.halo) vie.halo.visible = n > 0.05;
     if ((tC -= dt) < 0) { tC = 0.35; const D = (bas() ? 75 * Math.sqrt(LY.gfx.budgetK || 1) : 260) + 45; ombresPres(vie.ombres, P.pos.x, P.pos.z, bas() ? 70 : 150); autosPres(vie.parc, P.pos.x, P.pos.z); for (const q of vie.cellules) { const u = q.userData; const d = Math.hypot(u.x - P.pos.x, u.z - P.pos.z); q.visible = d < D * (bas() ? 1.15 : 1.5); for (const m of u.proche) m.visible = d < D; if (u.sol) u.sol.visible = d < D && n > 0.05; } clients(vie, P, scene); }
     for (const q of POOL) if (q.s) {   // pose assise, refaite quand le modèle détaillé arrive
       const viv = !!(q.c.gltf && q.c.gltf.viv); if (!q.lie || q.viv !== viv) { q.lie = true; q.viv = viv; LY.Postures.freeze(q.c, 'assis', { x: q.s.x, y: q.s.y + 0.56, z: q.s.z, yaw: q.s.yaw, floor: q.s.y }); q.tr = q.ph; } else if ((q.tr -= dt) < 0) { q.tr = 0.6; if (LY.retarget) LY.retarget(q.c); }
@@ -429,7 +464,8 @@
   };
   function clients(vie, P, scene) {
     if (!LY.makeCharacter || !LY.Postures || !scene) return; const max = bas() ? 4 : 10, port = bas() ? 28 : 45;
-    const pr = vie.sieges.filter((s) => Math.abs(s.x - P.pos.x) < port && Math.abs(s.z - P.pos.z) < port).map((s) => [Math.hypot(s.x - P.pos.x, s.z - P.pos.z), s]).filter((a) => a[0] < port).sort((a, b) => a[0] - b[0]).slice(0, max).map((a) => a[1]);
+    const hr = LY.heure == null ? 12 : LY.heure, occ = LY.rythme('terrasse', hr);
+    const pr = vie.sieges.filter((s) => (s.pris || s.g / 997 < occ) && (!s.hor || LY.ouvert(s.hor[0], s.hor[1], hr)) && Math.abs(s.x - P.pos.x) < port && Math.abs(s.z - P.pos.z) < port).map((s) => [Math.hypot(s.x - P.pos.x, s.z - P.pos.z), s]).filter((a) => a[0] < port).sort((a, b) => a[0] - b[0]).slice(0, max).map((a) => a[1]);
     for (const q of POOL) if (q.s && !pr.includes(q.s)) { q.s.pris = null; q.s = null; q.c.root.visible = false; }
     let cree = 0;
     for (const s of pr) { if (s.pris) continue; let q = POOL.find((o) => !o.s);
@@ -437,6 +473,6 @@
         ch.root.rotation.order = 'YXZ'; scene.add(ch.root); q = { c: ch, ph: (i * 0.37) % 0.6 }; POOL.push(q); }
       q.s = s; s.pris = q; q.lie = false; q.c.root.visible = true; }
   }
-  V.vider = () => { for (const q of POOL) if (q.s) { q.s.pris = null; q.s = null; q.c.root.visible = false; } };
+  V.vider = () => { LY.uVille.value = 0; for (const q of POOL) if (q.s) { q.s.pris = null; q.s = null; q.c.root.visible = false; } };
   V.clients = () => POOL.filter((q) => q.s).length;
 })();

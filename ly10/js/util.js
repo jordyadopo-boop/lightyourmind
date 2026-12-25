@@ -21,6 +21,34 @@
   /* Accumulateur de géométrie : tout le décor statique finit en quelques draw calls. */
   /* Matériau lumineux commun (fenêtres, bandeaux, affiches) : terne en plein jour, allumé sans éblouir la nuit. */
   LY.uNuit = { value: 0 };
+  /* la nuit en ville, faible lumière ambiante sur la chaussée, les trottoirs et le sol : jamais de noir complet entre deux lampadaires */
+  LY.uVille = { value: 0 };
+  /* Rythme de vie réel (DESIGN.md) : part de la pleine journée selon l'heure, courbes douces sans marche, bouclées sur 24 h. */
+  const RYTHME = {
+    foule: [[0, .10], [1, .08], [2, .05], [2.75, .03], [4.25, .022], [5, .05], [6, .10], [6.75, .22], [7.5, .6], [9, .8], [10, .75], [11.5, .77], [12.25, 1], [13.5, 1], [14.5, .8], [16.5, .8], [17.25, 1], [18.5, 1], [19.5, .65], [20.5, .58], [21.25, .32], [22.9, .2], [23.25, .13]],
+    trafic: [[0, .12], [2, .06], [4, .04], [5, .08], [6, .2], [7, .65], [8, 1], [9, .85], [10, .65], [12, .7], [14, .65], [16.5, .8], [17.5, 1], [18.5, 1], [20, .6], [21, .4], [22, .28], [23, .18]],
+    fenetres: [[0, .25], [1, .12], [2, .05], [5, .05], [6, .1], [7, .45], [8, .35], [9, .1], [17, .3], [18, .6], [20, .8], [22, .7], [23, .45]],
+    terrasse: [[0, .4], [1, .3], [2, .2], [7, .15], [9, .45], [11, .5], [12.25, 1], [13.5, 1], [15, .6], [17.5, .8], [19.5, .95], [21, .9], [22.5, .6]]
+  };
+  LY.rythme = function (nom, h) {
+    const t = RYTHME[nom], n = t.length; h = ((h == null ? 12 : h) % 24 + 24) % 24; let i = n - 1; while (i > 0 && t[i][0] > h) i--;
+    const a = t[i], b = t[(i + 1) % n], e = ((b[0] - a[0]) + 24) % 24, u = Math.min(1, Math.max(0, (h - a[0]) / e)); return a[1] + (b[1] - a[1]) * u * u * (3 - 2 * u);
+  };
+  LY.ouvert = (o, f, h) => h >= o && h < f || h + 24 < f;   // horaires : la fermeture dépasse 24 après minuit
+  LY.uHeure = { value: 12 };
+  /* fenêtres des façades : elles s'éteignent une à une après 22 h et se rallument à partir de 6 h */
+  LY.uFen = { value: 1 };
+  LY.fenetresVie = function (m) {
+    if (!m || m.userData.fen) return; m.userData.fen = true; const p = m.onBeforeCompile, k = m.customProgramCacheKey;
+    m.onBeforeCompile = function (sh, r) { if (p) p.call(this, sh, r); sh.uniforms.uFen = LY.uFen;
+      sh.fragmentShader = 'uniform float uFen;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#ifdef USE_UV\n { vec2 cF = floor(vUv * 8.0); float hF = fract(sin(dot(cF, vec2(12.9898, 78.233)) + dot(vColor.rgb, vec3(37.7, 91.3, 53.1))) * 43758.5453); totalEmissiveRadiance *= smoothstep(hF - 0.02, hF + 0.02, uFen * 1.04); }\n#endif\n#include <emissivemap_fragment>'); };
+    m.customProgramCacheKey = () => 'fen|' + (k ? k.call(m) : ''); m.needsUpdate = true;
+  };
+  LY.lueurVille = function (m) {
+    const p = m.onBeforeCompile, k = m.customProgramCacheKey;
+    m.onBeforeCompile = function (sh, r) { if (p) p.call(this, sh, r); sh.uniforms.uVille = LY.uVille; sh.fragmentShader = 'uniform float uVille;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += (diffuseColor.rgb * 0.8 + 0.02) * vec3(0.30, 0.24, 0.19) * uVille;'); };
+    m.customProgramCacheKey = () => 'ville|' + (k ? k.call(m) : ''); return m;
+  };
   LY.matLueur = function (jour, nuit, o) {
     const m = new THREE.MeshBasicMaterial(Object.assign({ vertexColors: true }, o)), a = jour.toFixed(3), b = nuit.toFixed(3);
     m.onBeforeCompile = (sh) => { sh.uniforms.uNuit = LY.uNuit;

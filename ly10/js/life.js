@@ -520,6 +520,7 @@
       ctx.amb.color.copy(OUT.am); ctx.amb.intensity = OUT.aI;
       // fenêtres, lampadaires, sol mouillé
       const lamps = Math.max(1 - sstep(-0.02, 0.22, el), L.rain * 0.5);
+      LY.fenetresVie(W.facadeMat); LY.uHeure.value = LY.heure == null ? 12 : LY.heure; LY.uFen.value = Math.min(1, LY.rythme('fenetres', LY.uHeure.value) / 0.8);   // les gens se couchent : fenêtres éteintes une à une
       W.facadeMat.emissive.setScalar(0.03 + 0.97 * n + 0.2 * L.rain * (1 - n));  // de jour, presque aucune fenêtre ne paraît allumée
       if (W.signMat) W.signMat.emissive.setScalar(0.25 + 0.75 * n);
       W.lampPts.material.opacity = lamps;

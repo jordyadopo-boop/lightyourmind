@@ -390,7 +390,7 @@
 
     /* ----- matières ----- */
     const terrMat = new THREE_.MeshLambertMaterial({ vertexColors: true }); if (LY.Mat) LY.Mat.tard.push([terrMat, 'terrain']);
-    const roadMat = new THREE_.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); if (LY.Mat) LY.Mat.apply(roadMat, 'sol');   // asphalte, pavés, béton
+    const roadMat = new THREE_.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); if (LY.Mat) LY.Mat.apply(roadMat, 'sol'); if (LY.lueurVille) { LY.lueurVille(roadMat); LY.lueurVille(terrMat); }   // asphalte, pavés, béton
     const seaMat = new THREE_.MeshLambertMaterial({ color: 0x1f6f9a, transparent: true, opacity: 0.94 });
     const group = new THREE_.Group(); group.visible = false; scene.add(group);
     const sea = new THREE_.Mesh(new THREE_.PlaneGeometry(14000, 14000).rotateX(-Math.PI / 2), seaMat); sea.position.y = SEA_Y; sea.frustumCulled = false; sea.receiveShadow = false; group.add(sea);
