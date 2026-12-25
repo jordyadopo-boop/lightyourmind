@@ -140,7 +140,7 @@
     /* ---------- Quatre personnes en gros plan ---------- */
     const vers = (x, z, a, b) => Math.atan2(a - x, b - z);
     const HEROS = {
-      maya: { p: [9.62, -2.62], y: D + 0.005, r: vers(9.62, -2.62, 5.4, 0.6), eau: 0, rug: 0.5, cheveux: 0xa89080, maillot: 0x15161c, sec: 0, verni: 0x100e10 },
+      maya: { p: [9.62, -2.62], y: D + 0.005, r: vers(9.62, -2.62, 5.4, 0.6), eau: 0, rug: 0.42, cheveux: 0xa89080, maillot: 0x06291f, sec: 1, verni: 0x100e10, relief: ['haut'] },
       dana: { debout: 1, p: [0.15, 0.95], y: D + 0.026, r: vers(0.15, 0.95, -0.9, 3.4) , rug: 0.46, cheveux: 0x8a8088, maillot: 0x9a1230, jupe: 0x9a1230, sec: 1, verni: 0x100e10 },
       karim: { debout: 1, p: [1.25, 1.95], y: D + 0.004, r: vers(1.25, 1.95, -0.7, 1.9), rug: 0.5, peau: 0xe0cfc4, cheveux: 0x8a7c74, chaussures: 0x4a3a34, relief: ['haut', 'chaussures'] },
       boris: { debout: 1, p: [3.2, -4.12], y: D + 0.016, r: Math.PI, rug: 0.5, relief: ['haut', 'chaussures'] }

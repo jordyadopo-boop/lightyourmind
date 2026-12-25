@@ -276,7 +276,7 @@
       dalle: { rug: 0.62, f: `vec2 p = vW.xz - uC.xz; vec2 k = p / .6 + .5, id = floor(k), f = fract(k); float hh = h2(id);
           vec2 g = p * .55 + vec2(hh, h2(id + 7.)) * 3.; vec3 t = texture2D(uTex, hh > .5 ? g : g.yx).rgb; vec2 e = min(f, 1. - f) * .6; float w = fwidth(p.x) + fwidth(p.y);
           float jt = 1. - smoothstep(.0025, .0025 + max(w, .002), min(e.x, e.y)); jt *= clamp(.02 / max(w, .004), .25, 1.);
-          vec3 cD = t * (.90 + .13 * hh); float dB = bassinD(bassinAB(vW.xz)); float mo = smoothstep(.62, .30, dB * .42 + n2(p * 1.7) * .55 + n2(p * 6.) * .14) * step(.5, vNw.y); mo = max(mo, smoothstep(.78, .86, n2(p * .9 + 31.)) * .5 * step(.5, vNw.y));
+          vec3 cD = t * (.90 + .13 * hh); float dB = bassinD(bassinAB(vW.xz)); float mo = smoothstep(.62, .30, dB * .42 + n2(p * 1.7) * .55 + n2(p * 6.) * .14) * step(.5, vNw.y);
           cD = mix(cD, cD * vec3(.62, .60, .58), mo); cD *= mix(1., .62, jt); diffuseColor.rgb = cD; rugD = mix(.62 + t.r * .1, .16, mo); relD = (t.r - .8) * .006 * (1. - mo) - jt * .002;` },
       margelle: { rug: 0.5, f: `vec2 q = bassinAB(vW.xz); float s = bassinS(q), id = floor(s / .6), fs = fract(s / .6); float hh = h2(vec2(id, 3.)); vec3 t = texture2D(uTex, vW.xz * .5 + hh * 5.).rgb;
           float w = fwidth(vW.x) + fwidth(vW.z), jt = (1. - smoothstep(.002, .002 + max(w, .002), min(fs, 1. - fs) * .6)) * clamp(.02 / max(w, .004), .2, 1.);
@@ -306,15 +306,15 @@
       lueur: { rug: 0.4, cc: 0.4, f: `diffuseColor.rgb = vec3(.94, .91, .85); rugD = .4; relD = 0.; totalEmissiveRadiance += vec3(1.5, 1.02, .58) * uNuit;` },
       glace: { rug: 0.05, c: 0xeaf4f6, tr: 0.45 }, verre: { rug: 0.02, c: 0xdfeef0, tr: 0.2, cc: 1 }, pied: { rug: 0.12, c: 0x9fb4ba }
     };
-    const CABLES = [0.18, 0.40, 0.62, 0.84].map((y) => D + y);
-    /* Téléphone : au-delà de 9 m, les câbles du garde-corps sont remplacés par une bande où chaque câble est filtré selon la distance (sinon ils se cassent en tirets). */
+    const CABLES = [0.18, 0.40, 0.62, 0.84, 1.08].map((y) => D + y);
+    /* Téléphone : au-delà de 9 m, les câbles et la main courante du garde-corps sont remplacés par une bande où chaque câble est filtré selon la distance (sinon ils se cassent en tirets). */
     function bandeCables() {
       const p = [], n = 6, R = 1.1, L = 14.22, c = L - R; for (let i = 0; i < 4; i++) for (let k = 0; k <= n; k++) { const t = (i + k / n) * Math.PI / 2, s = [[1, 1], [-1, 1], [-1, -1], [1, -1]][i]; p.push([s[0] * c + Math.cos(t) * R, s[1] * c + Math.sin(t) * R]); }
-      const v = [], ix = [], y0 = D + 0.08, y1 = D + 0.94; p.push(p[0]); p.forEach((q, i) => { v.push(q[0], y0, q[1], q[0], y1, q[1]); if (i) { const a = i * 2; ix.push(a - 2, a, a - 1, a - 1, a, a + 1); } });
+      const v = [], ix = [], y0 = D + 0.08, y1 = D + 1.22; p.push(p[0]); p.forEach((q, i) => { v.push(q[0], y0, q[1], q[0], y1, q[1]); if (i) { const a = i * 2; ix.push(a - 2, a, a - 1, a - 1, a, a + 1); } });
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix);
       const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uNuit: U.uNuit }, extensions: { derivatives: true }, vertexShader: 'varying vec3 vL, vW; void main() { vL = position; vW = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }',
-        fragmentShader: `varying vec3 vL, vW; uniform float uNuit; float lisse(float h, float w) { return clamp((.016 + w * .5 - abs(vL.y - h)) / w, 0., 1.) * min(1., .032 / w); }
-          void main() { float w = max(fwidth(vL.y) * 1.3, .004); float a = ${CABLES.map((y) => `lisse(${y.toFixed(3)}, w)`).join(' + ')}; if (distance(cameraPosition, vW) < 9.) discard; gl_FragColor = vec4(mix(vec3(.09, .095, .105), vec3(.02, .021, .026), uNuit), min(a, 1.) * .9); }` });
+        fragmentShader: `varying vec3 vL, vW; uniform float uNuit; float lisse(float h, float w, float e) { return clamp((e + w * .5 - abs(vL.y - h)) / w, 0., 1.) * min(1., e * 2. / w); }
+          void main() { float w = max(fwidth(vL.y) * 1.3, .004); float a = ${CABLES.map((y, i) => `lisse(${y.toFixed(3)}, w, ${i < 4 ? '.016' : '.04'})`).join(' + ')}; if (distance(cameraPosition, vW) < 9.) discard; gl_FragColor = vec4(mix(vec3(.09, .095, .105), vec3(.02, .021, .026), uNuit), min(a, 1.) * .9); }` });
       const q = new THREE.Mesh(g, m); q.name = 'piscine-cables'; q.renderOrder = 3; gDecor.add(q);
     }
     const DE = LY.Decor({ lie, U, DECOR, glsl: G_BASSIN, cables: CABLES, cle: 'dec-', repli: 'facade', tex: (k) => k === 'bois' ? tBois : tDalle, fin: { carreau: ' diffuseColor.rgb *= .62;' } }), decor = DE.mat;

@@ -844,9 +844,9 @@
       const wanted = (LY.wanted && LY.wanted.level) || 0;
       peds.forEach((p, i) => {
         if (!p || !p.c) return;
-        const um = i % 5 < 3;
+        if (p.id === -1) return; const um = (p.id === undefined ? i : p.id) % 5 < 3;   // le parapluie appartient à la personne
         if (rain > 0.3 && um && !p.umb) { p.umb = new THREE.Mesh(umbG, umbMats[i % 4]); p.c.root.add(p.umb); }
-        if (p.umb) p.umb.visible = rain > 0.3;
+        if (p.umb) p.umb.visible = rain > 0.3 && um;
         p.mul = rush ? 1.25 : lunch ? 0.85 : 1;
         if (rain > 0.3 && !um) p.mul = 1.4;
         if (life.mt && life.mt.wind > 0.6) p.mul *= 1 + life.mt.wind * 0.5;
@@ -860,7 +860,7 @@
         }
         if (!drv && d < 3.2 && p.talk <= 0) { say(p.c.root, 2.2, P.speed > 5 ? 'Hé, doucement !' : ['Bonjour !', 'Belle journée.', 'Salut !', 'Bonsoir !'][(i + (h >= 18 ? 3 : 0)) % 4 === 3 && h < 18 ? 0 : (h >= 18 ? 3 : i % 3)]); p.talk = 9; }
         // petites pauses (vitrine, téléphone)
-        if (!p.cr && p.q && !p.q.length && !(p.wait > 0) && !(p.flee > 0) && ((i * 7919 + Math.floor(T * 0.25)) % 97) === 0 && p.lastPause !== Math.floor(T * 0.25)) { p.wait = 2 + (i % 3); p.lastPause = Math.floor(T * 0.25); }
+        if (p.id === undefined && !p.cr && p.q && !p.q.length && !(p.wait > 0) && !(p.flee > 0) && ((i * 7919 + Math.floor(T * 0.25)) % 97) === 0 && p.lastPause !== Math.floor(T * 0.25)) { p.wait = 2 + (i % 3); p.lastPause = Math.floor(T * 0.25); }
       });
     }
 

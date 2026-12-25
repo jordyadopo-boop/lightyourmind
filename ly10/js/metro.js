@@ -220,7 +220,7 @@
     /* ---------- boucle ---------- */
     out.update = (dt, T) => {
       if (!out.inside) return;
-      const ph = T % CYCLE; train.visible = ph < 32; let x;
+      const ph = (LY.minutesJeu != null ? LY.minutesJeu : T) % CYCLE; train.visible = ph < 32; let x;
       const base = X0 + 24 - 16.8;
       const ease = (u) => 1 - (1 - u) * (1 - u);
       if (ph < 8) x = base - 80 + 80 * ease(ph / 8); else if (ph < 24) x = base; else if (ph < 32) { const u = (ph - 24) / 8; x = base + 80 * u * u; } else x = base - 80;

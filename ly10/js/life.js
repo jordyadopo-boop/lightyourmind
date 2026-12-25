@@ -230,7 +230,7 @@
       const obs = [];
       for (const v of VS.list) if (!v.ai) obs.push(v.pos);
       if (!drv) obs.push(P.pos);
-      for (const p of L.peds) if (p.onRoad) obs.push(p.pos);
+      if (LY.vraieVie) for (const p of LY.vraieVie.traversants()) obs.push(p);
       for (const car of L.cars) {
         const v = car.v;
         evalPiece(car.piece, car.s, tmpP);
@@ -310,90 +310,17 @@
     // 12 teintes de peau (très foncée → très claire) et 7 morphologies adultes (échelle largeur, hauteur, profondeur)
     const SKINS = (LY.SKINS12 = [0x3b2219, 0x4a2c1e, 0x5c3a26, 0x6a4028, 0x8a5a3a, 0xa06a44, 0xb07a50, 0xc08a5a, 0xd9a07a, 0xe0b08a, 0xf0c8a0, 0xf6dcc0]);
     const BODIES = (LY.BODIES = { ronde: [1.12, 0.98, 1.12], mince: [0.9, 1.02, 0.9], grand: [1, 1.1, 1], petit: [1, 0.9, 1], gros: [1.22, 1, 1.25], maigre: [0.85, 1.03, 0.85], moyen: [1, 1, 1] });
-    const BODY_K = Object.keys(BODIES);
     const TOPS = [0xc94f2c, 0xe8a25a, 0xf4e2c8, 0x7a2a4a, 0xc8782a, 0x5a3a26, 0xb8473a, 0xffc86b, 0x8a3a1a, 0x4a5a22, 0xd9b48a];
     const PANTS = [0x3a2a24, 0x2a201c, 0x5a2a3a, 0x4a3a2a, 0x1e1612, 0x6a4a3a];
     const HAIRS = [0x1a0e0a, 0x2a1a12, 0x5a2a12, 0x8a3a1a, 0xe8c9a0, 0x3a1a0a];
     const look = () => ({ skin: pick(SKINS), top: pick(TOPS), pants: pick(PANTS), hair: pick(HAIRS), female: rnd() < 0.5, shadow: false, ped: true });
-    function placePed(p, bi) {
-      const b = BL[bi], k = Math.floor(rnd() * 4), k2 = (k + 1) % 4, t = rnd();
-      p.b = bi; p.dir = rnd() < 0.5 ? 1 : -1; p.k = p.dir > 0 ? k2 : k; p.q = [];
-      p.pos.set(lerp(b.c[k][0], b.c[k2][0], t), 0.16, lerp(b.c[k][1], b.c[k2][1], t));
-    }
-    const NP = LY.gfx.peds;
-    for (let n = 0; n < NP; n++) {
-      const c = LY.makeCharacter(look());
-      c.body = BODY_K[(n * 5 + 2) % BODY_K.length]; c.root.scale.fromArray(BODIES[c.body]);
-      const p = { c, pos: c.root.position, speed: rr(1.1, 1.6), wait: 0, dodge: 0, dx: 0, dz: 0, onRoad: false, cr: null };
-      placePed(p, Math.floor(rnd() * BL.length));
-      scene.add(c.root); L.peds.push(p);
-    }
     function carNear(x, z, r, minV) {
       for (const v of VS.list) if (Math.abs(v.speed) > minV && Math.hypot(v.pos.x - x, v.pos.z - z) < r) return true;
       return false;
     }
-    function stepPeds(t, dt) {
-      const P = ctx.P, drv = ctx.getDrive(), ref = drv ? drv.pos : P.pos;
-      for (const p of L.peds) {
-        const dxp = p.pos.x - ref.x, dzp = p.pos.z - ref.z, dist = Math.hypot(dxp, dzp);
-        if (dist > Math.max(100, LY.gfx.pedDist + 15)) { // recyclé près du joueur, hors de vue proche
-          const cand = BL.filter((b) => { const d = Math.hypot(b.cx - ref.x, b.cz - ref.z); return d > 40 && d < 85; });
-          if (cand.length && !p.onRoad) placePed(p, BL.indexOf(pick(cand)));
-          continue;
-        }
-        let state = 'move', sp = p.speed * (p.mul || 1);
-        if (p.flee > 0) { // fuite (véhicule lancé sur le trottoir, recherché)
-          p.flee -= dt; state = 'move'; sp = 4.6;
-          const nx = p.pos.x + p.fx * sp * dt, nz = p.pos.z + p.fz * sp * dt;
-          if (onWalk(nx, nz) || p.onRoad) { p.pos.x = nx; p.pos.z = nz; } else { p.fx = -p.fx; p.fz = -p.fz; }
-          p.yaw = Math.atan2(p.fx, p.fz);
-          p.pos.y += (0.16 - p.pos.y) * Math.min(1, dt * 12);
-          const vis = dist < LY.gfx.pedDist; p.c.root.visible = vis;
-          p.c.root.rotation.y = p.yaw; if (vis) LY.animate(p.c, dt, 'move', sp, t);
-          continue;
-        }
-        // esquive d'une voiture du joueur lancée
-        if (drv && p.dodge <= 0 && Math.abs(drv.speed) > 3 && dist < 4.5) {
-          const l = dist || 1; p.dodge = 0.55; p.dx = dxp / l; p.dz = dzp / l;
-        }
-        let tx, tz;
-        if (p.q.length) { tx = p.q[0][0]; tz = p.q[0][1]; } else { const cc = BL[p.b].c[p.k]; tx = cc[0]; tz = cc[1]; }
-        let mx = tx - p.pos.x, mz = tz - p.pos.z; const md = Math.hypot(mx, mz) || 1; mx /= md; mz /= md;
-        if (p.dodge > 0) {
-          p.dodge -= dt; state = 'air';
-          p.pos.x += p.dx * 5 * dt; p.pos.z += p.dz * 5 * dt; p.yaw = Math.atan2(p.dx, p.dz); // bond face à l'esquive
-        } else if (p.wait > 0) {
-          p.wait -= dt; state = 'idle';
-          if (p.cr && p.wait <= 0 && carNear(p.cr.mid.x, p.cr.mid.z, 15, 0.8)) p.wait = 0.5; // on attend que ça passe
-          else if (p.cr && p.wait <= 0) { p.q = p.cr.pts.map((q) => q.slice()); p.q.push(BL[p.cr.to].c[p.cr.tk].slice()); p.nb = p.cr.to; p.nk = p.cr.tk; p.cr = null; }
-        } else {
-          // le joueur à pied devant : on s'arrête
-          if (!drv && dist < 1.5 && (-dxp * mx - dzp * mz) > 0.2) { state = 'idle'; sp = 0; }
-          // virage : on pivote sur place avant de repartir (le visage suit toujours la marche)
-          if (sp > 0) { let dy = Math.atan2(mx, mz) - p.c.root.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (Math.abs(dy) > 0.6) { p.yaw = Math.atan2(mx, mz); state = 'idle'; sp = 0; } }
-          const step = Math.min(md, sp * dt);
-          if (sp > 0) { p.pos.x += mx * step; p.pos.z += mz * step; p.yaw = Math.atan2(mx, mz); }
-          if (md < 0.15) {
-            if (p.q.length) {
-              p.q.shift();
-              if (!p.q.length) { p.b = p.nb; p.k = (p.nk + p.dir + 4) % 4; }
-            } else {
-              const opts = BL[p.b].cross.filter((c) => c.k === p.k);
-              if (opts.length && rnd() < 0.4) { p.cr = pick(opts); p.wait = rr(0.4, 1.5); }
-              else p.k = (p.k + p.dir + 4) % 4;
-            }
-          }
-        }
-        p.onRoad = !onWalk(p.pos.x, p.pos.z);
-        p.pos.y += ((p.onRoad ? 0.01 : 0.16) - p.pos.y) * Math.min(1, dt * 12);
-        const vis = dist < LY.gfx.pedDist;
-        p.c.root.visible = vis;
-        if (p.yaw != null) { let dy = p.yaw - p.c.root.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); p.c.root.rotation.y += Math.abs(dy) < 0.6 ? dy : dy * Math.min(1, dt * 10); }
-        if (vis) {
-          LY.animate(p.c, dt, state, state === 'move' ? sp : 0, t);
-        }
-      }
-    }
+    // les passants sont les habitants de Solène (js/habitants.js : qui, où, quand ; js/habitants-vie.js : à l'écran). L.peds = ceux qui sont tout près du joueur.
+    const vraie = LY.makeHabitantsVie ? LY.makeHabitantsVie({ scene, W, P: ctx.P, VS, L, getDrive: ctx.getDrive, onWalk, carNear }) : null;
+    function stepPeds(t, dt) { LY.horsChamp(scene, dt); if (vraie) vraie.update(dt); }
 
     /* ---------- Club Braise (place, îlot [4,3]) + file d'attente du Lumen ---------- */
     const club = new THREE.Group(); scene.add(club);

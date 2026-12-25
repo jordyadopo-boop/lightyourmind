@@ -173,6 +173,7 @@
     float fLa(float d) { float m = uK * min(1.0, uH.x + uH.y * aD.w) * pow(${PLEIN.toFixed(1)} / max(d, ${PLEIN.toFixed(1)}), 1.3); return clamp((m - aC.w) / (m * 0.05 + 1e-4), 0.0, 1.0) * clamp((uRm - d) * 0.1, 0.0, 1.0); }
     void fPiste() {
       if (aC.z <= 0.0) { fPos = vec3(aA.x, aB.x, aA.y); fDir = aA.zw - aA.xy; fS = 0.0; return; }
+      if (aC.x < 0.0) { float s = aC.y + aC.z * uT, t = clamp((s - aB.z) / aB.w, 0.0, 1.0); vec2 q = mix(aA.xy, aA.zw, t); fS = s; fPos = vec3(q.x, mix(aB.x, aB.y, t), q.y); fDir = normalize(aA.zw - aA.xy); return; }   // un habitant sur son trajet : une ligne droite, une seule fois
       vec2 a = aA.xy, b = aA.zw; float L = length(b - a), w = aC.x, q = 3.14159265 * w; vec2 f = (b - a) / L, n = vec2(-f.y, f.x), p; fS = aC.y + aC.z * uT;
       float s = mod(fS, 2.0 * (L + q)), t;
       if (s < L) { p = a + f * s + n * w; fDir = f; t = s / L; }
@@ -199,7 +200,7 @@
           float fV = fLa(fDi) * step(uRn, distance(uCam, fPos + vec3(0.0, 1.0, 0.0)));
           vec3 transformed = fPos + (vec3(fC.y, 0.0, -fC.x) * position.x * ${CW.toFixed(2)} + vec3(0.0, position.y * ${CH.toFixed(2)} - ${PIED.toFixed(2)}, 0.0)); vPr = fV; if (fV < 0.02) transformed = vec3(0.0, -9000.0, 0.0);`);
       sh.fragmentShader = 'varying vec2 vUvF; varying float vPr; uniform sampler2D uAt; uniform float uNu;\n' + sh.fragmentShader.replace('#include <map_fragment>', 'vec4 fq = texture2D(uAt, vUvF); if (fq.a < 0.38 || vPr < 0.98 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) > vPr) discard; fq.rgb /= fq.a; diffuseColor.rgb *= sRGBToLinear(vec4(min(fq.rgb, 1.0), 1.0)).rgb;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.20, 0.165, 0.13) * uNu;'); };   // la nuit, la lueur de la ville éclaire aussi ceux qui sont loin des lampadaires
-    m.customProgramCacheKey = () => 'lyfoule3';
+    m.customProgramCacheKey = () => 'lyfoule4';
     const mesh = new T3.Mesh(g, m); mesh.frustumCulled = false; mesh.name = 'foule:images';
     /* ombre de contact : une tache douce sous chacun, proches compris, dessinée en une fois */
     const o = new T3.MeshBasicMaterial({ color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -207,7 +208,7 @@
       sh.vertexShader = GLSL + '\nvarying vec2 vO; varying float vK;\n' + sh.vertexShader.replace('#include <begin_vertex>', `fPiste(); vO = vec2(position.x * 2.0, position.y * 2.0 - 1.0); float fDi = distance(uCam, fPos); vK = 1.0 - smoothstep(45.0, 70.0, fDi);
           vec2 fL = vec2(-fDir.y, fDir.x), fg = fDir * vO.y * (aC.z > 0.0 ? 0.42 : 0.3) - fL * vO.x * 0.34; vec3 transformed = fPos + vec3(fg.x, 0.035, fg.y); if (fLa(fDi) < 0.02 || vK <= 0.0) transformed = vec3(0.0, -9000.0, 0.0);`);
       sh.fragmentShader = 'varying vec2 vO; varying float vK; uniform float uFo;\n' + sh.fragmentShader.replace('#include <color_fragment>', 'float fr2 = dot(vO, vO); if (fr2 > 1.0) discard; diffuseColor.a = uFo * vK * (1.0 - fr2) * (1.0 - fr2 * 0.4);'); };
-    o.customProgramCacheKey = () => 'lyfouleO2'; o.side = T3.DoubleSide;
+    o.customProgramCacheKey = () => 'lyfouleO3'; o.side = T3.DoubleSide;
     const om = new T3.Mesh(g, o); om.frustumCulled = false; om.renderOrder = 2; om.name = 'foule:ombres';
     return { g, U, mesh, om, max };
   }
@@ -289,5 +290,41 @@
         return { presents: n, champ, vus, pres3d: nf.pres, manque: nf.manque, arret, mur, eau, fautifs, part: +(LY.rythme('foule', LY.heure)).toFixed(3), connus: src ? src.n : 0, K: +kV.toFixed(2), cuit: !!(ATL && ATL.pret), triangles: actif ? D.g.instanceCount * 4 : 0 }; }
     };
     F.atlas = () => ATL; return (F.api = api);
+  };
+  /* ---------- 5. Les habitants de Solène (js/habitants-vie.js) : même atlas, une place par personne dehors, écrite seulement quand elle change de tronçon ---------- */
+  F.habitants = function (o) {
+    const MAX = o.max || 4000, api = { pret: false, n: 0, proches: 0, max: MAX, cellules: 0 }; let D = null, grp = null, pools = null, sale0 = 1e9, sale1 = -1, tM = 0, moins = 0, att = 0; const tenus = new Map(), pris = new Set(), cw = new T3.Vector3(), cf = new T3.Vector3();
+    const marque = (s) => { if (s < sale0) sale0 = s; if (s > sale1) sale1 = s; };
+    api.preparer = () => { const G = LY.Glb; if (!LY.renderer || !G || !G.ready || !G.anim || !G.humains || !G.humains.length || F.non) return false;
+      if (D) return true; F.recentrer(G.anim); if (!ATL) { cuisson(LY.renderer); return false; } if (ATL.pas) { ATL.pas(); return false; }
+      grp = new T3.Group(); grp.name = 'habitants'; D = dessin(MAX); grp.add(D.mesh, D.om); o.scene.add(grp); api.cellules = ATL.P; return (api.pret = true); };
+    const tab = (k) => D.g.attributes[k].array;
+    /* debout : regarde vers (dx,dz) */
+    api.debout = (s, x, y, z, dx, dz, p) => { const A = tab('aA'), B = tab('aB'), C = tab('aC'), E = tab('aD'), k = s * 4, c = ATL.cyc[p]; A[k] = x; A[k + 1] = z; A[k + 2] = x + dx; A[k + 3] = z + dz; B[k] = y; B[k + 1] = B[k + 2] = B[k + 3] = y; C[k] = 0; C[k + 1] = 0; C[k + 2] = 0; C[k + 3] = -1; E[k] = c.c; E[k + 1] = c.t; E[k + 2] = p; E[k + 3] = 0; marque(s); };
+    /* marche de (x0,z0) à (x1,z1) : distance parcourue = d0 + v·uT ; le tronçon commence à la distance s0 et mesure L */
+    api.marche = (s, x0, y0, z0, x1, y1, z1, d0, v, s0, L, p) => { const A = tab('aA'), B = tab('aB'), C = tab('aC'), E = tab('aD'), k = s * 4, c = ATL.cyc[p]; A[k] = x0; A[k + 1] = z0; A[k + 2] = x1; A[k + 3] = z1; B[k] = y0; B[k + 1] = y1; B[k + 2] = s0; B[k + 3] = L; C[k] = -1; C[k + 1] = d0; C[k + 2] = v; C[k + 3] = -1; E[k] = c.c; E[k + 1] = c.t; E[k + 2] = p; E[k + 3] = 0; marque(s); };
+    api.copier = (de, vers) => { for (const n of ['aA', 'aB', 'aC', 'aD']) { const a = tab(n); for (let q = 0; q < 4; q++) a[vers * 4 + q] = a[de * 4 + q]; } marque(vers); };
+    api.rayon = () => 25; api.apparence = (p) => personne(p);
+    api.cacher = () => { if (!D) return; grp.visible = false; if (pools) for (const p of pools) { p.f.begin(); p.f.end(); } tenus.clear(); pris.clear(); api.proches = 0; };
+    /* une image : t = temps depuis la base, n = places occupées, L = les proches [{id,p,x,y,z,yaw,s,d,ex}] déjà triés */
+    api.image = (dt, t, n, L) => {
+      const cam = LY.camera; if (!D || !cam) return; grp.visible = true; const U = D.U; api.n = n; D.g.instanceCount = n;
+      if (sale1 >= 0 && ++att >= (LY.gfx.touch ? 3 : 1)) { att = 0; const b = Math.min(sale1 + 1, MAX); for (const k of ['aA', 'aB', 'aC', 'aD']) { const a = D.g.attributes[k]; a.updateRange.offset = sale0 * 4; a.updateRange.count = Math.max(4, (b - sale0) * 4); a.needsUpdate = true; } sale0 = 1e9; sale1 = -1; }
+      cam.getWorldPosition(cw); cam.getWorldDirection(cf); const nuit = LY.uNuit ? LY.uNuit.value : 0; U.uT.value = t; U.uNu.value = nuit; U.uCam.value.copy(cw); U.uFo.value = 0.5 - 0.2 * nuit; U.uRm.value = F.portee() + 40;
+      const max0 = F.pres();
+      if (LY.gfx.touch && LY.frameTris && (tM -= dt) <= 0) { tM = 0.7; const lim = 290000, f = LY.frameTris; if (f > lim) moins = Math.min(max0 - 6, moins + Math.max(1, Math.ceil((f - lim) / 5000))); else if (f < lim - 16000 && moins > 0) moins--; }
+      const max = max0 - (LY.gfx.touch ? Math.max(0, moins) : 0), R = 25; let m = 0;
+      if (!pools) pools = (max0 > 40 ? [40, 40, 24, 12] : [max0, 24, 12]).map((k) => { const f = foulePartagee(k); o.scene.add(f.group); return { f, n: k, i: 0 }; });
+      for (const p of pools) { p.f.begin(); p.i = 0; }
+      const lod0 = globalThis.__lod, V = []; for (const e of L) { if (e.d >= R) break; const dx = e.x - cw.x, dy = e.y + 1 - cw.y, dz = e.z - cw.z; if (e.d > 6 && dx * cf.x + dy * cf.y + dz * cf.z < 0.2 * e.d) continue; V.push(e); }
+      U.uRn.value = V.length > max ? V[max].d : R; if (V.length > max) V.length = max;
+      for (const [id, h] of tenus) h.vu = false; for (const e of V) { const h = tenus.get(e.id); if (h) h.vu = true; } for (const [id, h] of tenus) if (!h.vu) { pris.delete(h.c); tenus.delete(id); }
+      for (const e of V) { let h = tenus.get(e.id); if (!h) { let c = e.p; if (pris.has(c)) { c = 1000 + e.id % 900; while (pris.has(c)) c++; } pris.add(c); tenus.set(e.id, h = { c, u: null, vu: true }); }
+        let u = h.u && h.u.i < h.u.n ? h.u : pools.find((k) => k.i < k.n); if (!u) continue; h.u = u; u.i++; const w = personne(e.p); m++;
+        globalThis.__lod = !LY.gfx.touch || m <= (max0 > 20 ? 3 : 2) ? lod0 : m <= (max0 > 20 ? 10 : 7) ? 2 : 3;   // téléphone : seuls les tout premiers gardent le corps détaillé
+        u.f.add(h.c === e.p ? w[0] : w[0] + 12 * h.c, e.x, e.y, e.z, e.yaw - Math.PI / 2, 1, w[2], w[3], 0, 0, 0, e.s == null ? null : e.s * 4.3, e.ex || undefined); }
+      globalThis.__lod = lod0; for (const p of pools) p.f.end(); api.proches = m;
+    };
+    return api;
   };
 })();

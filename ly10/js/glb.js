@@ -200,7 +200,8 @@
         else if (key === 'normal') { o[w] = hnx[k * 3]; o[w + 1] = hnx[k * 3 + 1]; o[w + 2] = hnx[k * 3 + 2]; }
         else if (key === 'aReg') { const X = hp[k * 3], Y = hp[k * 3 + 1], Z = hp[k * 3 + 2], px = X - ox, py = Y - oy, pz = Z - oz, dh = px * nx + py * ny + pz * nz, rx = px - nx * dh, rz = pz - nz * dh;
           const bl = Math.max(Math.max(0, hn[k * 4 + 3]) / 127, (1 - sm(0.012, 0.06, dh)) * (1 - sm(0.06, 0.075, Math.hypot(rx, rz))));  // cou : peau unie sur 1–6 cm (le scan y est taché), pas les cheveux longs
-          let hz = 0; if (bl < 0.01 && hairP.length && dh > 0.03) { const face = sm(ex - 0.065, ex - 0.035, X) * (1 - sm(ey + 0.025, ey + 0.05, Y)); hz = (1 - sm(sp * 0.6, sp * 1.4, hairD(X, Y, Z))) * (1 - face); }
+          let hz = 0; if (bl < 0.01 && hairP.length && dh > 0.03) { const face = sm(ex - 0.065, ex - 0.035, X) * (1 - sm(ey + 0.025, ey + 0.05, Y)); hz = (1 - sm(sp * 0.6, sp * 1.4, hairD(X, Y, Z))) * (1 - face);
+            hz = Math.max(hz, (1 - sm(ex - 0.125, ex - 0.105, X)) * sm(ey - 0.05, ey - 0.025, Y), (1 - sm(ex - 0.075, ex - 0.055, X)) * sm(ey + 0.012, ey + 0.03, Y), sm(ey + 0.07, ey + 0.085, Y) * (1 - sm(ex - 0.05, ex - 0.03, X))); }  // nuque et dessus du crâne : jamais le bonnet lisse du scan
           o[w] = 50 + i + (bl > 0.001 ? Math.min(bl, 0.999) * 0.4 : -Math.min(hz, 0.999) * 0.4); o[w + 1] = hu[k * 2] / 65535; o[w + 2] = hu[k * 2 + 1] / 65535; }
         else if (key === 'aJ') { for (let c = 0; c < 4; c++) o[w + c] = hj[k * 8 + c] + Math.min(1, hj[k * 8 + 4 + c] / 255) * 0.99; }
         else if (key === 'color') { const rf = G.tetes[i].ref; for (let c = 0; c < d; c++) o[w + c] = c < 3 ? rf[c] : 1; } }  // couleur = peau de référence du scan (raccord du cou)
@@ -805,7 +806,9 @@
       vec3 tb = texture2D(uTete, vAt, 3.0).rgb; t = mix(t, rf * (0.94 + 0.06 * clamp(hLu(t) / max(hLu(tb), 0.05), 0.85, 1.15)), smoothstep(0.0, 0.35, bl) * smoothstep(0.30, 0.48, hLu(tb) / max(hLu(rf), 0.05)));  // près de la coupe : peau unie au ton du corps (le scan y est taché)
       float lt = hLu(t), lr = max(hLu(rf), 0.02), q = lt / lr, st = (max(t.r, max(t.g, t.b)) - min(t.r, min(t.g, t.b))) / max(max(t.r, max(t.g, t.b)), 0.02), sr = (max(rf.r, max(rf.g, rf.b)) - min(rf.r, min(rf.g, rf.b))) / max(max(rf.r, max(rf.g, rf.b)), 0.02);
       t = mix(t, rf * min(q, 1.1), smoothstep(1.22, 1.55, q) * smoothstep(0.25, 0.6, 1.0 - st / max(sr, 0.05)) * (1.0 - smoothstep(0.0, 0.2, m)) * (1.0 - hz));  // taches pâles du scan (reflets, bords d'îlots) → peau
-      vec3 hc = vA.rgb; t = mix(t, hc * (0.62 + 0.38 * clamp(lt / max(hLu(tb), 0.05), 0.6, 1.5)), hz); c = mix(c, vec3(1.0), hz);  // crâne sous les mèches : teinte des cheveux du passant
+      vec3 hc = vA.rgb; if (hz > 0.0) { float ha = atan(vHP.z, vHP.x), hf = clamp(0.04 / max(fwidth(vHP.y) * 8.0 + 0.04, 1e-4), 0.0, 1.0), hg = hN(vec2(ha * 34.0 + hN(vHP.xz * 30.0) * 2.0, vHP.y * 26.0)) * 0.55 + hN(vec2(ha * 90.0, vHP.y * 60.0)) * 0.45;   // coupe rase : épis peignés du sommet vers la nuque, pas un crâne lisse
+        hc *= mix(0.72, 0.42 + 0.72 * smoothstep(0.2, 0.8, hg), hf); }
+      t = mix(t, hc * (0.62 + 0.38 * clamp(lt / max(hLu(tb), 0.05), 0.6, 1.5)), hz); c = mix(c, vec3(1.0), hz);  // crâne sous les mèches : teinte des cheveux du passant
       return t * c;
     }
     vec3 hTN(vec3 n, vec3 p) {                                                                   // relief photo (pores, rides) : repère tangent par dérivées

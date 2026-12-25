@@ -232,7 +232,7 @@
       const v = o.v, off = o.off, base = o.ret || 0; nb = 0; CH.length = pS.length = 0; dernierMetro = false; CH.push(LN[A]); const arr = new Map();
       if (o.tour) for (const [n, d] of o.tour) { const u = CH[CH.length - 1]; chemin(u, n); if (d) arr.set(CH.length - 1, d); }
       chemin(CH[CH.length - 1], LN[B]); const m = CH.length; let x, z; const p0 = point(A, o.r, o.n), p1 = point(B, o.r2, o.n2); t += base;
-      const ur = mel(id, 121) < 0.03, prof = mel(id, 122, 1) * 2.3;
+      const ur = mel(id, 121) < 0.03, prof = mel(id, 122, 1) * 3;
       const dirs = (k) => { const a = N[CH[k]], b = N[CH[k + 1]], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
       const pos = (k, off) => { const n = N[CH[k]]; let ax = 0, az = 0, c = 0; if (k > 0 && AR[pS[k - 1]][2] !== 9) { const d = dirs(k - 1); ax -= d[1]; az += d[0]; c++; } let q = 1; if (k < m - 1 && AR[pS[k]][2] !== 9) { const d = dirs(k); if (c) q = 1 - ax * d[1] + az * d[0]; ax -= d[1]; az += d[0]; c++; } const w = Math.max(n[2], 0) * off / (c === 2 ? Math.max(1, q) : 1); return [n[0] + ax * w, n[1] + az * w]; };
       let p = pos(0, off); if (A < NP) { const q = V.P[A]; seg(t, q[1] - q[3] * 0.7, q[2] - q[4] * 0.7, t + 0.7 / v, p[0], p[1], 2, A); t += 0.7 / v; } else { const d = Math.hypot(p[0] - p0[0], p[1] - p0[1]); seg(t, p0[0], p0[1], t + d / v, p[0], p[1], G6(A), A); t += d / v; } x = p[0]; z = p[1];
@@ -246,10 +246,11 @@
         const s = arr.get(k + 1); if (s) { const q = V.P.findIndex((u) => u[0] === CH[k + 1]); if (q >= 0) { const P = V.P[q]; seg(t, x, z, t + 0.6, P[1] - P[3] * 0.7, P[2] - P[4] * 0.7, 2, q); seg(t + 0.6, P[1] - P[3] * 0.7, P[2] - P[4] * 0.7, t + 0.6 + s, P[1] - P[3] * 0.7, P[2] - P[4] * 0.7, 19, q); t += 0.6 + s; seg(t, P[1] - P[3] * 0.7, P[2] - P[4] * 0.7, t + 0.6, x, z, 2, q); t += 0.6; } } }
       if (B < NP) { const q = V.P[B]; seg(t, x, z, t + 0.7 / v, q[1] - q[3] * 0.7, q[2] - q[4] * 0.7, 2, B); t += 0.7 / v; } else { const d = Math.hypot(x - p1[0], z - p1[1]); seg(t, x, z, t + d / v, p1[0], p1[1], G6(B), B); t += d / v; }
       return t; };
+    const ecart = (i, vif) => vif ? 0.26 * mel(i, 132) : 0.4 + 0.26 * mel(i, 132);   // chacun sa place sur le trottoir : pas de file indienne
     const allure = (i) => mel(i, 131) < 0.55 ? 0 : 1;
     const trajet = (i, P, Q) => { // de P (parti à partir de P.b) à Q (attendu à Q.a) ; ensemble si le foyer sort ensemble
       const g = (P.f && P.n > 1 && Q.act === 'chez') || (Q.f && Q.n > 1 && P.act === 'chez') ? (P.f && P.n > 1 ? P : Q) : null, r = g ? g.r : 0, al = allure(i);
-      const o = g ? { v: LENT, off: r & 1 ? 0.22 : 0.66, ret: (r >> 1) * 0.9 + (r & 1) * 0.3, deux: 1 } : { v: al ? VIF : LENT, off: al ? 0.24 : 0.66, ret: 0 }; o.r = P.r || 0; o.n = P.n || 1; o.r2 = Q.r || 0; o.n2 = Q.n || 1; const id = g ? foyer[i] + 20000 : i; let t;
+      const o = g ? { v: LENT, off: r & 1 ? 0.22 : 0.66, ret: (r >> 1) * 0.9 + (r & 1) * 0.3, deux: 1 } : { v: al ? VIF : LENT, off: ecart(i, al), ret: 0 }; o.r = P.r || 0; o.n = P.n || 1; o.r2 = Q.r || 0; o.n2 = Q.n || 1; const id = g ? foyer[i] + 20000 : i; let t;
       if (Q.tot || Q.a > 5e8) t = P.b; else { t = Q.a - pire(P.l, Q.l); let f = trace(id, P.l, Q.l, t, o) - o.ret; if (dernierMetro) { for (let k = 6; k < 150; k += 6) { const e = trace(id, P.l, Q.l, t + k, o) - o.ret; if (e > Q.a) { t += k - 6; f = trace(id, P.l, Q.l, t, o) - o.ret; break; } } o.retard = Math.max(0, Math.floor((Q.a - f) / FEU) * FEU); } else t += Math.max(0, Math.floor((Q.a - f) / FEU) * FEU); }
       const fin = trace(id, P.l, Q.l, t, o); return { t0: t + o.ret, t1: fin, s: buf.slice(0, nb) }; };
     const sejourPlage = (i, it, a, b) => { // serviette, crème, bronzette, bain, séchage, bronzette, on range
@@ -266,7 +267,7 @@
       if (P && P.l !== Q.l) { const t = trajet(i, P, Q); if (T < t.t0) { Q = P; k--; return reste(i, J, k, P.b, t.t0); } if (T < t.t1) return { t0: t.t0, t1: t.t1, s: t.s, it: Q, de: P, l: -1 }; return reste(i, J, k, t.t1, Math.min(zF, Q.b)); }
       return reste(i, J, k, P ? P.b : (D - 1) * 1440 + DEB, Math.min(zF, Q.b)); };
     const reste = (i, J, k, a, b) => { const it = J[k]; if (it.l >= NP) { if (it.act === 'bronze') return { t0: a, t1: b, s: sejourPlage(i, it, a, b), it, l: it.l }; const p = point(it.l, it.r, it.n); return { t0: a, t1: b, s: new Float64Array([a, p[0], p[1], b, p[0], p[1], ACT[it.act] || (it.act === 'travail' ? ACT[FAM[LG[it.l]]] : 20), p[2]]), it, l: it.l }; }
-      if (it.tour && b > it.a && b === it.b) { const D = Math.floor((it.a - DEB) / 1440) + 1, al = allure(i), e = etapesTour(i, D, it); if (e.length) { const f = trace(i, it.l, it.l, it.a, { v: al ? VIF : LENT, off: al ? 0.24 : 0.66, ret: 0, tour: e }); if (f <= it.b + 1) return { t0: a, t1: b, s: buf.slice(0, nb), it, l: it.l, tour: 1 }; } }
+      if (it.tour && b > it.a && b === it.b) { const D = Math.floor((it.a - DEB) / 1440) + 1, al = allure(i), e = etapesTour(i, D, it); if (e.length) { const f = trace(i, it.l, it.l, it.a, { v: al ? VIF : LENT, off: ecart(i, al), ret: 0, tour: e }); if (f <= it.b + 1) return { t0: a, t1: b, s: buf.slice(0, nb), it, l: it.l, tour: 1 }; } }
       return { t0: a, t1: b, s: null, it, l: it.l }; };
     const chercheS = (s, T) => { let a = 0, b = s.length / COL - 1; while (a < b) { const m = (a + b + 1) >> 1; if (s[m * COL] <= T) a = m; else b = m - 1; } return a * COL; };
     const ouT = (i, T, pluie, e) => { e = e || etape(i, T, pluie); const it = e.it, s = e.s, o = { dehors: false, x: 0, z: 0, lacet: 0, genre: -1, act: it.act, lieu: it.l, bouge: false, etape: e };

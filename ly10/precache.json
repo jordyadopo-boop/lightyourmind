@@ -1,5 +1,5 @@
 {
-  "version": "lot-3-w",
+  "version": "lot-3-x",
  "files": [
   "./",
   "assets/heros/awa_cheveux.webp",
@@ -53,6 +53,8 @@
   "assets/heros/marco_yeux.jpg",
   "assets/heros/maya_cheveux.webp",
   "assets/heros/maya_cils.webp",
+  "assets/heros/maya_haut.jpg",
+  "assets/heros/maya_haut_n.jpg",
   "assets/heros/maya_m.glb",
   "assets/heros/maya_peau_m.jpg",
   "assets/heros/maya_relief.jpg",
@@ -228,6 +230,8 @@
   "js/foule.js",
   "js/habitants-solene.js",
   "js/habitants.js",
+  "js/habitants-vie.js",
+  "js/hors-champ.js",
   "js/gfx.js",
   "js/glb.js",
   "js/karting.js",

@@ -134,14 +134,14 @@
     parent: scene, camera, seed: 1717, xs: W.XS, zs: W.ZS, rw: W.RW, y: 0.16, roadY: 0, lanes: [6.3, 6.8], gap: 3.6, lane: W.RW * 0.32,
     footprints: W.footprints, feux: LY.rues ? LY.rues.feux : [], glbFeux: () => W.glbFeux, addCollider: W.addCollider, avoid: (W.lampPos || []).concat(LY.RueNuit ? LY.RueNuit.obstacles : []),
     env: () => ({ night: life.night || 0, wet: life.wet || 0, wind: life.mt ? life.mt.wind : 0 }), active: () => !P.ly10,
-    otherCars: () => (life.cars || []).map(c => c.v.pos).concat(VS.list.filter((v) => !v.boat && !v.ai && v.alt < 2 && Math.hypot(v.pos.x - P.pos.x, v.pos.z - P.pos.z) < 140).map((v) => v.pos))   // la circulation s'arrête aussi derrière les voitures du joueur
+    otherCars: () => (life.cars || []).map(c => c.v.pos).concat(VS.list.filter((v) => !v.boat && !v.ai && v.alt < 2 && Math.hypot(v.pos.x - P.pos.x, v.pos.z - P.pos.z) < 140).map((v) => v.pos)).concat(LY.vraieVie ? LY.vraieVie.traversants() : [])   // la circulation s'arrête aussi derrière les voitures du joueur
   }) : null;
   LY.rueDense = rueDense;
   const piscine = LY.makePiscine ? LY.makePiscine({ scene, W, P, camera, renderer, sun, life, getCam: () => cam, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t) }) : null; // terrasse-piscine de l'hôtel
   const rooftop = LY.makeRooftop ? LY.makeRooftop({ scene, W, P, camera, renderer, sun, life, getCam: () => cam, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t) }) : null; // terrasse-rooftop de l'hôtel
   const rueNuit = LY.makeRueNuit ? LY.makeRueNuit({ scene, W, P, camera, renderer, sun, life, getCam: () => cam, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t) }) : null;
   const quart = LY.makeQuartiers({ scene, W, P, getAudio: () => ({ AC, master }) });
-  const metro = LY.makeMetro({ scene, W, P, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t), getHour: () => (minutes / 60) % 24 });
+  const metro = LY.makeMetro({ scene, W, P, fade: (f, m) => fade(f, m), toast: (m, t) => toast(m, t), getHour: () => (minutes / 60) % 24 }); LY.metro = metro;
   const marche = LY.makeMarche({ scene, W, P, getHour: () => (minutes / 60) % 24 });
   let voyage = null;
   const R = 0.35, STEP = 0.45, HEIGHT = 1.75;
@@ -1277,7 +1277,7 @@
     }
     W.update(T, dt);
     if (playing) mis.update(dt, T);
-    LY.heure = minutes / 60; life.update(T, dt, minutes / 60); if (quart.update) quart.update(dt, T); metro.update(dt, T); marche.update(dt, T); quart.ambience(P.pos.x, P.pos.z); rue.update(dt); if (rueDense) { rueDense.update(dt, T, P.pos.x, P.pos.z); if (!document.body.classList.contains('driving')) rueDense.pushOut(P.pos, 0.35); } meteo.update(T, dt); aero.update(dt, T);
+    LY.jour = day; LY.minutesJeu = (day - 1) * 1440 + minutes; LY.heure = minutes / 60; life.update(T, dt, minutes / 60); if (quart.update) quart.update(dt, T); metro.update(dt, T); marche.update(dt, T); quart.ambience(P.pos.x, P.pos.z); rue.update(dt); if (rueDense) { rueDense.update(dt, T, P.pos.x, P.pos.z); if (!document.body.classList.contains('driving')) rueDense.pushOut(P.pos, 0.35); } meteo.update(T, dt); aero.update(dt, T);
     arche.update(dt, T); ly10.update(dt, T, life.night || 0, eau.lake); zones.update(dt, T, life.night || 0); meteo.planet(T, dt); voyage.update(dt, T, playing && !paused);
     failles.tick(T);
     if (playing && !paused) {
