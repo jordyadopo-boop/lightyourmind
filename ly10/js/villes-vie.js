@@ -168,7 +168,7 @@
       MAT.bois.onBeforeCompile = (sh) => { sh.uniforms.uNuit = MAT.uBois; sh.fragmentShader = 'uniform float uNuit;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor * uNuit * vec3(0.42, 0.29, 0.16);'); };
       MAT.bois.customProgramCacheKey = () => 'vie-bois';
       const A = LY.RueDense.atlas(); MAT.A = A; MAT.vitre = horaire(new T3.MeshBasicMaterial({ map: A.tex }), 'vitre');
-      MAT.sol = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(255,222,172,0.9)', 'rgba(255,196,132,0.38)'), color: 0xffffff, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); horaire(MAT.sol, 'sol');
+      MAT.sol = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(255,222,172,0.9)', 'rgba(255,196,132,0.38)'), color: 0xffffff, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 }); horaire(MAT.sol, 'sol');
       MAT.ombre = new T3.MeshBasicMaterial({ map: LY.glowTexture('rgba(0,0,0,0.8)', 'rgba(0,0,0,0.42)'), color: 0x000000, transparent: true, depthWrite: false, opacity: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       MAT.face = new T3.MeshLambertMaterial({ map: planche(), vertexColors: true, alphaTest: 0.4, side: T3.DoubleSide });
       MAT.halo = new T3.PointsMaterial({ map: LY.glowTexture('rgba(255,236,200,1)', 'rgba(255,186,104,0.4)'), size: 3.4, sizeAttenuation: true, transparent: true, depthWrite: false, blending: T3.AdditiveBlending, opacity: 0 });
@@ -351,11 +351,13 @@
           for (let i = 0; i < m; i++) { const o = l - t0 - w * i, ox = a[0] + (q[0] - a[0]) * o / l, oz = a[1] + (q[1] - a[1]) * o / l; boutique(b, ox, oz, (a[0] - q[0]) / l, (a[1] - q[1]) / l, nx, nz, w, d, cd); } }
       }
     }
+    /* hauteur d'une nappe de lumière : au ras du revêtement le plus haut dessous (pavé 0,16 m, chaussée 0,24 m), pour ne pas éclairer les chaussures par-dessus */
+    function ras(L) { return 0.015 + Math.max(0.05, ...L.map(([x, z]) => LY.villes.leve(S, x, z))); }
     function boutique(b, ox, oz, ux, uz, nx, nz, w, d, cd) {   // repère : t vers la droite vu de la rue, y depuis le sol, o vers la rue
       const cx = ox + ux * w / 2, cz = oz + uz * w / 2, h0 = S.hAt(ox + nx, oz + nz), h1 = S.hAt(ox + ux * w + nx, oz + uz * w + nz); if (Math.abs(h0 - h1) > 0.9) return;
       const Y = Math.max(b.yb, h0, h1, S.hAt(cx + nx * 0.8, cz + nz * 0.8)) + 0.1, C = caseDe(cx, cz), h = (n) => hs(Math.round(cx * 3), Math.round(cz * 3), n), id = Math.floor(h(1) * F.n), bo = F.F.bois[id % F.F.bois.length];
       const jh = (h(6) - 0.5) * 0.6, tard = id < 8 && h(7) < 0.45, hor = id < 8 ? tard ? [7.5 + jh, 26 + jh] : [11 + jh, 23.2 + jh] : id === 8 ? [6.5, 19.5 + jh] : id === 11 ? h(7) < 0.2 ? [0, 48] : [8.7 + jh, 20 + jh] : [9.2 + jh, 19.2 + jh], HO = { r: hor[0] / 24, g: hor[1] / 24, b: h(8) < 0.45 ? 1 : 0 };
-      if (id < 8) (vie.ouverts = vie.ouverts || []).push([cx + nx * 2, cz + nz * 2, tard ? 1 : 0.7]);   // lieux du soir : bars jusqu'à 2 h, restaurants jusqu'à 23 h
+      if (id < 8) (vie.ouverts = vie.ouverts || []).push([cx + nx * 2, cz + nz * 2, tard ? 1 : 0.7, nx, nz, w]);   // lieux du soir : bars jusqu'à 2 h, restaurants jusqu'à 23 h
       const K = col(bo[0]).convertSRGBToLinear(), K2 = K.clone().lerp(BL, 0.12), K3 = K.clone().multiplyScalar(0.55), OR = col(0xb89a50), P = (t, y, o) => [ox + ux * t + nx * o, Y + y, oz + uz * t + nz * o]; nb++; (vie.vitrines = vie.vitrines || []).push([cx, cz, nx, nz, w, d]);
       const face = (t0, y0, t1, y1, o, k, T, uv) => (T || C.b).q(P(t0, y0, o), P(t1, y0, o), P(t1, y1, o), P(t0, y1, o), k, uv);
       const boite = (t0, y0, t1, y1, o0, o1, k, dess) => { face(t0, y0, t1, y1, o1, k); C.b.q(P(t0, y0, o0), P(t0, y0, o1), P(t0, y1, o1), P(t0, y1, o0), k); C.b.q(P(t1, y0, o1), P(t1, y0, o0), P(t1, y1, o0), P(t1, y1, o1), k); if (dess !== 1) C.b.q(P(t0, y1, o1), P(t1, y1, o1), P(t1, y1, o0), P(t0, y1, o0), k); if (dess) C.b.q(P(t0, y0, o0), P(t1, y0, o0), P(t1, y0, o1), P(t0, y0, o1), k); };
@@ -372,7 +374,7 @@
       if (store) { const s2 = F.F.stores[Math.floor(h(5) * F.F.stores.length)], n = Math.round((v1 - v0) / (lw ? 0.8 : 0.45)), z = lw ? 2 : 5, t0 = cafe ? 0.1 : v0, t1 = cafe ? w - 0.1 : v1, D = prof + (cafe ? 0.35 : 0), cou = s2.map((q) => col(q).convertSRGBToLinear());   // toile cintrée à rayures et lambrequin
         const pr = (i) => { const a = i / z * Math.PI / 2; return [0.27 + D * Math.sin(a), 2.9 - 0.62 * (1 - Math.cos(a))]; };
         for (let i = 0; i < n; i++) { const a = t0 + (t1 - t0) * i / n, e = t0 + (t1 - t0) * (i + 1) / n, k = cou[i & 1]; for (let j = 0; j < z; j++) { const A = pr(j), B = pr(j + 1); C.b.q(P(a, B[1], B[0]), P(e, B[1], B[0]), P(e, A[1], A[0]), P(a, A[1], A[0]), k); } const q = pr(z); face(a, q[1] - 0.2, e, q[1], q[0], k); } }
-      { const e = 2.6, R = (t, o) => { const x = ox + ux * t + nx * o, z = oz + uz * t + nz * o; return [x, Math.max(S.hAt(x, z) + 0.05, S.rh(x, z) + 0.3), z]; }; C.s.q(R(-1.6, 0.1), R(-1.6, 0.1 + e * 2), R(w + 1.6, 0.1 + e * 2), R(w + 1.6, 0.1), HO, [0, 0.5, 1, 1]); }   // lumière de la vitrine au sol
+      { const e = 2.6, R = (t, o) => { const x = ox + ux * t + nx * o, z = oz + uz * t + nz * o; return [x, Math.max(S.hAt(x, z) + 0.05, S.rh(x, z) + ep), z]; }; const ep = ras([[1, 1], [w / 2, 1.5], [w - 1, 1], [w / 2, 3], [w / 2, 5]].map(([t, o]) => [ox + ux * t + nx * o, oz + uz * t + nz * o])); C.s.q(R(-1.6, 0.1), R(-1.6, 0.1 + e * 2), R(w + 1.6, 0.1 + e * 2), R(w + 1.6, 0.1), HO, [0, 0.5, 1, 1]); }   // lumière de la vitrine au sol
       /* terrasse */
       const large = cd === 2 ? (d + 2.4 >= 3 ? 3.4 : 0) : d; if (!cafe || large < 3.3) return;
       const rangs = large >= 6.5 && !lw ? 2 : 1, nt = Math.floor((w - 0.5) / 2.05), yt = (x, z) => Math.max(S.hAt(x, z) + 0.02, y0(x, z));
@@ -388,7 +390,7 @@
 
     /* rassemblement en maillages */
     const loin = lw ? 110 : 240, prop = (n) => G.prop && G.prop(n), pose = (n, L, f, o) => { if (!L.length) return; const m = prop(n) || n; if (G.models[m]) g.add(G.place(m, L, Object.assign({ cell: 48, far: f }, prop(n + '_l') ? { lo: prop(n + '_l') } : null, o))); };
-    for (const L of [...lampes, ...lanternes]) { const R = L.hy ? 6.5 : 12, C = caseDe(L.hx, L.hz), H = (a, b) => { const x = L.hx + a * R, z = L.hz + b * R; return [x, S.rh(x, z) + 0.3, z]; }; C.s.q(H(-1, -1), H(-1, 1), H(1, 1), H(1, -1), TOUJOURS, [0, 0, 1, 1]); }
+    for (const L of [...lampes, ...lanternes]) { const R = L.hy ? 6.5 : 12, C = caseDe(L.hx, L.hz), ep = ras([[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5], [4, 4], [-4, 4], [4, -4], [-4, -4]].map(([a, b]) => [L.hx + a, L.hz + b])), H = (a, b) => { const x = L.hx + a * R, z = L.hz + b * R; return [x, S.rh(x, z) + ep, z]; }; C.s.q(H(-1, -1), H(-1, 1), H(1, 1), H(1, -1), TOUJOURS, [0, 0, 1, 1]); }
     for (const C of cel.values()) { const gr = new T3.Group(); gr.name = 'vie-cellule'; const mb = C.b.maille(M.bois), mv = C.v.maille(M.vitre), me = C.e.maille(M['e_' + c.parody]), ms = C.s.maille(M.sol), mf = C.f.maille(M.face); if (mb) { mb.receiveShadow = true; mb.castShadow = !lw; } if (mf) { mf.receiveShadow = true; mf.name = 'vie-facade'; } for (const m of [mb, mv, me, ms, mf]) if (m) gr.add(m); gr.userData = { x: C.x, z: C.z, sol: ms, proche: [mb, mv, me, ms].filter(Boolean), tris: (C.b.p.length + C.f.p.length) / 9 }; if (ms) ms.renderOrder = 3; gr.visible = false; g.add(gr); vie.cellules.push(gr); }
     pose('lampadaire', lampes.map((l) => ({ x: l.x, y: l.y, z: l.z, rot: l.rot, s: 1.2 })), lw ? 95 : 260, { shadow: !lw }); pose('banc', bancs, lw ? 60 : 130); pose('poubelle', bacs, lw ? 50 : 110);
     pose('tilleul', arbres, lw ? 100 : 280, { wind: true }); pose('jardiniere', pots, 90); pose('vie-kiosque', kios, lw ? 110 : 260); pose('vie-colonne', colon, lw ? 110 : 260); pose('vie-table', tables, lw ? 40 : 90, { shadow: !lw }); paras.forEach((L, i) => pose('vie-parasol' + i, L, lw ? 70 : 160));
@@ -464,7 +466,7 @@
     }
   };
   function clients(vie, P, scene) {
-    if (!LY.makeCharacter || !LY.Postures || !scene) return; const max = bas() ? 4 : 10, port = bas() ? 28 : 45;
+    if (!LY.makeCharacter || !LY.Postures || !scene) return; const max = bas() ? 5 : 18, port = bas() ? 28 : 50;
     const hr = LY.heure == null ? 12 : LY.heure, occ = LY.rythme('terrasse', hr);
     const pr = vie.sieges.filter((s) => (s.pris || s.g / 997 < occ) && (!s.hor || LY.ouvert(s.hor[0], s.hor[1], hr)) && Math.abs(s.x - P.pos.x) < port && Math.abs(s.z - P.pos.z) < port).map((s) => [Math.hypot(s.x - P.pos.x, s.z - P.pos.z), s]).filter((a) => a[0] < port).sort((a, b) => a[0] - b[0]).slice(0, max).map((a) => a[1]);
     for (const q of POOL) if (q.s && !pr.includes(q.s)) { q.s.pris = null; q.s = null; q.c.root.visible = false; }

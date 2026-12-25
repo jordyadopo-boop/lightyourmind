@@ -143,16 +143,21 @@
     }
     /* places : traversées droites en tous sens, à l'écart du mobilier, et groupes */
     function place(k) {
-      const L = S.flane && S.flane.get(k); if (!L || !S.flane.libre) return; const lib = (x, z) => S.flane.libre(x, z) && !encombre(x, z, 0.35), n = Math.min(9, Math.ceil(L.length / 5));
+      const L = S.flane && S.flane.get(k); if (!L || !S.flane.libre) return; const lib = (x, z) => S.flane.libre(x, z) && !encombre(x, z, 0.35), n = Math.min(14, Math.ceil(L.length / 4));
       for (let i = 0; i < L.length; i += 2) { const s = L[i], q = s.p[0]; if (hs(q[0], q[1], 13) < 0.4) coin(q[0] + 2 * hs(q[0], q[1], 14), q[1] + 2 * hs(q[1], q[0], 15), hs(q[0], q[1], 16)); }
-      const deja = []; for (let i = 0; i < L.length && deja.length < n * 2; i++) {   // départs espacés d'au moins 5 m, directions variées : la place se remplit partout, sans paquet au centre
-        const s = L[(i * 7 + 3) % L.length], x = (s.p[0][0] + s.p[1][0]) / 2, z = (s.p[0][1] + s.p[1][1]) / 2; if (deja.some((q) => Math.hypot(q[0] - x, q[1] - z) < 5)) continue; deja.push([x, z]);
+      const D = []; for (let i = 0; i < L.length; i++) { const s = L[(i * 7 + 3) % L.length]; D.push([(s.p[0][0] + s.p[1][0]) / 2, (s.p[0][1] + s.p[1][1]) / 2]); } D.length = Math.min(D.length, n * 2);
+      const [ti, tj] = k.split(',').map(Number); for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const x = (ti + (i + 0.2 + 0.6 * hs(i, j, ti)) / 8) * TU, z = (tj + (j + 0.2 + 0.6 * hs(j, i, tj)) / 8) * TU; if (lib(x, z)) D.push([x, z]); }   // et une grille de 8 m : aucun coin de la place ne reste vide
+      const deja = []; for (let i = 0; i < D.length; i++) {   // départs espacés d'au moins 5 m, directions variées : la place se remplit partout, sans paquet au centre
+        const [x, z] = D[i]; if (deja.some((q) => Math.hypot(q[0] - x, q[1] - z) < 5)) continue; deja.push([x, z]);
         const a = hs(x, z, 12 + i) * PI, fx = Math.cos(a), fz = Math.sin(a), b = [0, 0]; for (const g of [0, 1]) for (let d = 0; d < 34 && lib(x + fx * d * (g ? 1 : -1), z + fz * d * (g ? 1 : -1)); d++) b[g] = d; if (b[0] + b[1] > 6) piste(x - fx * b[0], z - fz * b[0], x + fx * b[1], z + fz * b[1], 0.45, 0.2); }
     }
     /* préparation étalée : au plus ms millisecondes par appel ; rend true quand tout ce qui est à portée est prêt */
     const places = (x, z, R, ms, t0) => { if (S.flane) for (let i = Math.floor((x - R) / TU); i <= Math.floor((x + R) / TU); i++) for (let j = Math.floor((z - R) / TU); j <= Math.floor((z + R) / TU); j++) { const k = i + ',' + j; if (flaneFaite.has(k)) continue; flaneFaite.add(k); place(k); if (performance.now() - t0 > ms) return false; } return true; };
+    /* devant les bars et les restaurants : une à trois petites bandes debout, à côté de la terrasse et devant elle. Rang faible : ce sont les dernières à partir le soir. */
+    let nBar = 0;
+    const terrasses = () => { const O = vie.ouverts || []; for (; nBar < O.length; nBar++) { const [x, z, , nx, nz, w] = O[nBar], bx = x - nx * 2, bz = z - nz * 2; let n = 0; for (const [t, o] of [[w / 2 + 0.7, 1.3], [-w / 2 - 0.7, 1.3], [0.6, 3.9], [-1.6, 3.3], [w / 2 + 0.4, 4.4], [-w / 2, 5.4]]) { if (n > 2) break; const X = bx - nz * t + nx * o, Z = bz + nx * t + nz * o; if (hs(X, Z, 21) < 0.72 && groupe(X, Z, hs(X, Z, 22) < 0.45 ? 2 : hs(X, Z, 22) < 0.8 ? 3 : 4, 0.4)) n++; } } };
     src.preparer = (x, z, R, ms) => {
-      const t0 = performance.now(); if (!places(x, z, Math.min(R, 90), ms, t0)) return false;   // la place où l'on se trouve d'abord, puis les rues, puis les places au loin
+      const t0 = performance.now(); terrasses(); if (!places(x, z, Math.min(R, 90), ms, t0)) return false;   // la place où l'on se trouve d'abord, puis les rues, puis les places au loin
       const C = 400, L = []; for (let i = Math.floor((x - R) / C); i <= Math.floor((x + R) / C); i++) for (let j = Math.floor((z - R) / C); j <= Math.floor((z + R) / C); j++) { const k = i + ',' + j; if (mailles.get(k) !== true) L.push([Math.hypot((i + 0.5) * C - x, (j + 0.5) * C - z), k]); } L.sort((a, b) => a[0] - b[0]);
       for (const [, k] of L) { const B = S.bucket.get(k); let i = mailles.get(k) || 0; if (B) for (; i < B.rd.length; i++) { const r = B.rd[i].r; if (faits.has(r)) continue; faits.add(r); rue(r); if (performance.now() - t0 > ms) { mailles.set(k, i + 1); return false; } } mailles.set(k, true); }
       return places(x, z, R, ms, t0);

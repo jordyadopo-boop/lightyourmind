@@ -59,7 +59,7 @@
   // Budget triangles (téléphone/tablette) : pas de plafond fixe. Il monte tant que l'appareil tient son rythme d'images, il redescend dès qu'il peine
   // (un téléphone qui chauffe ralentit : l'allègement suit tout seul). Un facteur k ∈ [0,15 ; 1] réduit la distance d'affichage si l'image dépasse le budget.
   G.touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-  const BUD = { bas: [200000, 300000, 450000], moyen: [240000, 350000, 700000], haut: [300000, 500000, 1100000], ultra: [400000, 800000, 1800000], cine: [400000, 800000, 2200000] };
+  const BUD = { bas: [180000, 260000, 300000], moyen: [200000, 290000, 300000], haut: [300000, 500000, 1100000], ultra: [400000, 800000, 1800000], cine: [400000, 800000, 2200000] };
   G.triBudget = G.touch ? BUD[G.level][1] : Infinity; G.budgetK = 1;
   G.onChange(() => { if (G.touch) G.triBudget = BUD[G.level][1]; });
   G.budget = function (tris) {
