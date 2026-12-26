@@ -5,7 +5,7 @@
 // - ly10/ (jeu)           copié dans jouer/ (version web), sans tests, serveur, sources lourdes inutiles
 // - ly10/site/telechargements/LY10.apk + apk.json (date) : l'application Android, servie par le site
 // - build/release.json      réponse GitHub de la release « desktop » : les installables PC restent là-bas, le site pointe vers eux
-// → telechargements/liste.json { android|windows|mac|linux : { url, date, taille } } et jouer/maj.json (empreintes, lu par l'application PC pour se mettre à jour)
+// → telechargements/liste.json { android|windows|mac|linux : { url, date, taille } } et jouer/maj.json (empreintes, tailles : lu par les applications PC et Android pour se mettre à jour)
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
@@ -21,11 +21,11 @@ cpSync(join(ROOT, 'ly10'), join(OUT, 'jouer'), { recursive: true, filter: (src) 
   const rel = src.slice(join(ROOT, 'ly10').length + 1); return rel === '' || (!skip.has(rel.split(/[\\/]/)[0]) && !/^[^\\/]+\.md$/.test(rel));
 } });
 // Empreintes du jeu en ligne : l'application ordinateur ne télécharge que ce qui a changé.
-const JEU = join(OUT, 'jouer'), fichiers = {}, tout = createHash('sha256');
+const JEU = join(OUT, 'jouer'), fichiers = {}, tailles = {}, tout = createHash('sha256');
 for (const f of readdirSync(JEU, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath || e.path, e.name)).sort()) {
-  const k = f.slice(JEU.length + 1).split('\\').join('/'); fichiers[k] = createHash('sha256').update(readFileSync(f)).digest('hex'); tout.update(k + fichiers[k]);
+  const k = f.slice(JEU.length + 1).split('\\').join('/'); const o = readFileSync(f); fichiers[k] = createHash('sha256').update(o).digest('hex'); tailles[k] = o.length; tout.update(k + fichiers[k]);
 }
-writeFileSync(join(JEU, 'maj.json'), JSON.stringify({ version: tout.digest('hex').slice(0, 16), fichiers }));
+writeFileSync(join(JEU, 'maj.json'), JSON.stringify({ version: tout.digest('hex').slice(0, 16), fichiers, tailles }));
 const dl = join(OUT, 'telechargements'), liste = {}; mkdirSync(dl, { recursive: true });
 const lire = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch (e) { return {}; } };
 const apk = join(dl, 'LY10.apk');
