@@ -295,7 +295,7 @@
   };
   /* ---------- 5. Les habitants de Solène (js/habitants-vie.js) : même atlas, une place par personne dehors, écrite seulement quand elle change de tronçon ---------- */
   F.habitants = function (o) {
-    const MAX = o.max || 4000, api = { pret: false, n: 0, proches: 0, max: MAX, cellules: 0 }; let D = null, grp = null, pools = null, poolsG = null, sale0 = 1e9, sale1 = -1, tM = 0, moins = 0, att = 0, vx = 1e6, vz = 0; const tenus = new Map(), pris = new Set(), cw = new T3.Vector3(), cf = new T3.Vector3();
+    const MAX = o.max || 4000, api = { pret: false, n: 0, proches: 0, max: MAX, cellules: 0 }; let D = null, grp = null, pools = null, poolsG = null, sale0 = 1e9, sale1 = -1, tM = 0, moins = 0, att = 0, vx = 1e6, vz = 0, vfx = 1, vfz = 0; const tenus = new Map(), pris = new Set(), cw = new T3.Vector3(), cf = new T3.Vector3();
     const marque = (s) => { if (s < sale0) sale0 = s; if (s > sale1) sale1 = s; };
     api.preparer = () => { const G = LY.Glb; if (!LY.renderer || !G || !G.ready || !G.anim || !G.humains || !G.humains.length || F.non) return false;
       if (D) return true; F.recentrer(G.anim); if (!ATL) { cuisson(LY.renderer); return false; } if (ATL.pas) { ATL.pas(); return false; }
@@ -313,7 +313,7 @@
       const cam = LY.camera; if (!D || !cam) return; grp.visible = true; const U = D.U; api.n = n; D.g.instanceCount = n;
       if (sale1 >= 0 && ++att >= (LY.gfx.touch ? 3 : 1)) { att = 0; const b = Math.min(sale1 + 1, MAX); for (const k of ['aA', 'aB', 'aC', 'aD']) { const a = D.g.attributes[k]; a.updateRange.offset = sale0 * 4; a.updateRange.count = Math.max(4, (b - sale0) * 4); a.needsUpdate = true; } sale0 = 1e9; sale1 = -1; }
       cam.getWorldPosition(cw); cam.getWorldDirection(cf); const nuit = LY.uNuit ? LY.uNuit.value : 0; U.uT.value = t; U.uNu.value = nuit; U.uCam.value.copy(cw); U.uFo.value = 0.5 - 0.2 * nuit; U.uRm.value = F.portee() + 40;
-      const max0 = F.pres(), cx = cw.x - vx, cz = cw.z - vz; vx = cw.x; vz = cw.z; if (LY.gfx.touch && cx * cx + cz * cz > 400) moins = max0 - 5;   // arrivée ailleurs d'un coup : on commence léger, les corps complets reviennent ensuite
+      const max0 = F.pres(), cx = cw.x - vx, cz = cw.z - vz; vx = cw.x; vz = cw.z; const demi = cf.x * vfx + cf.z * vfz < 0.35; vfx = cf.x; vfz = cf.z; if (LY.gfx.touch && (demi || cx * cx + cz * cz > 400)) { if (!demi || cx * cx + cz * cz > 400) moins = max0 - 5; LY.gfx.budgetK = Math.min(LY.gfx.budgetK, 0.26); }   // arrivée ailleurs ou demi-tour d'un coup : on commence léger (corps et décor), tout revient ensuite sans jamais dépasser le budget
       if (LY.gfx.touch && LY.frameTris && (tM -= dt) <= 0) { const lim = 288000, f = LY.frameTris; tM = f > lim ? 0.12 : 0.7; if (f > lim) moins = Math.min(max0 - 5, moins + Math.max(1, Math.ceil((f - lim) / 4000))); else if (f < lim - 16000 && moins > 0) moins--; }
       const max = max0 - (LY.gfx.touch ? Math.max(0, moins) : 0), R = 25; let m = 0;
       if (!pools) pools = (max0 > 40 ? [40, 40, 24, 12] : [max0, 24, 12]).map((k) => { const f = foulePartagee(k); o.scene.add(f.group); return { f, n: k, i: 0 }; });

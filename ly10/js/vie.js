@@ -858,7 +858,7 @@
           const vx = p.pos.x - drv.pos.x, vz = p.pos.z - drv.pos.z, vd = Math.hypot(vx, vz), vs = Math.abs(drv.speed || 0);
           if (vs > 8 && vd < 7) { p.flee = 1.6; p.fx = vx / (vd || 1); p.fz = vz / (vd || 1); if (p.talk <= 0) { say(p.c.root, 2.2, 'Attention !'); p.talk = 5; } return; }
         }
-        if (!drv && d < 3.2 && p.talk <= 0) { say(p.c.root, 2.2, P.speed > 5 ? 'Hé, doucement !' : ['Bonjour !', 'Belle journée.', 'Salut !', 'Bonsoir !'][(i + (h >= 18 ? 3 : 0)) % 4 === 3 && h < 18 ? 0 : (h >= 18 ? 3 : i % 3)]); p.talk = 9; }
+        if (!drv && d < 3.2 && p.talk <= 0 && !(performance.now() - life.salut < 3500)) { life.salut = performance.now(); say(p.c.root, 2.2, P.speed > 5 ? 'Hé, doucement !' : ['Bonjour !', 'Belle journée.', 'Salut !', 'Bonsoir !'][(i + (h >= 18 ? 3 : 0)) % 4 === 3 && h < 18 ? 0 : (h >= 18 ? 3 : i % 3)]); p.talk = 9; }
         // petites pauses (vitrine, téléphone)
         if (p.id === undefined && !p.cr && p.q && !p.q.length && !(p.wait > 0) && !(p.flee > 0) && ((i * 7919 + Math.floor(T * 0.25)) % 97) === 0 && p.lastPause !== Math.floor(T * 0.25)) { p.wait = 2 + (i % 3); p.lastPause = Math.floor(T * 0.25); }
       });

@@ -44,6 +44,7 @@
   function read() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
   function write(v) { try { localStorage.setItem(KEY, v); } catch (e) { /* stockage indisponible */ } }
 
+  const dem = /[?&]gfx=(bas|moyen)\b/.exec(location.search); if (dem) write(dem[1]); // demandé par l'application Android après un manque de mémoire
   let level = read(), auto = false;
   if (!LEVELS.includes(level)) { level = detect(); auto = true; write(level); }
 

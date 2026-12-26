@@ -13,7 +13,7 @@
     /* tronçon en cours */
     const t0 = new Float64Array(NB), t1 = new Float64Array(NB), X0 = new Float32Array(NB), Z0 = new Float32Array(NB), X1 = new Float32Array(NB), Z1 = new Float32Array(NB), Y0 = new Float32Array(NB), Y1 = new Float32Array(NB), cum = new Float32Array(NB), lac = new Float32Array(NB), gen = new Int8Array(NB).fill(-1), stat = new Int8Array(NB).fill(-1), voit = new Uint8Array(NB);
     const yaw = new Float32Array(NB), yv = new Float32Array(NB), vuA = new Int32Array(NB).fill(-9), cel = new Uint8Array(NB);
-    const idS = new Int16Array(R.max); let n = 0, base = 0, dernier = -1e9, img = 0, tour = 0, scan = 0, pret = false, montreM = -2, cache = false, meteoPl = 0, mur = 0, coutE = 0, nE = 0;
+    const idS = new Int16Array(R.max); let n = 0, base = 0, dernier = -1e9, img = 0, tour = 0, scan = 0, pret = false, montreM = -2, cache = false, mode = 0, meteoPl = 0, mur = 0, coutE = 0, nE = 0;
     const actifs = new Set(), trav = [], travO = []; let nTrav = 0;
     const plage = (x) => x < -75;
     const eau = 74.5, NIV = 0.01 - (eau - 62.6) * 0.11; // niveau de la mer sur la plage
@@ -31,7 +31,7 @@
     const avance = (i, T) => {
       let e = ET[i], Te = T - retard[i]; const L0 = gen[i] >= 0 && gen[i] < 9 ? Math.hypot(X1[i] - X0[i], Z1[i] - Z0[i]) : 0, px = X1[i], pz = Z1[i], pg = gen[i], dehorsAvant = voit[i];
       if (garde[i]) { // rentré à l'abri plus tôt que prévu : on reste à l'intérieur jusqu'à ce que le programme de pluie soit lui aussi à l'intérieur
-        const q = H.etape(i, T, true); if (!dedans(q, T)) { nx[i] = T + 3; return; } garde[i] = 0; aPl[i] = 1; retard[i] = 0; Te = T; e = q; }
+        if (alerte) { nx[i] = T + 1 + (i % 7) * 0.3; return; } const q = H.etape(i, T, true); if (!dedans(q, T)) { nx[i] = T + 3; return; } garde[i] = 0; aPl[i] = 1; retard[i] = 0; Te = T; e = q; }
       if (!e || Te >= e.t1 || Te < e.t0) { const a = performance.now(); e = H.etape(i, Te, !!aPl[i]); coutE += performance.now() - a; nE++; }
       ET[i] = e; const s = e.s; let g, st = -1; mouil[i] = 0;
       if (!s || Te < s[0] || Te >= RANG_FIN(s)) { const av = s && Te < s[0], it = av && e.de ? e.de : e.it; nx[i] = av ? s[0] : e.t1;
@@ -42,7 +42,7 @@
         if (nx[i] <= Te) nx[i] = Te + 1e-4;
         if (X0[i] > 500) st = g === 8 ? f : g >= 20 ? Math.round((f - Math.PI) / 100) : -1;
         lac[i] = g >= 20 ? (st >= 0 ? f - st * 100 : f) : Math.atan2(X1[i] - X0[i], Z1[i] - Z0[i]);
-        if (g === 19 && retard[i] > 0) { const m = Math.min(retard[i], Math.max(0, nx[i] - Te - 0.5)); retard[i] -= m; } }
+        if (g === 19 && retard[i] > 0) { const m = Math.ceil(Math.max(0, retard[i] - Math.max(0, nx[i] - Te - 0.5)) / 72) * 72; if (m < retard[i]) retard[i] = m; } }
       gen[i] = g; stat[i] = st; cum[i] = (cum[i] + L0) % 512; Y0[i] = hauteur(g, X0[i], Z0[i]); Y1[i] = hauteur(g, X1[i], Z1[i]);
       if (g === 1 && pg !== 1) Y0[i] = 0.16; if (g === 3) { const bas = -2.3; if (Math.hypot(X1[i] - X0[i], Z1[i] - Z0[i]) > 0) { const M = H.V.M[infoM(s, Te)]; if (M && Math.hypot(X1[i] - M[1], Z1[i] - M[2]) < 0.1) Y1[i] = bas; else Y0[i] = bas; } }
       if (g === H.ACT.nage) Y0[i] = Y1[i] = NIV - 1.25;
@@ -84,10 +84,12 @@
         else if (p.wait > 0) { p.wait -= dt; perd(); }
         else { const e = Math.hypot(ox[i], oz[i]);
           if (!drv && d < 0.55 && gen[i] < 24 && !P.room) { const v = P.speed || 0; bouge(i, dx / d * (0.6 - d), dz / d * (0.6 - d)); perd(); if (v > 3 && !(p.talk > 5)) { p.choc = 0.6; if (o.dire) o.dire(p); p.talk = 7; } }
-          else if (!drv && pos.m && d < 1.5 && (-dx * sx - dz * sz) > 0.2) perd();
+          else if (!drv && pos.m && d < 1.9 && (-dx * sx - dz * sz) > 0.15 && Math.abs(dx * sz - dz * sx) < 0.75) {   // quelqu'un devant : un pas de côté, puis on le dépasse
+            const s = dx * sz - dz * sx; if (!(p.cote && p.coteT > T)) p.cote = Math.abs(s) > 0.08 ? Math.sign(s) : -1; p.coteT = T + 2; const pas = p.cote * 1.0 * dt;
+            if (gen[i] < 2 || gen[i] === 4 || gen[i] === 5) { if (bouge(i, sz * pas, -sx * pas)) colle[i] = 1; else p.cote = -p.cote; } if (d < 0.85 || Math.hypot(ox[i], oz[i]) > 1.6) perd(); }
           else if (gen[i] === 1 && pos.u < 0.35 && pos.y > 0.1 && o.carNear(x + sx * 2, z + sz * 2, 13, 0.8)) perd();
-          else if (colle[i]) { if (retard[i] > 0 && pos.m) retard[i] = Math.max(0, retard[i] - 0.25 * dt); } else if (e > 0.05) { const k = Math.min(1, 1.4 * dt / e), bx = -ox[i] * k, bz = -oz[i] * k; ox[i] += bx; oz[i] += bz; perd(); bond = [bx, bz, 1.4]; }
-          else if (e) { ox[i] = oz[i] = 0; } else if (retard[i] > 0 && pos.m) retard[i] = Math.max(0, retard[i] - 0.25 * dt); }
+          else if (colle[i]) { if (retard[i] > 0 && pos.m) retard[i] -= Math.min(retard[i] % 24, 0.25 * dt); } else if (e > 0.05) { const k = Math.min(1, 1.4 * dt / e), bx = -ox[i] * k, bz = -oz[i] * k; ox[i] += bx; oz[i] += bz; perd(); bond = [bx, bz, 1.4]; }
+          else if (e) { ox[i] = oz[i] = 0; } else if (retard[i] > 0 && pos.m) retard[i] -= Math.min(retard[i] % 24, 0.25 * dt); }
         if (retard[i] !== l0 || arret || bond) { actifs.add(i); p.arret = arret && !bond; p.bond = bond; } else { p.arret = false; p.bond = null; actifs.delete(i); if (slot[i] >= 0 && p.ecrit) { p.ecrit = false; ecrire(i, T); } }
         if (actifs.has(i) && slot[i] >= 0) { p.ecrit = true; if (arret) { ici(i, T); R.debout(slot[i], pos.x + ox[i], pos.y, pos.z + oz[i], Math.sin(yaw[i]), Math.cos(yaw[i]), cel[i]); } else ecrire(i, T); }
       } };
@@ -95,15 +97,34 @@
     /* Dehors, à l'averse : ceux qui flânent, bronzent ou attendent sur un banc finissent le tronçon en cours puis rentrent chez eux ; ceux qui vont déjà vers une porte continuent. */
     const essai = new Float32Array(NB), Np = H.V.N;
     const noeud = (x, z) => { let k = -1, m = 1.9 * 1.9; for (let j = 0; j < Np.length; j++) { if (!Np[j][2]) continue; const a = Np[j][0] - x, b = Np[j][1] - z, d = a * a + b * b; if (d < m) { m = d; k = j; } } return k; };
-    const rentrer = (i, T) => { const e = ET[i], g = gen[i], r = retard[i]; if (e.abri || mouil[i] || X0[i] > 500 || g === 29) return;
+    /* La mer se lève (LY.mer) ou une alerte : le baigneur revient à sa serviette par où il est entré, ramasse, puis part. */
+    let mer = 0, alerte = false; const REF = []; for (let l = 0; l < NP; l++) if (H.LZ[l] < -62 && !/ascenseur|gare/.test(H.LG[l] || '')) REF.push(l);
+    const refuge = (i, x, z) => { const m = [], c = z < -62 ? 1 : 5; for (const l of REF) { const d = Math.hypot(H.LX[l] - x, H.LZ[l] - z); let k = m.length; while (k && m[k - 1][1] > d) k--; if (k < c) { m.splice(k, 0, [l, d]); if (m.length > c) m.pop(); } } return m[(H.mel(i, 175) * m.length) | 0][0]; };
+    const sortirEau = (i, T) => { const e = ET[i], s = e.s, l = e.it.l, Te = T - retard[i]; if (!s || l < NP || e.l < NP) return; let q = 0; while (q + COL < s.length && s[q + COL] <= Te) q += COL; let b = -1; for (let j = 0; j < s.length; j += COL) if (s[j + 6] === 29) b = j; if (b < 0) return;
+      ici(i, T); let x = pos.x, z = pos.z, t = T; const av = [], va = (X, Z) => { const d = Math.hypot(X - x, Z - z); if (d < 0.02) return; const v = z > 76.5 ? 1.0 : 1.9; av.push(t, x, z, t + d / v, X, Z, 4, 1); t += d / v; x = X; z = Z; };
+      if (q <= b) for (let j = q < b ? q : b - COL; j >= 0 && s[j + 6] === 4; j -= COL) va(s[j + 1], s[j + 2]); else for (let j = q; j < s.length && s[j + 6] === 4; j += COL) va(s[j + 4], s[j + 5]);
+      const p = H.point(l, e.it.r, e.it.n); va(p[0], p[1]); const d = 1.2 + 1.5 * H.mel(i, 176); av.push(t, x, z, t + d, x, z, 26, p[2]); av[0] = T - 0.01; t += d;
+      ET[i] = H.retour(i, new Float64Array(av), t, [H.LN[l], x, z, 4], null, alerte ? { l: refuge(i, x, z), v: allureF(i) } : undefined); retard[i] = 0; aPl[i] = alerte ? 2 : 1; nx[i] = -1; avance(i, T); };
+    const allureF = (i) => 2.6 + 1.5 * H.mel(i, 177);
+    /* Alerte : tout de suite, en courant, vers une porte loin du rivage ; on y reste jusqu'à la fin. */
+    const fuir = (i, T) => { const e = ET[i], g = gen[i]; if (X0[i] > 500 || g === 3 || g === 9 || g === 19) { essai[i] = T + 1; return; } if (mouil[i] || g === 29) { sortirEau(i, T); if (aPl[i] !== 2) essai[i] = T + 1; return; }
+      ici(i, T); const x = pos.x, z = pos.z, l = e.it.l, lieu = g >= 20 && e.l >= NP; let k = noeud(X1[i], Z1[i]), d = 0; if (k < 0 && l >= NP) k = H.LN[l]; if (k < 0) { essai[i] = T + 1; return; }
+      if (g >= 20) d = 0.2 + 1.2 * H.mel(i, 178); const av = d ? new Float64Array([T - 0.01, x, z, T + d, x, z, g === 26 || g > 26 && g < 31 ? 26 : g, lac[i]]) : new Float64Array(0);
+      const R0 = H.retour(i, av, T + d, [k, x, z, lieu ? (plageL.has(l) ? 4 : 6) : g < 8 ? g : 0], null, { l: refuge(i, x, z), v: allureF(i) }); R0.t0 = T - 0.01; if (!d) R0.s[0] = T - 0.01; ET[i] = R0; retard[i] = 0; aPl[i] = 2; nx[i] = -1; avance(i, T); };
+    const rentrer = (i, T) => { const e = ET[i], g = gen[i], r = retard[i]; if ((mouil[i] || g === 29) && mer > 0) { sortirEau(i, T); return; } if (e.abri || mouil[i] || X0[i] > 500 || g === 29) return;
       if (e.l === -1 ? e.it.l < NP : e.tour ? e.it.tour !== 'flane' && e.it.tour !== 'parc' : e.l < NP) return;   // en route vers une porte, ou au travail
       const l = e.it.l, fixe = g >= 20 && e.l >= NP, t1T = t1[i] + r; let av, t, dep, grp = e.grp;
       if (fixe) { if (e.it.act === 'travail') return; const d = 0.2 + 3.2 * H.mel(H.foyer[i], 171); grp = H.cote(e.it); t = T + d + (grp === 0.22 ? 0.3 : 0); av = new Float64Array([T - 0.01, X0[i], Z0[i], t, X0[i], Z0[i], g >= 26 && g <= 30 ? 26 : g, lac[i]]); dep = [H.LN[l], X0[i], Z0[i], plageL.has(l) ? 4 : g === 22 ? 7 : 6]; }
       else { if (g !== 0 && (g < 4 || g > 7)) return; const k = noeud(X1[i], Z1[i]); if (k < 0 && (g === 0 || l < NP)) return; t = t1T; if (!(t > T)) return; av = new Float64Array([t0[i] + r, X0[i], Z0[i], t, X1[i], Z1[i], g, 0]); dep = [k < 0 ? H.LN[l] : k, X1[i], Z1[i], g]; }
       ET[i] = H.retour(i, av, t, dep, grp); retard[i] = 0; aPl[i] = 1; if (fixe) { nx[i] = -1; avance(i, T); } else { t0[i] += r; t1[i] = nx[i] = t; } };
-    const pluie = (T) => { const r = (o.L.rain || 0); meteoPl = r > 0.35 ? 1 : r < 0.15 ? 0 : meteoPl; const a = performance.now(), max = LY.gfx.touch ? 0.6 : 2;
-      for (let k = 0; k < 2500; k++) { const i = scan = (scan + 1) % NB; if (aPl[i] === meteoPl || garde[i] || !ET[i] || essai[i] > T) continue;
-        if (!voit[i] && dedans(ET[i], T - retard[i])) { const e = H.etape(i, T, !!meteoPl); if (dedans(e, T)) { aPl[i] = meteoPl; retard[i] = 0; ET[i] = e; nx[i] = -1; } else essai[i] = T + 2; }
+    /* Le beau temps revient : on ressort par la porte où l'on est et on reprend sa sortie, en retard d'un nombre entier de cycles (feux 24, métro 36). */
+    const ressortir = (i, T, e) => { const a = ET[i], ici = a.s && T - retard[i] < a.s[0] ? (a.de || a.it).l : a.it.l; let q = e; for (let k = 0; k < 7 && q; k++) { const d = (q.de || q.it).l; if (q.s && q.l === -1 && d === ici) break; if (T - q.t0 > 216) { q = null; break; } q = H.etape(i, q.t0 - 0.01, false); }
+      if (!q || !q.s || q.l !== -1 || (q.de || q.it).l !== ici) { essai[i] = T + 6 + (i % 5); return; }
+      let c = 24; for (let j = 6; j < q.s.length; j += COL) if (q.s[j] === 3) { c = 72; break; } const r = T - q.t0, max = q.it.l >= NP ? 216 : 144; if (r > max || r < 0) { essai[i] = T + 6 + (i % 5); return; } const f = r % c; if (f > 0.6) { essai[i] = T + c - f + 0.05; return; }
+      aPl[i] = 0; retard[i] = r; ET[i] = q; nx[i] = -1; };
+    const pluie = (T) => { const r = (o.L.rain || 0), v = LY.mer || 0; mer = v > 0.35 ? 1 : v < 0.25 ? 0 : mer; const m0 = mode; meteoPl = r > 0.35 || mer ? 1 : r < 0.15 ? 0 : meteoPl; mode = alerte ? 2 : meteoPl; if (mode !== m0) essai.fill(0); const a = performance.now(), max = LY.gfx.touch ? 0.6 : 2;
+      for (let k = 0; k < 2500; k++) { const i = scan = (scan + 1) % NB; if (aPl[i] === mode || !ET[i] || essai[i] > T) continue; if (mode === 2) { if (voit[i]) fuir(i, T); else { garde[i] = 1; aPl[i] = 2; nx[i] = T; } if (performance.now() - a > max) break; continue; } if (garde[i]) continue;
+        if (!voit[i] && dedans(ET[i], T - retard[i])) { const e = H.etape(i, T, !!meteoPl); if (dedans(e, T)) { aPl[i] = meteoPl; retard[i] = 0; ET[i] = e; nx[i] = -1; } else if (meteoPl) essai[i] = T + 2; else ressortir(i, T, e); }
         else if (meteoPl && voit[i]) rentrer(i, T); else continue;
         if (performance.now() - a > max) break; } };
     /* ---------- parapluies (tools/sculta/parapluie.sculta) : trois personnes sur cinq en ont un, tenu dans la main droite, ouvert dès qu'il pleut ---------- */
@@ -124,12 +145,12 @@
     const rebase = (T) => { base = T; for (let s = 0; s < n; s++) ecrire(idS[s], T); };
     const L = [], LA = [], LB = [], SE = [], reserve = []; let serT = 0; let choix = 0;
     const revoir = new Uint32Array(NB); let sx = 1e6, sz = 0; const sautX = (c) => { const a = c.x - sx, b = c.z - sz; sx = c.x; sz = c.z; return a * a + b * b > 100; };   // trop loin pour compter : revu quelques images plus tard
-    const api = { H, etape: (i) => ET[i], pret: () => pret, peds, traversants: () => trav, suivre: null };
+    const api = { H, etape: (i) => ET[i], pret: () => pret, peds, traversants: () => trav, suivre: null, alerte: (v) => (v === undefined ? alerte : (alerte = !!v)) };   // alerte(true) : tout le monde quitte le rivage en courant ; alerte(false) : la vie reprend
     const hors = () => { if (!cache) { cache = true; R.cacher(); for (const p of peds) if (p.id >= 0) libere(p); } trav.length = 0; };
     api.update = (dt) => {
       const T = LY.minutesJeu; if (T == null || !R.preparer()) return; const a0 = performance.now(); img++;
       const D = LY.rueDense; if (D && !D.habitants && D.update) { const u = D.update; D.habitants = true; D.update = (d, t, x, z) => { if (D.walkers) D.walkers.length = 0; u(d, LY.minutesJeu, x, z); }; } // les feux battent à l'heure du jeu ; plus un seul passant sans nom
-      if (Math.abs(T - dernier) > 3) { dernier = T; for (let i = 0; i < NB; i++) { nx[i] = -1; ET[i] = null; retard[i] = ox[i] = oz[i] = 0; garde[i] = 0; slot[i] = -1; voit[i] = 0; gen[i] = -1; aPl[i] = (o.L.rain || 0) > 0.35 ? 1 : 0; } n = 0; actifs.clear(); essai.fill(0); for (const p of peds) if (p.id >= 0) libere(p); base = T; pret = false; tour = 0; }
+      if (Math.abs(T - dernier) > 3) { dernier = T; for (let i = 0; i < NB; i++) { nx[i] = -1; ET[i] = null; retard[i] = ox[i] = oz[i] = 0; garde[i] = 0; slot[i] = -1; voit[i] = 0; gen[i] = -1; aPl[i] = (o.L.rain || 0) > 0.35 || (LY.mer || 0) > 0.35 ? 1 : 0; } n = 0; actifs.clear(); essai.fill(0); for (const p of peds) if (p.id >= 0) libere(p); base = T; pret = false; tour = 0; }
       dernier = T; const m = LY.metro, sta = m && m.inside ? m.cur : -2; if (sta !== montreM) { montreM = sta; for (let i = 0; i < NB; i++) if (X0[i] > 500 && gen[i] >= 0) nx[i] = -1; }
       if (T - base > 1500) rebase(T);
       const max = pret ? (LY.gfx.touch ? 1.5 : 3) : 22, lot = pret ? NB >> 2 : NB; let k = 0, i = tour; for (; k < lot; k++) { if (T - retard[i] >= nx[i]) { let g = 0; do avance(i, T); while (T - retard[i] >= nx[i] && ++g < 4); revoir[i] = 0; if (performance.now() - a0 > max) { i = (i + 1) % NB; k++; break; } } if (++i === NB) i = 0; } tour = i; if (k >= NB) pret = true;

@@ -148,7 +148,7 @@
     const vis = (a, b, c, e, f, g, cc, BB) => (BB || B).box(a, b, c, e, f, g, col(cc), {});
     solid(X0, Y0, Z0, X1, Y0 + H, Z0 + T, 0x6a4a34); solid(X0, Y0, Z1 - T, X1, Y0 + H, Z1, 0x7a5a42);
     solid(X0, Y0, Z0, X0 + T, Y0 + H, Z1, 0x6a4a34); solid(X1 - T, Y0, Z0, X1, Y0 + H, Z1, 0x6a4a34);
-    solid(X0, Y0 + H, Z0, X1, Y0 + H + 0.3, Z1, 0x4a3022); solid(X0 + T, Y0 - 0.2, Z0 + T, X1 - T, Y0 + 0.03, Z1 - T, 0x9a8468, 'room');
+    B.box(X0, Y0 + H, Z0, X1, Y0 + H + 0.3, Z1, col(0x8a6a4c), { bottom: true }); W.addCollider({ x0: X0, y0: Y0 + H, z0: Z0, x1: X1, y1: Y0 + H + 0.3, z1: Z1, on: true, tag: 'room' }); solid(X0 + T, Y0 - 0.2, Z0 + T, X1 - T, Y0 + 0.03, Z1 - T, 0x9a8468, 'room');
     vis(X0 + T, Y0 + 0.03, Z0 + 2.4, X1 - T, Y0 + 0.07, Z0 + 8.0, 0x2a2018); // ballast
     for (const dz of [-0.72, 0.72]) vis(X0 + T, Y0 + 0.07, TRK + dz - 0.04, X1 - T, Y0 + 0.13, TRK + dz + 0.04, 0xa8a090); // rails
     for (let x = X0 + 1; x < X1 - 1; x += 1.1) vis(x, Y0 + 0.07, TRK - 1.0, x + 0.3, Y0 + 0.1, TRK + 1.0, 0x4a3426); // traverses
@@ -156,9 +156,7 @@
     for (let x = X0 + 2; x < X1 - 2; x += 1.6) vis(x, Y0 + 0.05, Z0 + 9.0, x + 0.8, Y0 + 0.055, Z1 - T, 0xb89c78); // dallage alterné
     // carrelage des murs : bandeau terracotta
     vis(X0 + T, Y0 + 1.0, Z0 + T, X1 - T, Y0 + 1.15, Z0 + T + 0.04, 0xc8703a); vis(X0 + T, Y0 + 1.0, Z1 - T - 0.04, X1 - T, Y0 + 1.15, Z1 - T, 0xc8703a);
-    // piliers + bancs
-    for (let x = X0 + 6; x < X1 - 3; x += 9) { solid(x - 0.35, Y0, Z0 + 11, x + 0.35, Y0 + H, Z0 + 11.7, 0x7a5a42); vis(x - 0.4, Y0 + 2.2, Z0 + 10.95, x + 0.4, Y0 + 2.3, Z0 + 11.75, 0xe8a040); }
-    for (let x = X0 + 10.5; x < X1 - 6; x += 9) { solid(x - 1.0, Y0 + 0.03, Z0 + 13.3, x + 1.0, Y0 + 0.5, Z0 + 13.9, 0x8a5a32); vis(x - 1.0, Y0 + 0.5, Z0 + 13.2, x + 1.0, Y0 + 0.56, Z0 + 14.0, 0xb88a58); }
+    // piliers, bancs et portillons : modèles Sculta (js/portillons.js)
     // barrières de quai (portes palières vitrées) : vitre + cadre + collider
     const gl = new LY.Builder();
     for (let x = X0 + T; x < X1 - T - 0.1; x += 4.2) {
@@ -268,6 +266,7 @@
     /* ---------- boucle ---------- */
     out.update = (dt, T) => {
       if (relance && (out.att = (out.att || 0) + dt) > 3) { out.att = 0; relance--; percer(); } // sols arrivés après coup (modèles chargés plus tard)
+      const ville = scene.getObjectByName('ciel'), bas = out.inside ? -5000 : 0; if (ville && ville.position.y !== bas) ville.position.y = bas; // la ville lointaine (ciel.js) ne se dessine pas à travers la station
       if (!out.inside) { // descendre les marches à pied suffit pour entrer
         if (!P.ly10 && !P.ship && !P.room && P.pos.y < 1) for (const e of placed) if (Math.abs(P.pos.z - e.z) < 1.3 && Math.abs(P.pos.x - e.x) < 1.2 && (P.pos.x - e.x) * e.f < 0.7) { if (!descend && !document.body.classList.contains('driving')) { descend = 1; enter(e.i); } break; }
         return; }

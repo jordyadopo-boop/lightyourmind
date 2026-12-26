@@ -67,8 +67,9 @@
     ['Bérénice', 'Fontvive', 1, 43, 'enseignant', 25, 3, 115, -100], ['Rokia', 'Sabatine', 1, 37, 'coiffeur', 26, 2, 70, 0], ['Damien', 'Ozanne', 0, 40, 'cuisinier', 27, 3, -100, 15], ['Gérard', 'Villedieu', 0, 57, 'gare', 28, 2, 110, -20], ['Naïma', 'Bellerive', 1, 46, 'conge', 29, 4, -30, 30],
   ];
   // postures d'un moment immobile (colonne « genre » des morceaux, à partir de 20)
-  const ACT = { attend: 20, parle: 21, banc: 22, rail: 23, danse: 24, peche: 25, serviette: 26, creme: 27, bronze: 28, nage: 29, seche: 30, herbe: 31, vigie: 32 };
-  const FAM = { rail: 'rail', banc: 'banc', rond: 'parle', peche: 'peche', plage: 'bronze', danse: 'danse', herbe: 'herbe', poste: 'vigie' };
+  const GUICHET = { x: 8.6, sortie: [11.42, 12.46], entree: [13.5, 14.54] }; // ligne de portillons du métro (js/portillons.js), en mètres depuis le coin de la station
+  const ACT = { attend: 20, parle: 21, banc: 22, rail: 23, danse: 24, peche: 25, serviette: 26, creme: 27, bronze: 28, nage: 29, seche: 30, herbe: 31, vigie: 32, valide: 33 };
+  const FAM = { rail: 'rail', banc: 'banc', rond: 'parle', mur: 'parle', peche: 'peche', plage: 'bronze', danse: 'danse', herbe: 'herbe', poste: 'vigie' };
 
   function creer(V) {
     /* ---------- lieux : les portes d'abord, puis les places dehors ---------- */
@@ -82,7 +83,7 @@
     const parGenre = {}; for (let l = 0; l < NL; l++) (parGenre[LG[l]] = parGenre[LG[l]] || []).push(l);
     parGenre.hotel = [HOTEL]; parGenre.soir = (parGenre.cafe || []).concat(parGenre.nuit || []);
     const SOIR = [porte('cobalt'), porte('rosa'), porte('lumen'), porte('toit')].filter((x) => x >= 0);
-    const point = (l, r = 0, n = 1) => { if (LG[l] !== 'rond' && !(LG[l] === 'herbe' && n > 1)) return [LX[l], LZ[l], LA[l]]; const a = 0.8 + r * 6.2832 / Math.max(2, n), R = SP[l - NP][5] || 0.62; return [LX[l] + Math.sin(a) * R, LZ[l] + Math.cos(a) * R, a + Math.PI]; }; // en rond, visages vers le centre
+    const point = (l, r = 0, n = 1) => { if (LG[l] === 'mur' && n > 1) { const c = r % 2 ? -0.4 : 0.4, y = LA[l]; return [LX[l] + Math.cos(y) * c, LZ[l] - Math.sin(y) * c, y - Math.sign(c) * Math.PI / 2]; } if (LG[l] !== 'rond' && !(LG[l] === 'herbe' && n > 1)) return [LX[l], LZ[l], LA[l]]; const a = 0.8 + r * 6.2832 / Math.max(2, n), R = SP[l - NP][5] || 0.62; return [LX[l] + Math.sin(a) * R, LZ[l] + Math.cos(a) * R, a + Math.PI]; }; // en rond, visages vers le centre
 
     /* ---------- graphe : métro ajouté comme des arêtes entre bouches ---------- */
     const LIG = V.L || [[5, 4, 1, 0], [0, 1, 2, 6, 3], [5, 1, 6]], NM = V.M.length, arrets = [];
@@ -162,33 +163,34 @@
       t = { D, bain, rB: rang(bain), libres, tous, rL: libres.map(rang), rT: tous.map(rang) }; tables.set(D, t); return t; };
     const CR = { // créneaux par famille de places : 30 minutes de battement entre deux occupants
       plage: [[9.5, 11.7], [12, 14.2], [14.5, 16.7], [17, 19.2]],
-      rond: [[8.5, 9.6], [9.85, 11.1], [11.35, 12.5], [12.75, 14.1], [14.35, 15.6], [15.85, 17.2], [17.45, 18.8], [19.05, 20.5], [20.75, 22.2], [22.45, 23.9], [24.15, 25.5]],
-      rail: [[8, 9], [9.25, 10.4], [10.65, 11.7], [11.95, 13.05], [13.3, 14.4], [14.65, 15.8], [16.05, 17.2], [17.45, 18.6], [18.85, 20], [20.25, 21.4], [21.65, 22.9]],
+      rond: [[8.5, 10.4], [10.65, 12.55], [12.8, 14.7], [14.95, 16.85], [17.5, 19.4], [19.65, 21.55], [21.8, 23.7], [23.95, 25.6]],
+      rail: [[8, 9.6], [9.85, 11.45], [11.7, 13.3], [13.55, 15.15], [15.4, 17], [17.5, 19.1], [19.35, 20.95], [21.2, 22.8]],
       danse: [[20.4, 22.4], [22.95, 25], [25.55, 27.4]], peche: [[7.5, 9.8], [10.3, 12.5], [14, 16.2], [16.7, 19]] };
-    CR.banc = CR.rail; CR.herbe = CR.rond;
-    const cel = { duo: new Map() }; for (const f of ['plage', 'rond', 'rail', 'banc', 'herbe', 'peche', 'danse']) { cel[f] = [[], [], []]; let l = (parGenre[f] || []); if (f === 'peche') l = l.filter((x) => !pecheurs.includes(x)); if (f === 'plage') { const c = l.slice().sort((a, b) => LZ[a] - LZ[b] || LX[a] - LX[b]); l = c.filter((x, i) => i % 2 === 0 && c[i + 1] && LX[c[i + 1]] - LX[x] < 2); l.forEach((x) => cel.duo.set(x, c[c.indexOf(x) + 1])); cel.plageD = [l.filter((x, k) => k % 3 < 2)]; cel.plage[0] = []; l.forEach((x, k) => { if (k % 3 === 2) cel.plage[0].push(x, cel.duo.get(x)); }); continue; } if (f === 'banc') { const c = l.slice().sort((a, b) => LX[a] - LX[b]); cel.bancD = [[], [], []]; for (let k = 0; k < c.length; k++) { const x = c[k], y = c[k + 1]; if (y !== undefined && LX[y] - LX[x] < 0.7) { cel.bancD[secteur(x)].push(x); cel.duo.set(x, y); k++; } else cel.banc[secteur(x)].push(x); } continue; } if (f === 'danse') { for (let k = 0; k + 3 < l.length; k += 4) cel[f][0].push(l[k]); continue; } l.forEach((x) => cel[f][secteur(x)].push(x)); }
+    CR.banc = CR.rail; CR.herbe = CR.rond; CR.mur = CR.rond;
+    const cel = { duo: new Map() }; for (const f of ['plage', 'rond', 'mur', 'rail', 'banc', 'herbe', 'peche', 'danse']) { cel[f] = [[], [], []]; let l = (parGenre[f] || []); if (f === 'peche') l = l.filter((x) => !pecheurs.includes(x)); if (f === 'plage') { const c = l.slice().sort((a, b) => LZ[a] - LZ[b] || LX[a] - LX[b]); l = c.filter((x, i) => i % 2 === 0 && c[i + 1] && LX[c[i + 1]] - LX[x] < 2); l.forEach((x) => cel.duo.set(x, c[c.indexOf(x) + 1])); cel.plageD = [l.filter((x, k) => k % 3 < 2)]; cel.plage[0] = []; l.forEach((x, k) => { if (k % 3 === 2) cel.plage[0].push(x, cel.duo.get(x)); }); continue; } if (f === 'banc') { const c = l.slice().sort((a, b) => LX[a] - LX[b]); cel.bancD = [[], [], []]; for (let k = 0; k < c.length; k++) { const x = c[k], y = c[k + 1]; if (y !== undefined && LX[y] - LX[x] < 0.7) { cel.bancD[secteur(x)].push(x); cel.duo.set(x, y); k++; } else cel.banc[secteur(x)].push(x); } continue; } if (f === 'danse') { for (let k = 0; k + 3 < l.length; k += 4) cel[f][0].push(l[k]); continue; } l.forEach((x) => cel[f][secteur(x)].push(x)); }
     const tirage = (rg, nU, cells, creneaux, D, sel) => { const C = cells.length * creneaux.length; if (rg < 0 || !C) return null; const P = premier(Math.max(nU, C)), m = 1 + ((mel(D, 51, sel) * (P - 2)) | 0), a = (mel(D, 52, sel) * P) | 0, r = (rg * m + a) % P; if (r >= C) return null; const k = r % creneaux.length; const l = cells[(r / creneaux.length) | 0], d = LG[l] === 'danse' ? 0 : (LG[l] === 'plage' ? 0.5 : 0.95) * mel(l, 53); return { l, c: [creneaux[k][0] + d, creneaux[k][1] + d - (LG[l] === 'danse' ? 0 : 0.17)], cle: r }; };
     const aQui = (r, nU, C, D, sel) => { // à quel rang cette place revenait-elle ? (la permutation, à l'envers)
       const P = premier(Math.max(nU, C)), m = 1 + ((mel(D, 51, sel) * (P - 2)) | 0), a = (mel(D, 52, sel) * P) | 0; let x = 0, y = 1, u = P, v = m; while (v) { const q = (u / v) | 0; [u, v] = [v, u - q * v]; [x, y] = [y, x - q * y]; } const g = (((r - a + P) % P) * (((x % P) + P) % P)) % P; return g < nU ? g : -1; };
-    const SEL = { plage: 1, rond: 2, rail: 3, banc: 4, herbe: 5, peche: 6, danse: 7, bancD: 8 }; FAM.bancD = 'banc'; CR.bancD = CR.rail; const TOURS = 7;
+    const SEL = { plage: 1, rond: 2, rail: 3, banc: 4, herbe: 5, peche: 6, danse: 7, bancD: 8, mur: 9 }; FAM.bancD = 'banc'; CR.bancD = CR.rail; const TOURS = 7;
 
     /* sorties entre amis : tous s'y retrouvent, chacun part de chez soi */
     const memoG = new Map(), memoF = new Map(); const borne = (m, n) => { if (m.size > n) m.clear(); };
+    const plusPres = (i, g, k) => { let l = -1, d = 1e9; for (let u = 0; u < 4; u++) { const q = pris(parGenre.cafe, mel(g, 64, k + u * 977)), w = pire(chez[i], q, chez[i]); if (w < d) { d = w; l = q; } } return l; }; // des amis se retrouvent dans leur quartier
     const sortieG = (g, D) => { const cle = D * 8192 + g; let e = memoG.get(cle); if (e !== undefined) return e; borne(memoG, 6000); e = null;
       const j = ((D - 1) % 7 + 7) % 7, h = mel(g, 61, D), fete = j === 4 || j === 5, m = gMem[g], z = M0(D), cand = [];
       if (mel(g, 60, D) < (fete ? 0.95 : 0.6)) { const q = tirage(g, NG, cel.danse[0], CR.danse, D, 70); if (q) cand.push({ a: z + q.c[0] * 60, b: z + q.c[1] * 60 - 8 * mel(g, 62, D), l: q.l, act: 'danse' }); }
-      if (h < (fete ? 0.85 : 0.42)) for (let k = 0; k < 5; k++) { const soir = mel(g, 63, D * 8 + k) < 0.7, l = soir ? pris(SOIR, mel(g, 64, D * 8 + k)) : pris(parGenre.cafe, mel(g, 64, D * 8 + k)); const a = z + 60 * ((soir ? 20 : 18) + mel(g, 65, D * 8 + k) * (fete ? 3.6 : 2.6)); cand.push({ a, b: a + 60 * (soir ? 1.6 + mel(g, 66, D) * (fete ? 3.2 : 1.6) : 1 + mel(g, 66, D)), l, act: soir ? 'fete' : 'verre' }); }
+      if (h < (fete ? 0.85 : 0.42)) for (let k = 0; k < 5; k++) { const soir = mel(g, 63, D * 8 + k) < 0.7, l = soir ? pris(SOIR, mel(g, 64, D * 8 + k)) : plusPres(m[0], g, D * 8 + k); const a = z + 60 * ((soir ? 20 : 18) + mel(g, 65, D * 8 + k) * (fete ? 3.6 : 2.6)); cand.push({ a, b: a + 60 * (soir ? 1.6 + mel(g, 66, D) * (fete ? 3.2 : 1.6) : 1 + mel(g, 66, D)), l, act: soir ? 'fete' : 'verre' }); }
       let bn = 1; for (const c of cand) { const ok = m.filter((i) => tient(travail(i, D), chez[i], c, D) >= 0); if (ok.length > bn) { bn = ok.length; e = Object.assign({ qui: ok }, c); if (bn === m.length) break; } }
       memoG.set(cle, e); return e; };
     /* sorties en foyer : plage, conversation, banc, restaurant ; ceux que leur travail retient n'y sont pas */
-    const sortiesF = (f, D, tour = TOURS) => { const cle = (D * 8192 + f) * 8 + tour; let e = memoF.get(cle); if (e) return e; borne(memoF, 16000); e = tour ? sortiesF(f, D, tour - 1).slice() : [];
+    const sortiesF = (f, D, tour = TOURS) => { const cle = (D * 8192 + f) * 8 + tour; let e = memoF.get(cle); if (e) return e; borne(memoF, 60000); e = tour ? sortiesF(f, D, tour - 1).slice() : [];
       const i0 = fDeb[f], n = fNb[f], h = chez[i0], z = M0(D), t = table(D), sec = i0 >= VISITE ? 2 : secteur(h), Ls = []; for (let k = 0; k < n; k++) Ls.push(avecAmis(i0 + k, D)); for (const ev of e) ev.qui.forEach((i) => met(Ls[i - i0], h, Object.assign({}, ev), D));
       const essaie = (it, min, max) => { const ok = []; for (let k = 0; k < n && ok.length < max; k++) if (tient(Ls[k], h, it, D) >= 0) ok.push(k); if (ok.length < min) return false; const ev = Object.assign({ qui: ok.map((k) => i0 + k), n: ok.length, f: 1 }, it); e.push(ev); ok.forEach((k) => met(Ls[k], h, Object.assign({}, it), D)); return true; };
       const place = (fam, cells, cren, rg, liste, sel, min, max) => { const q = tirage(rg, liste.length, cells, cren, D, sel + tour * 1000); if (!q) return; const cr = sel * 4096 + q.cle, C = cells.length * cren.length; const a = z + q.c[0] * 60 + 5 * mel(f, 71, D), b = z + q.c[1] * 60 - 7 * mel(f, 72, D); if (tient(Ls[0], h, { a, b, l: q.l }, D) < 0 && n === 1) return;
         for (let k = 0; k < tour; k++) { const g = aQui(q.cle, liste.length, C, D, sel + k * 1000); if (g >= 0 && sortiesF(liste[g], D, k).some((ev) => ev.cr === cr)) return; } essaie({ a, b, l: q.l, act: FAM[fam], cr }, min, max); };
       if (t.rB[f] >= 0) place('plage', n > 1 ? cel.plageD[0] : cel.plage[0], CR.plage, t.rB[f], t.bain, n > 1 ? 11 : 10, 1, 2);
       // les places de jour vont à ceux qui sont libres, celles du soir à tous : deux tirages qui ne se marchent pas dessus
-      for (const fam of n > 1 ? ['rond', 'herbe', 'bancD'] : ['rail', 'banc', 'peche']) for (const [cc, rg, liste, s] of [[CR[fam].filter((x) => x[0] < 17.5), t.rL[sec][f], t.libres[sec], 0], [CR[fam].filter((x) => x[0] >= 17.5), t.rT[sec][f], t.tous[sec], 1]]) place(fam, cel[fam][sec], cc, rg, liste, SEL[fam] * 10 + sec + s * 100, fam === 'rond' ? 2 : 1, fam === 'rond' ? 4 : 2);
+      for (const fam of n > 1 ? ['rond', 'herbe', 'bancD', 'mur'] : ['rail', 'banc', 'peche']) for (const [cc, rg, liste, s] of [[CR[fam].filter((x) => x[0] < 17.5), t.rL[sec][f], t.libres[sec], 0], [CR[fam].filter((x) => x[0] >= 17.5), t.rT[sec][f], t.tous[sec], 1]]) place(fam, cel[fam][sec], cc, rg, liste, SEL[fam] * 10 + sec + s * 100, fam === 'rond' || fam === 'mur' ? 2 : 1, fam === 'rond' ? 4 : 2);
       if (!tour && n > 1 && mel(f, 73, D) < (i0 >= RES ? 0.6 : 0.22)) { let l = -1, d = 1e9; for (let k = 0; k < 3; k++) { const q = pris(parGenre.cafe, mel(f, 74, D * 4 + k)), w = pire(h, q, h); if (w < d) { d = w; l = q; } } const a = z + 60 * (18.6 + mel(f, 75, D) * 2.2); essaie({ a, b: a + 60 + 50 * mel(f, 76, D), l, act: 'repas' }, 2, 4); }
       memoF.set(cle, e); return e; };
     const avecAmis = (i, D) => { const L = travail(i, D), g = amis[i]; if (g >= 0) { const e = sortieG(g, D); if (e) { const r = e.qui.indexOf(i); if (r >= 0) met(L, chez[i], { a: e.a, b: e.b, l: e.act === 'danse' ? e.l + r : e.l, act: e.act, r, n: e.qui.length }, D); } } return L; };
@@ -224,13 +226,15 @@
     const seg = (t0, x0, z0, t1, x1, z1, g, k) => { if (nb + COL > buf.length) { const b = new Float64Array(buf.length * 2); b.set(buf); buf = b; } buf[nb] = t0; buf[nb + 1] = x0; buf[nb + 2] = z0; buf[nb + 3] = t1; buf[nb + 4] = x1; buf[nb + 5] = z1; buf[nb + 6] = g; buf[nb + 7] = k; nb += COL; };
     const CH = [], pS = [], file = []; // chemin : nœuds, arêtes
     const chemin = (a, b, y = 0) => { const t = arbre(b, y).nx; let u = a, g = 0; while (u !== b && g++ < 900) { const k = t[u]; if (k < 0) throw new Error('sans chemin ' + a + '>' + b); const e = AR[k]; u = e[0] === u ? e[1] : e[0]; pS.push(k); CH.push(u); } };
-    const HX = 800, HZ = -900;
+    const HX = 800, HZ = -900, GUI = GUICHET;
     const metro = (id, a, b, n, t, v, retard) => { // descendre, attendre que les gens sortent, monter, voyager, ressortir ; la rame suit le cycle de 36 de metro.js
-      const q = mel(id, 101), c = q < 0.5 ? 14 : 34, xs = HX + 2.7 + 1.6 * mel(id, 102), xp = HX + c + (mel(id, 103) < 0.5 ? -1 : 1) * (1.1 + 2.4 * mel(id, 104)), zp = HZ + 9.35 + 1.2 * mel(id, 105), zc = HZ + 12.25 + 0.6 * mel(id, 106); let x = xs, z = HZ + 15.2;
+      const q = mel(id, 101), c = q < 0.5 ? 14 : 34, xs = HX + 3.6 + 0.8 * mel(id, 102), xp = HX + c + (mel(id, 103) < 0.5 ? -1 : 1) * (1.1 + 2.4 * mel(id, 104)), zp = HZ + 9.35 + 1.2 * mel(id, 105), zc = HZ + 12.25 + 0.6 * mel(id, 106); let x = xs, z = HZ + 15.2;
       const va = (X, Z, g = 8, s = a) => { const d = Math.hypot(X - x, Z - z); if (d < 0.02) return; seg(t, x, z, t + d / v, X, Z, g, s); t += d / v; x = X; z = Z; };
-      va(xs, zc); va(xp, zc); va(xp, zp); let ph = t % 36, mb = 11 + 9 * mel(id, 107); if (ph < 0) ph += 36; let bT = t + ((mb - ph) % 36 + 36) % 36; seg(t, x, z, bT, x, z, 20, Math.PI + a * 100); t = bT;
+      const ze = HZ + GUI.entree[mel(id, 113) < 0.5 ? 0 : 1], lec = HX + GUI.x - 0.78, tv = 1.1 + 0.6 * mel(id, 114); va(lec - 0.9, ze); va(lec, ze); seg(t, x, z, t + tv, x, z, ACT.valide, Math.PI / 2 + a * 100); t += tv; va(HX + GUI.x + 1, ze); va(HX + GUI.x + 1.9, zc); // on valide, le portillon s'ouvre
+      va(xp, zc); va(xp, zp); let ph = t % 36, mb = 11 + 9 * mel(id, 107); if (ph < 0) ph += 36; let bT = t + ((mb - ph) % 36 + 36) % 36; seg(t, x, z, bT, x, z, 20, Math.PI + a * 100); t = bT;
       const xq = HX + c + (mel(id, 108) - 0.5) * 1.1; va(xq, HZ + 9.2); va(xq, HZ + 6.6); const ar = t - (t % 36) + 36 * n + 8.7 + 4 * mel(id, 109); seg(t, xq, HZ + 6.2, ar, xq, HZ + 6.2, 9, b); t = ar; x = xq; z = HZ + 6.6;
-      va(xq, HZ + 9.4, 8, b); const xo = HX + c + (mel(id, 110) - 0.5) * 2, zo = HZ + 12.3 + 0.5 * mel(id, 111); va(xo, zo, 8, b); if (retard) { seg(t, x, z, t + retard, x, z, 20, Math.PI + b * 100); t += retard; } va(xs, zo, 8, b); va(xs, HZ + 15.2, 8, b); return t; };
+      va(xq, HZ + 9.4, 8, b); const xo = HX + c + (mel(id, 110) - 0.5) * 2, zo = HZ + 12.3 + 0.5 * mel(id, 111); va(xo, zo, 8, b); if (retard) { seg(t, x, z, t + retard, x, z, 20, Math.PI + b * 100); t += retard; }
+      const v2 = mel(id, 115) < 0.5 ? 0 : 1, zg = HZ + GUI.sortie[v2], xr = HX + 2.7 + 0.7 * mel(id, 112); va(HX + GUI.x + 1.9, zo, 8, b); va(HX + GUI.x + 1, zg, 8, b); va(HX + GUI.x - 1.1, zg, 8, b); if (!v2) va(HX + 6.75, HZ + 12.2, 8, b); va(xr, zo + 0.3, 8, b); va(xr, HZ + 15.2, 8, b); return t; };
     const G6 = (l) => LG[l] === 'plage' || LG[l] === 'poste' ? 4 : LG[l] === 'banc' ? 7 : 6; // 7 : on s'assied ou on se lève du banc
     let dernierMetro = false;
     const trace = (id, A, B, t, o) => { // o : {v, off, ret, r, n (rang au départ), r2, n2 (à l'arrivée), tour, retard}
@@ -243,7 +247,7 @@
       let p = pos(0, off); if (o.dep) { const q = o.dep, d = Math.hypot(p[0] - q[1], p[1] - q[2]); if (d > 0.01) { seg(t, q[1], q[2], t + d / v, p[0], p[1], q[3] || 0, 0); t += d / v; } } else if (A < NP) { const q = V.P[A]; seg(t, q[1] - q[3] * 0.7, q[2] - q[4] * 0.7, t + 0.7 / v, p[0], p[1], 2, A); t += 0.7 / v; } else { const d = Math.hypot(p[0] - p0[0], p[1] - p0[1]); seg(t, p0[0], p0[1], t + d / v, p[0], p[1], G6(A), A); t += d / v; } x = p[0]; z = p[1];
       for (let k = 0; k < m - 1; k++) { const e = AR[pS[k]], a = CH[k], g = e[2], w = v; p = pos(k + 1, off);
         if (g === 9) { dernierMetro = true; const s = V.M.findIndex((q) => q[0] === a), s2 = s === e[3] ? e[4] : e[3], ma = V.M[s], mb = V.M[s2]; seg(t, x, z, t + 1.6, ma[1], ma[2], 3, s); t += 1.6; t = metro(id, s, s2, e[5], t, v, o.retard || 0); seg(t, mb[1], mb[2], t + 1.6, p[0], p[1], 3, s2); t += 1.6; x = p[0]; z = p[1]; continue; }
-        let c = v; if (g === 1) { c = v * 1.25; if (k === 0 || AR[pS[k - 1]][2] !== 1) { // au bord : on attend le petit bonhomme vert, en file
+        let c = v; if (g === 1) { c = o.fuit ? v : v * 1.25; if (!o.fuit && (k === 0 || AR[pS[k - 1]][2] !== 1)) { // au bord : on attend le petit bonhomme vert, en file
           const f = feu(e[3], e[4], e[5], t); if (f > (ur ? 9 : 2.5)) { let q = nb, av = 0; while (q - COL >= 0 && av < prof && buf[q - COL + 6] === 0) { q -= COL; av += Math.hypot(buf[q + 4] - buf[q + 1], buf[q + 5] - buf[q + 2]); } // la file remonte le trottoir, au-delà du dernier coin
             const d = dirs(k), la = Math.atan2(d[0], d[1]), trop = Math.max(0, av - prof); if (q < nb && av > 0.2) { while (q < nb && buf[q + 3] - buf[q] < 1e-9) q += COL; const reste = file; reste.length = 0; for (let j = q; j < nb; j++) reste.push(buf[j]);
               const L = Math.hypot(reste[4] - reste[1], reste[5] - reste[2]), r = L > 1e-6 ? Math.min(1, trop / L) : 0, cx = reste[1] + (reste[4] - reste[1]) * r, cz = reste[2] + (reste[5] - reste[2]) * r, tc = reste[0] + (reste[3] - reste[0]) * r, go = t + FEU - f + 0.15 + (av - trop) * 0.22, dec = go - tc;
@@ -263,7 +267,7 @@
       const fin = trace(id, P.l, Q.l, t, o); return { t0: t + o.ret, t1: fin, s: buf.slice(0, nb), grp: g ? o.off : null }; };
     /** La pluie : on quitte le trottoir ou le lieu où l'on est pour rentrer chez soi, à pied, par les mêmes rues.
         av : morceaux à finir d'abord ; t : départ ; dep : [nœud, x, z, genre] ; grp : décalage de côté si le foyer marche ensemble. */
-    const retour = (i, av, t, dep, grp) => { const g = grp != null, al = allure(i), sans = i % 5 >= 3, h = chez[i]; const fin = trace(g ? foyer[i] + 20000 : i, h, h, t, { dep, v: g ? VIF : sans ? 2.3 : al ? VIF : LENT, off: g ? grp : ecart(i, al), ret: 0, y: voieDe(h), deux: g ? 1 : 0 });
+    const retour = (i, av, t, dep, grp, vers) => { const g = grp != null, al = allure(i), sans = i % 5 >= 3, h = vers ? vers.l : chez[i]; const fin = trace(g ? foyer[i] + 20000 : i, h, h, t, { dep, v: vers ? vers.v : g ? VIF : sans ? 2.3 : al ? VIF : LENT, off: g ? grp : ecart(i, al), ret: 0, y: voieDe(chez[i]), deux: g ? 1 : 0, fuit: !!vers }); // vers {l, v} : fuir vers la porte l, sans attendre les feux
       const s = new Float64Array(av.length + nb); s.set(av); s.set(buf.subarray(0, nb), av.length); return { t0: av[0], t1: 1e12, fin, s, it: { l: h, act: 'chez' }, de: { l: NP, act: 'chez' }, l: -1, abri: 1, grp: g ? grp : null }; };
     const cote = (it) => it.f && it.n > 1 ? ((it.r || 0) & 1 ? 0.22 : 0.66) : null;
     const sejourPlage = (i, it, a, b) => { // serviette, crème, bronzette, bain, séchage, bronzette, on range
@@ -295,7 +299,7 @@
     /* ---------- fiche ---------- */
     const rue = (l) => { const p = V.P[l]; return 1 + ((mel(l, 151) * 40) | 0) + ' ' + RUES[Math.abs(Math.round((p[3] ? p[1] : p[2]) / 45) * 5 + (p[3] ? 3 : 0) + 40) % RUES.length]; };
     const LIEUX = { cobalt: 'Cobalt', rosa: 'Rosa Nox', lumen: 'Club Lumen', piscine: 'la piscine de l’hôtel', toit: 'le rooftop', gare: 'la gare de Solène', gare2: 'la gare de Solène', hotel: 'l’hôtel de Solène' };
-    const nomLieu = (l) => { if (l < NP) { const p = V.P[l]; return LIEUX[p[7]] || ({ bureau: 'bureaux', boutique: 'boutique', cafe: 'café', logement: 'immeuble' }[p[5]] || p[5]) + ', ' + rue(l); } return { rail: 'la rambarde du front de mer', banc: 'un banc', rond: LX[l] > 45 && LZ[l] < 40 ? 'la place' : LZ[l] < 40 ? 'le parc Mirabelle' : 'le front de mer', peche: 'la jetée', plage: 'la plage', danse: 'la piste de la place', herbe: 'la pelouse du parc', poste: 'le poste de secours' }[LG[l]]; };
+    const nomLieu = (l) => { if (LG[l] === 'mur') return 'au bord du trottoir'; if (l < NP) { const p = V.P[l]; return LIEUX[p[7]] || ({ bureau: 'bureaux', boutique: 'boutique', cafe: 'café', logement: 'immeuble' }[p[5]] || p[5]) + ', ' + rue(l); } return { rail: 'la rambarde du front de mer', banc: 'un banc', rond: LX[l] > 45 && LZ[l] < 40 ? 'la place' : LZ[l] < 40 ? 'le parc Mirabelle' : 'le front de mer', peche: 'la jetée', plage: 'la plage', danse: 'la piste de la place', herbe: 'la pelouse du parc', poste: 'le poste de secours' }[LG[l]]; };
     const F0 = [4, 5, 6, 7, 10, 11], H0 = [0, 1, 2, 3, 8, 9];
     const corps = (i, D, m) => { const n = identite(i, D, m), s = i < RES ? sexe[i] : mel(i, 6, n) < 0.5 ? 1 : 0; return pris(s ? F0 : H0, mel(i, 161, n)); };
     const qui = (i, D = 1, m) => { const n = identite(i, D, m), t = i < 30 ? TRENTE[i] : null, s = i < RES ? sexe[i] : mel(i, 6, n) < 0.5 ? 1 : 0, f = foyer[i], nf = mel(f, 163, n) * NOMS.length | 0; const me = M[MC[metier[i]]];
@@ -303,6 +307,6 @@
       return { id: i, prenom: t ? t[0] : pris(s ? PF : PH, mel(i, 162, n)), nom: t ? t[1] : fNb[f] > 1 && mel(f, 164) < 0.7 ? NOMS[nf] : pris(NOMS, mel(i, 165, n)), femme: !!s, age: i < RES ? age[i] : 25 + (mel(i, 5, n) * 45 | 0), metier: s && FEM[me.nom] || me.nom, code: MC[metier[i]], adresse: i >= VISITE ? 'habite une autre ville' : rue(chez[i]) + ', ' + (etage[i] === 1 ? '1er' : etage[i] + 'e') + ' étage', porte: chez[i], etage: etage[i], travail: lieuT[i], lieuTravail: lieuT[i] >= 0 ? nomLieu(lieuT[i]) : null, foyer: fam, amis: amis[i] >= 0 ? gMem[amis[i]].filter((x) => x !== i) : [], gouts: [pris(GOUTS, mel(i, 166, n)), pris(GOUTS, mel(i, 167, n))].filter((x, k, l) => l.indexOf(x) === k), budget: 1 + (mel(i, 168) * 3 | 0), corps: corps(i, D, m), vient: i >= VISITE ? 'à la journée' : i >= RES ? pris(['par le train', 'par avion puis le train', 'en car puis à pied', 'par le bateau puis le train'], mel(f, 169, n)) : null, nuits: i >= RES && i < VISITE ? sejour(f, D).nuits : 0 }; };
     return { NB, RES, VISITE, NP, COL, ACT, V, N, AR, SP, LN, LX, LZ, LG, LA, chez, etage, foyer, metier, lieuT, amis, gMem, fDeb, fNb, ou, ouT, etape, retour, cote, journee, qui, corps, nomLieu, rue, pire, point, feu, repos, sejour, identite, table, arbre, mouille, mel, porte, vide() { memoJ.clear(); memoF.clear(); memoG.clear(); } };
   }
-  const API = { creer, mel, NB, ACT, feu, M, VMAX: VIF * 1.25 };
+  const API = { creer, mel, NB, ACT, GUICHET, feu, M, VMAX: VIF * 1.25 };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else { const LY = racine.LY = racine.LY || {}; LY.Habitants = API; }
 })(typeof window !== 'undefined' ? window : globalThis);

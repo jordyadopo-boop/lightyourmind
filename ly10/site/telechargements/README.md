@@ -1,2 +1,2 @@
 # Installables
-L APK (5 Mo) est versionné ici. AppImage (114 Mo) et zip Windows (117 Mo) dépassent la limite GitHub de 100 Mo : ils sont produits dans build/ly10-downloads/ (ou par le workflow ly10-desktop.yml) et copiés dans dist-ly10/telechargements par tools/build-ly10-site.mjs.
+L'APK (environ 0,13 Mo) est versionné ici : c'est une petite application qui télécharge le jeu au premier lancement, puis ses mises à jour (voir ../jouer/maj.json). AppImage (114 Mo) et zip Windows (117 Mo) dépassent la limite GitHub de 100 Mo : ils sont produits dans build/ly10-downloads/ (ou par le workflow ly10-desktop.yml) et copiés dans dist-ly10/telechargements par tools/build-ly10-site.mjs.

@@ -320,7 +320,7 @@
     }
     // les passants sont les habitants de Solène (js/habitants.js : qui, où, quand ; js/habitants-vie.js : à l'écran). L.peds = ceux qui sont tout près du joueur.
     const vraie = LY.makeHabitantsVie ? LY.makeHabitantsVie({ scene, W, P: ctx.P, VS, L, getDrive: ctx.getDrive, onWalk, carNear }) : null;
-    if (vraie && LY.makePortes) { LY.portes = LY.makePortes({ scene, W, P: ctx.P, V: LY.HabVille, H: vraie.H }); vraie.apres = LY.portes.update; }
+    if (vraie && LY.makePortes) { LY.portes = LY.makePortes({ scene, W, P: ctx.P, V: LY.HabVille, H: vraie.H }); const G = LY.portillons = LY.makePortillons && LY.makePortillons({ scene, W, P: ctx.P }); vraie.apres = (dt, T, L) => { LY.portes.update(dt, T, L); if (G) G.update(dt, L); }; }
     function stepPeds(t, dt) { LY.horsChamp(scene, dt); if (vraie) vraie.update(dt); }
 
     /* ---------- Club Braise (place, îlot [4,3]) + file d'attente du Lumen ---------- */

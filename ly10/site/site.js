@@ -6,7 +6,8 @@
   function infos(k) {
     var v = avail[k], r = []; if (!v || !v.url) return '';
     if (v.date) r.push(new Date(v.date + 'T12:00:00').toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }));
-    if (v.taille) r.push(Math.round(v.taille / 1e6) + (lang === 'fr' ? ' Mo' : ' MB'));
+    if (v.taille) { var mo = v.taille / 1e6; r.push((mo < 10 ? String(Math.max(0.1, Math.round(mo * 10) / 10)).replace('.', lang === 'fr' ? ',' : '.') : Math.round(mo)) + (lang === 'fr' ? ' Mo' : ' MB')); }
+    if (k === 'android') r.push(lang === 'fr' ? 'le jeu se télécharge dans l\'application' : 'the game downloads inside the app');
     return r.join(' · ');
   }
   var FILES = { android: 'telechargements/LY10.apk', windows: 'telechargements/LY10-Setup.exe', mac: 'telechargements/LY10.dmg', linux: 'telechargements/LY10.AppImage' };

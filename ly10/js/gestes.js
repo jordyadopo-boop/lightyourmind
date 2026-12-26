@@ -20,6 +20,7 @@
       for (const c of 'RL') { S.bras(c, mix([0.95, 0.12, 0.16], [0.42, -0.10, 0.88], o), mix([0.98, 0.10, -0.05], [0.72, -0.30, 0.34], o)); S.pas(c, -0.62 + 0.20 * k, 0.42 + 0.12 * k, 0.05 + 0.20 * k); } } },
     seche: { f(S, u, p) { const m = 0.09 * sn(6 * p); S.racine(0, 0, 0.012 * sn(p), 0, 0.02 * sn(p)); S.tete(-0.34, 0.12 * sn(6 * p), 0.10 * sn(p)); S.bras('R', [0.42, 0.30 + m, 0.62], [-0.02, 0.62, -0.72]); S.bras('L', [0.42, 0.30 - m, 0.62], [-0.02, 0.62, -0.72]); } },
     peche: { m: 'R', f(S, u, p) { const b = cloche(u, 0.55, 0.62, 0.66, 0.78); S.racine(0, 0, 0.012 * sn(p), 0, 0.012 * sn(p)); S.buste(0.05 * b, 0, 0); S.tete(-0.14, 0.10 * sn(p), 0); S.bras('R', [0.16, -0.96, 0.18], [0.90, 0.12 + 0.24 * b, -0.30]); S.bras('L', [0.42, -0.84, 0.02], [0.84, 0.16 + 0.24 * b, -0.46]); } },
+    valide: { f(S, u, p) { S.racine(-0.02, 0, 0.008 * sn(p), 0, 0); S.buste(-0.10, -0.10, 0); S.tete(-0.26, -0.22, 0); S.bras('R', [0.52, -0.74, 0.42], [0.86, -0.28, 0.40]); } },   // carte posée sur le lecteur, à droite
     rambarde: { f(S, u, p) { S.racine(-0.10, 0, 0.012 * sn(p), 0, 0.02 * sn(p)); S.buste(-0.30, 0, 0); S.tete(0.18, 0.30 * sn(p), 0); for (const c of 'RL') S.bras(c, [0.60, -0.78, 0.14], [0.86, -0.30, -0.36]); } },
     /* parapluie dans la main droite : à l'arrêt, et en marchant (jambes et bras gauche du pas ordinaire) */
     abri: { m: 'R', f(S, u, p) { S.racine(0, 0, 0.012 * sn(p), 0, 0.012 * sn(p)); S.tete(0, 0.16 * sn(p), 0); S.bras('R', [0.34, -0.92, 0.16], [0.80, 0.52, -0.14]); } },
@@ -46,14 +47,14 @@
   /* ---------- 2. quel geste ? ---------- */
   const choix = (i, T, d, L) => L[(i * 7 + Math.floor(T / d + (i * 0.37) % 1)) % L.length], CONV = ['parle', 'ecoute', 'rit', 'ecoute', 'parle'], DANSE = ['danse1', 'danse2', 'danse3', 'danse4'], PRE = ['sol', 'sol2', 'sol2', 'dos2'], BRONZE = ['dos', 'dos2', 'dos', 'sol', 'dos2'];
   /** Le geste (nom de pose) de la personne i, au genre g, à l'heure T ; null : simple attente. */
-  G0.nom = (g, i, T) => g === 21 ? choix(i, T, 7, CONV) : g === 22 ? (i % 3 ? 'assis' : 'assis2') : g === 23 ? (i % 4 ? 'rambarde' : null) : g === 24 ? choix(i, T, 5, DANSE) : g === 25 ? 'peche' : g === 26 ? 'etale' : g === 27 ? 'creme' : g === 28 ? choix(i, T, 14, BRONZE) : g === 29 ? 'brasse' : g === 30 ? 'seche' : g === 31 ? choix(i, T, 25, PRE) : null;
+  G0.nom = (g, i, T) => g === 21 ? choix(i, T, 7, CONV) : g === 22 ? (i % 3 ? 'assis' : 'assis2') : g === 23 ? (i % 4 ? 'rambarde' : null) : g === 24 ? choix(i, T, 5, DANSE) : g === 33 ? 'valide' : g === 25 ? 'peche' : g === 26 ? 'etale' : g === 27 ? 'creme' : g === 28 ? choix(i, T, 14, BRONZE) : g === 29 ? 'brasse' : g === 30 ? 'seche' : g === 31 ? choix(i, T, 25, PRE) : null;
   G0.bain = (g) => g >= 27 && g <= 30;          // en maillot
   G0.bas = (g) => g === 22 || g === 31;         // assis habillé : la silhouette debout du lointain ne convient pas
   const FICHES = new Map();
   G0.fiche = (i, nom) => { let e = FICHES.get(i); if (!e) { if (FICHES.size > 900) FICHES.clear(); FICHES.set(i, e = { id: -1, clip: nom, t: (i * 61 % 97) / 97, vit: 0.92 + (i * 53 % 17) / 100, hum: 0 }); } e.clip = nom; e.hum = nom === 'rit' ? 3.2 : nom.startsWith('danse') ? 1.35 : 0; return e; };
 
   /* ---------- 3. les baigneurs ---------- */
-  const MAILLOT = { f: [0xb3202c, 0x123c6e, 0x0d0f16, 0xd98a1e, 0x1d7a6a, 0xc84a78, 0xe8e2d2, 0x5a2f78, 0x2e8fbf, 0x7a1f3a], h: [0x14203c, 0x0f1115, 0x1c5a7a, 0x8a2320, 0x25523a, 0xc8681c, 0x3a3f4a] };
+  const MAILLOT = { f: [0xb3202c, 0x123c6e, 0x0d0f16, 0x1f9a4c, 0x1d7a6a, 0xc84a78, 0x1b5fd0, 0x5a2f78, 0x2e8fbf, 0x7a1f3a], h: [0x14203c, 0x0f1115, 0x1c5a7a, 0x8a2320, 0x25523a, 0x0e8f8a, 0x3a3f4a] };
   const FEMME = [4, 5, 6, 7, 10, 11], INV = (() => { let x = 73856093; for (let k = 0; k < 5; k++) x = Math.imul(x, 2 - Math.imul(73856093, x)); return x; })();
   let demande = 0, nage = null, marche = null, occupe = new Set(), tic = 0, plaf = 8; const dirV = new T3.Vector3();
   const charge = () => { demande = 1; const G = LY.Glb, D = []; const suite = (v) => { while (v < 12 && G.baigneursLod[v]) v++; if (v >= 12) return; try { const h = G.vivant({ variant: v, shirt: 0x223344, pants: 0x223344 }), col = 0x223344; h.couleurs(col, col, { type: 3, col, acc: col, bs: 0, bt: 0, ts: 0, bst: 0, sock: 0, bain: 6 }); h.dispose(); } catch (e) { console.warn('LY10 : maillot', v, e.message); } setTimeout(() => suite(v + 1), 120); }; suite(0); };
